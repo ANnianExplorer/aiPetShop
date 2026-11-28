@@ -63,7 +63,7 @@ const handleFileChange = async (event: Event) => {
       @change="handleFileChange"
     />
     <h1 class="mt-4 font-display-lg text-display-lg text-on-surface">{{ user.nickname }}</h1>
-    <p v-if="user.bio" class="mt-2 font-body-md text-caption-sm text-outline max-w-xs">{{ user.bio }}</p>
-    <p v-else class="mt-2 font-body-md text-caption-sm text-outline max-w-xs">还没有填写个人简介</p>
+    <p v-if="user.bio" class="mt-2 font-body-md text-caption-sm text-on-surface-variant max-w-xs">{{ user.bio }}</p>
+    <p v-else class="mt-2 font-body-md text-caption-sm text-on-surface-variant max-w-xs">还没有填写个人简介</p>
   </section>
 </template>

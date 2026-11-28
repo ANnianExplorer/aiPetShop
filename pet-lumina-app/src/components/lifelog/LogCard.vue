@@ -40,7 +40,7 @@ const getTypeIcon = (type: string) => {
     </div>
     <div class="p-3">
       <p class="font-label-bold text-on-surface leading-tight mb-1">{{ log.title }}</p>
-      <div class="flex items-center justify-between text-[10px] text-outline">
+      <div class="flex items-center justify-between text-[10px] text-on-surface-variant">
         <span>{{ log.createTime }}</span>
         <div class="flex gap-1 flex-wrap">
           <span v-for="tag in (log.tagList || []).slice(0, 2)" :key="tag" class="text-primary">#{{ tag }}</span>

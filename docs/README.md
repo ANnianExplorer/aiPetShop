@@ -92,6 +92,7 @@
 | [plans/s1.41-pet-animal-context-menu.md](plans/s1.41-pet-animal-context-menu.md) | S1.41 桌宠动物形象与右键动作菜单：按宠物类型选猫/狗/兔 + 8 项动作菜单 + 键盘/视口边界 | 已完成 |
 | [plans/s1.42-a11y-forms-slider.md](plans/s1.42-a11y-forms-slider.md) | S1.42 表单错误播报与热点卡片键盘化：6 表单内联 `role="alert"` + `aria-invalid`/焦点；TrendingSlider 与详情页作者键盘可达（D10 第三刀） | 已完成 |
 | [plans/s1.43-dlq-alert.md](plans/s1.43-dlq-alert.md) | S1.43 死信告警：越阈值打 WARNING + Prometheus gauge/counter，计数含坏 payload（B4 收尾） | 已完成 |
+| [plans/s1.44-a11y-contrast-audit.md](plans/s1.44-a11y-contrast-audit.md) | S1.44 对比度审计：静态扫描 53 个 `.vue` 的 617 对前后景，50 条 AA 违规修复并固化为 vitest 断言（D10 第四刀） | 已完成 |
 
 ### REPORT
 
@@ -140,6 +141,7 @@
 | [reports/2026-11-24-s1.41-pet-animal-context-menu.md](reports/2026-11-24-s1.41-pet-animal-context-menu.md) | S1.41 桌宠动物形象与右键动作菜单 | 三只 200×240 SVG（猫/柴犬/兔）按类型切换，PetStudio 自定义图优先；右键/长按/键盘打开 8 项动作菜单，睡眠禁用动作、视口夹取；App **215 tests**（26 文件）+ `vue-tsc -b` 0 + build 0；真实触屏未验收 |
 | [reports/2026-11-26-s1.42-a11y-forms-slider.md](reports/2026-11-26-s1.42-a11y-forms-slider.md) | S1.42 表单错误播报与热点卡片键盘化（D10 第三刀） | 6 表单内联 `role="alert"` + `aria-invalid`/`aria-describedby` + 焦点；TrendingSlider 链接化/暂停/减弱动效/按钮名；PostDetail 作者链接；9 个三语 key；App **242 tests**（36 文件）+ `vue-tsc -b` 0 + build 0；对比度与真实读屏未验收 |
 | [reports/2026-11-27-s1.43-dlq-alert.md](reports/2026-11-27-s1.43-dlq-alert.md) | S1.43 死信告警（B4 收尾） | 死信计数含坏 payload、边沿 WARNING、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；backend **334 passed + 1 skipped**、ruff 全绿；坏 payload 仍需人工清理 |
+| [reports/2026-11-28-s1.44-a11y-contrast.md](reports/2026-11-28-s1.44-a11y-contrast.md) | S1.44 对比度审计（D10 第四刀） | 新增无依赖静态审计 `src/a11y/*`（53 文件 / 617 对 / skipped 8 / dynamicClass 99），修复 50 条 AA 违规（1.47–4.47 → ≥4.5 或图标 ≥3.0）；`violations=0`、App **251 tests**（37 文件）+ `vue-tsc -b` 0 + build 0；暗色与真实读屏未验收 |
 
 ## 3. 新增文档怎么起头
 

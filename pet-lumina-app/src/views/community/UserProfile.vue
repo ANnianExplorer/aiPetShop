@@ -131,11 +131,11 @@ const goToPostDetail = (postId: string) => {
             <div class="p-4">
               <p class="text-body-md text-on-surface leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 mt-3">
-                <div class="flex items-center gap-1 text-outline-variant">
+                <div class="flex items-center gap-1 text-on-surface-variant">
                   <span class="material-symbols-outlined text-sm">favorite</span>
                   <span class="text-xs">{{ post.likes }}</span>
                 </div>
-                <div class="flex items-center gap-1 text-outline-variant">
+                <div class="flex items-center gap-1 text-on-surface-variant">
                   <span class="material-symbols-outlined text-sm">chat_bubble</span>
                   <span class="text-xs">{{ post.comments }}</span>
                 </div>

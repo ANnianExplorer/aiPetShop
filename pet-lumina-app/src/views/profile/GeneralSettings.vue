@@ -123,7 +123,7 @@ const toggleSetting = (setting: string) => {
               <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">notifications</span>
               <div>
                 <span class="text-sm text-on-surface">{{ t('settings.hotPush') }}</span>
-                <span class="ml-2 text-[10px] px-2 py-0.5 bg-amber-100 text-amber-600 rounded-full">{{ t('settings.developing') }}</span>
+                <span class="ml-2 text-[10px] px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full">{{ t('settings.developing') }}</span>
               </div>
             </div>
             <button

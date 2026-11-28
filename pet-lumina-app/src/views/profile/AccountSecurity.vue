@@ -185,7 +185,7 @@ const handleChangePassword = async () => {
                 <p class="text-xs text-tertiary">iPhone 15 Pro</p>
               </div>
             </div>
-            <span class="text-xs text-emerald-500 font-label-bold">{{ t('profile.online') }}</span>
+            <span class="text-xs text-emerald-700 font-label-bold">{{ t('profile.online') }}</span>
           </div>
         </div>
       </section>

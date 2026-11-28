@@ -87,15 +87,15 @@ onMounted(async () => {
         <button class="w-full text-left" @click="goToChat">
           <div class="flex items-center gap-3 rounded-3xl bg-primary-container/80 px-container-padding py-4 shadow-sm transition-transform active:scale-[0.98] dark:bg-primary/15">
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15">
-              <span class="material-symbols-outlined text-primary">chat_bubble</span>
+              <span class="material-symbols-outlined text-on-primary-container">chat_bubble</span>
             </div>
             <div class="flex-1 leading-tight">
               <p class="font-title-sm text-title-sm text-on-primary-container dark:text-on-surface">{{ t('chat.entry') }}</p>
-              <p class="mt-0.5 text-xs text-on-primary-container/70 dark:text-on-surface-variant">
+              <p class="mt-0.5 text-xs text-on-primary-container dark:text-on-surface-variant">
                 {{ t('chat.entryHint') }}
               </p>
             </div>
-            <span class="material-symbols-outlined text-on-primary-container/60 dark:text-on-surface-variant">chevron_right</span>
+            <span class="material-symbols-outlined text-on-primary-container dark:text-on-surface-variant">chevron_right</span>
           </div>
         </button>
       </section>

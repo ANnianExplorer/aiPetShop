@@ -452,7 +452,7 @@ $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 前端：
 
 ```bash
-cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（242 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化）
+cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（251 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化 / 全站亮色对比度审计）
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
 cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，三条 e2e
 
@@ -497,6 +497,7 @@ cd backend && mvn test                            # 后端单测 27 例（仪表
 - 桌宠动物形象与右键动作菜单（S1.41）：默认形象从绿发人形换成按宠物类型选择的橘猫 / 柴犬 / 奶油兔（200×240 透明 SVG，PetStudio 自定义精灵图仍优先）；右键或长按在宠物上方打开 8 项动作菜单（吃白饭/跳舞/转圈/伸懒腰/摸摸头/睡觉或叫醒/聊天/收起），睡眠时禁用动作，支持 Enter/ContextMenu/Shift+F10 打开、Escape 与点外部关闭，菜单固定定位并夹在视口内；新增 8 例测试
 - 表单错误播报与热点卡片键盘化（S1.42，D10 第三刀）：Login/SignUp/AddPet/AddReminder/EditProfile/AccountSecurity 六个表单校验失败改为表单内 `role="alert"` 错误区，输入补 `aria-invalid` / `aria-describedby`，焦点落到首个缺失字段，同一条错误重复提交会重新播报；`TrendingSlider` 标题与区域用 `aria-labelledby` 关联，「查看全部」与话题卡片改 `RouterLink`，自动播放在 hover/focus 暂停、`prefers-reduced-motion` 下不自动播放，左右按钮补名称与 `disabled`；`PostDetail` 作者头像/昵称改 `RouterLink` 进入主页；新增 9 个三语 key 与 27 例测试
 - 死信告警（S1.43，B4 收尾）：死信计数改用 `LLEN`/内存长度并包含无法解析的坏 payload；worker 每轮巡检按 `TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）边沿告警，越线打 WARNING `task dlq threshold exceeded`，回落后 INFO 并复位；`/metrics` 新增 `pet_agent_dlq_depth{topic}` gauge 与 `pet_agent_dlq_alerts_total{topic}`；新增 7 例测试
+- 全站对比度审计（S1.44，D10 第四刀）：新增 `src/a11y/` 静态审计——从 `tailwind.config.js` 读 Material 3 色板、按模板标签栈继承背景、`placeholder:` 变体单独配对，正文阈值 4.5、图标与大字号 3.0；53 个 `.vue` / 617 对前后景首跑 50 条违规（如 `placeholder:text-outline/50` 1.87、`text-primary` on `bg-primary-container` 2.37、`text-outline` 小字 4.25），全部修复后 `violations=0` 并作为全量 vitest 断言；暗色主题与真实读屏仍待验收
 - 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、32 份 PLAN、43 份 REPORT（见 `docs/README.md`）
 - 验收：334 passed + 1 skipped（未开 DSN）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms）、App 242 tests + `vue-tsc` 0 + build 0、浏览器 e2e 3/3、`ruff` 全绿
 

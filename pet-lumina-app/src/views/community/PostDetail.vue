@@ -168,7 +168,7 @@ const openComment = () => {
         <p class="font-body-md text-body-md text-on-surface leading-relaxed">{{ post.content }}</p>
 
         <div class="flex gap-sm flex-wrap">
-          <span v-for="tag in (post.tagList || []).filter(tag => !tag.startsWith('topic:'))" :key="tag" class="px-3 py-1 bg-primary-container text-primary rounded-full text-xs font-label-bold">
+          <span v-for="tag in (post.tagList || []).filter(tag => !tag.startsWith('topic:'))" :key="tag" class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-xs font-label-bold">
             #{{ tag }}
           </span>
         </div>

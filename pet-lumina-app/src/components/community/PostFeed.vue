@@ -82,10 +82,10 @@ const openShare = (post: Post) => {
             <img class="w-8 h-8 rounded-full border border-surface-variant object-cover" :src="post.user?.avatar" alt="" />
             <div>
               <p class="font-label-bold text-label-bold text-on-surface">{{ post.user?.nickname }}</p>
-              <p class="text-[10px] text-outline">{{ post.createTime }} · 坐标 {{ post.user?.location || '未知' }}</p>
+              <p class="text-[10px] text-on-surface-variant">{{ post.createTime }} · 坐标 {{ post.user?.location || '未知' }}</p>
             </div>
           </div>
-          <button type="button" @click.stop :aria-label="t('a11y.moreActions')" class="text-outline hover:text-primary transition-colors">
+          <button type="button" @click.stop :aria-label="t('a11y.moreActions')" class="text-on-surface-variant hover:text-primary transition-colors">
             <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
           </button>
         </div>
@@ -112,20 +112,20 @@ const openShare = (post: Post) => {
 
       <div class="flex items-center justify-between px-md pb-md pt-2 border-t border-surface-variant/30">
         <div class="flex items-center gap-md">
-          <button type="button" @click.stop="toggleLike(post)" :aria-label="post.isLiked === 1 ? t('a11y.unlikePost', { count: post.likes }) : t('a11y.likePost', { count: post.likes })" class="flex items-center gap-xs transition-colors active:scale-90" :class="post.isLiked === 1 ? 'text-rose-500' : 'text-outline hover:text-rose-500'">
+          <button type="button" @click.stop="toggleLike(post)" :aria-label="post.isLiked === 1 ? t('a11y.unlikePost', { count: post.likes }) : t('a11y.likePost', { count: post.likes })" class="flex items-center gap-xs transition-colors active:scale-90" :class="post.isLiked === 1 ? 'text-rose-500' : 'text-on-surface-variant hover:text-rose-500'">
             <span class="material-symbols-outlined text-[20px]" :class="post.isLiked === 1 ? 'fill-current' : ''" aria-hidden="true">favorite</span>
             <span class="text-caption-sm font-label-bold">{{ post.likes }}</span>
           </button>
-          <button type="button" @click.stop="openComment(post)" :aria-label="t('a11y.commentPost', { count: post.comments })" class="flex items-center gap-xs text-outline hover:text-emerald-600 transition-colors active:scale-90">
+          <button type="button" @click.stop="openComment(post)" :aria-label="t('a11y.commentPost', { count: post.comments })" class="flex items-center gap-xs text-on-surface-variant hover:text-emerald-600 transition-colors active:scale-90">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mode_comment</span>
             <span class="text-caption-sm font-label-bold">{{ post.comments }}</span>
           </button>
         </div>
         <div class="flex items-center gap-3">
-          <button type="button" @click.stop="toggleBookmark(post)" :aria-label="post.isFavorited === 1 ? t('a11y.unfavoritePost') : t('a11y.favoritePost')" class="transition-colors active:scale-90" :class="post.isFavorited === 1 ? 'text-amber-500' : 'text-outline hover:text-amber-500'">
+          <button type="button" @click.stop="toggleBookmark(post)" :aria-label="post.isFavorited === 1 ? t('a11y.unfavoritePost') : t('a11y.favoritePost')" class="transition-colors active:scale-90" :class="post.isFavorited === 1 ? 'text-amber-500' : 'text-on-surface-variant hover:text-amber-500'">
             <span class="material-symbols-outlined text-[20px]" :class="post.isFavorited === 1 ? 'fill-current' : ''" aria-hidden="true">bookmark</span>
           </button>
-          <button type="button" @click.stop="openShare(post)" :aria-label="t('a11y.sharePost')" class="text-outline hover:text-primary transition-colors active:scale-90">
+          <button type="button" @click.stop="openShare(post)" :aria-label="t('a11y.sharePost')" class="text-on-surface-variant hover:text-primary transition-colors active:scale-90">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">share</span>
           </button>
         </div>

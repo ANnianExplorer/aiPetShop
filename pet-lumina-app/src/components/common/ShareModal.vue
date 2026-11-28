@@ -61,7 +61,7 @@ const copyLink = () => {
               <img :src="post.image" class="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
               <div class="flex-1 min-w-0">
                 <p class="font-label-bold text-label-bold text-on-surface truncate">{{ post.title }}</p>
-                <p class="text-xs text-outline-variant mt-1">by {{ post.author }}</p>
+                <p class="text-xs text-on-surface-variant mt-1">by {{ post.author }}</p>
               </div>
             </div>
 

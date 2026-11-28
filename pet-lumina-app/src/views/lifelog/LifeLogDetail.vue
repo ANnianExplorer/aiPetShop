@@ -63,7 +63,7 @@ const getTypeIcon = (type: string) => {
 
 const getTypeColor = (type: string) => {
   const colors: Record<string, string> = {
-    feeding: 'bg-primary-container text-primary',
+    feeding: 'bg-primary-container text-on-primary-container',
     walking: 'bg-secondary-container text-secondary',
     grooming: 'bg-tertiary-container text-tertiary',
     medical: 'bg-error-container text-error',
@@ -103,7 +103,7 @@ const getTypeColor = (type: string) => {
         <p class="font-body-md text-body-md text-on-surface leading-relaxed">{{ log.content }}</p>
 
         <div class="flex gap-sm flex-wrap">
-          <span v-for="tag in (log.tagList || [])" :key="tag" class="px-3 py-1 bg-primary-container text-primary rounded-full text-xs font-label-bold">
+          <span v-for="tag in (log.tagList || [])" :key="tag" class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-xs font-label-bold">
             #{{ tag }}
           </span>
         </div>

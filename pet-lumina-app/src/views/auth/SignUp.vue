@@ -116,7 +116,7 @@ const goToLogin = () => {
           <span class="material-symbols-outlined text-primary text-[28px]">pets</span>
         </div>
         <h1 class="font-display-lg text-display-lg text-primary tracking-tighter mb-xs">PetLumina</h1>
-        <p class="font-body-md text-body-md text-primary/80">{{ t('auth.startJourney') }}</p>
+        <p class="font-body-md text-body-md text-primary">{{ t('auth.startJourney') }}</p>
       </header>
 
       <!-- Glassmorphism Card -->
@@ -194,7 +194,7 @@ const goToLogin = () => {
             <button
               type="button"
               :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
-              class="absolute inset-y-0 right-md flex items-center text-primary/50"
+              class="absolute inset-y-0 right-md flex items-center text-on-surface-variant"
               @click="showPassword = !showPassword"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{ showPassword ? 'visibility' : 'visibility_off' }}</span>
@@ -215,7 +215,7 @@ const goToLogin = () => {
 
         <!-- Terms -->
         <div class="mt-sm text-center">
-          <p class="font-caption-sm text-caption-sm text-outline">
+          <p class="font-caption-sm text-caption-sm text-on-surface-variant">
             {{ t('auth.termsRegister') }} <span class="text-primary font-medium">{{ t('auth.userAgreement') }}</span> {{ t('common.confirm') }} <span class="text-primary font-medium">{{ t('auth.privacyPolicy') }}</span>
           </p>
         </div>
@@ -232,7 +232,7 @@ const goToLogin = () => {
 
         <div class="mt-lg flex items-center justify-center gap-xl opacity-60">
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center">
-            <span class="material-symbols-outlined text-green-500 text-[20px]">chat</span>
+            <span class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
           </div>
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center">
             <span class="material-symbols-outlined text-primary text-[20px]">smartphone</span>

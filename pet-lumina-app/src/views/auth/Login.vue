@@ -82,7 +82,7 @@ const goToResetPassword = () => {
           <span class="material-symbols-outlined text-primary text-[28px] glow-icon">pets</span>
         </div>
         <h1 class="font-display-lg text-display-lg text-primary tracking-tighter mb-xs">PetLumina</h1>
-        <p class="font-body-md text-body-md text-primary/80">{{ t('auth.tagline') }}</p>
+        <p class="font-body-md text-body-md text-primary">{{ t('auth.tagline') }}</p>
       </header>
 
       <!-- Glassmorphism Card -->
@@ -132,7 +132,7 @@ const goToResetPassword = () => {
             <button
               type="button"
               :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
-              class="absolute inset-y-0 right-md flex items-center text-primary/50 hover:text-primary transition-colors"
+              class="absolute inset-y-0 right-md flex items-center text-on-surface-variant hover:text-primary transition-colors"
               @click="showPassword = !showPassword"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{ showPassword ? 'visibility' : 'visibility_off' }}</span>
@@ -165,7 +165,7 @@ const goToResetPassword = () => {
 
         <!-- Terms -->
         <div class="mt-sm text-center">
-          <p class="font-caption-sm text-caption-sm text-outline">
+          <p class="font-caption-sm text-caption-sm text-on-surface-variant">
             {{ t('auth.termsLogin') }} <span class="text-primary font-medium">{{ t('auth.userAgreement') }}</span> {{ t('common.confirm') }} <span class="text-primary font-medium">{{ t('auth.privacyPolicy') }}</span>
           </p>
         </div>
@@ -182,7 +182,7 @@ const goToResetPassword = () => {
 
         <div class="mt-lg flex items-center justify-center gap-xl opacity-60">
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center icon-btn">
-            <span class="material-symbols-outlined text-green-500 text-[20px]">chat</span>
+            <span class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
           </div>
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center icon-btn">
             <span class="material-symbols-outlined text-primary text-[20px]">smartphone</span>

@@ -53,7 +53,7 @@ function formatDay(date?: string) {
         <div class="bg-primary-fixed p-3 rounded-full">
           <span class="material-symbols-outlined text-primary glow-icon anim-icon-pulse">monitor_weight</span>
         </div>
-        <span v-if="weightChange" class="text-emerald-600 font-label-bold text-xs">{{ weightChange }}</span>
+        <span v-if="weightChange" class="text-emerald-700 font-label-bold text-xs">{{ weightChange }}</span>
       </div>
       <div>
         <p class="text-tertiary font-label-bold text-label-bold">当前体重</p>
@@ -85,7 +85,7 @@ function formatDay(date?: string) {
             class="absolute left-0 right-0 border-t-2 border-dashed border-primary/30"
             :style="{ bottom: (STEP_TARGET / maxVal * 100) + '%' }"
           >
-            <span class="absolute -top-3 right-0 text-[10px] text-primary/60 font-label-bold">目标 {{ STEP_TARGET }} 步</span>
+            <span class="absolute -top-3 right-0 text-[10px] text-primary font-label-bold">目标 {{ STEP_TARGET }} 步</span>
           </div>
 
           <div class="flex items-end justify-between h-full gap-3">
@@ -109,7 +109,7 @@ function formatDay(date?: string) {
                   </div>
 
                   <div v-if="item.met" class="absolute -top-5 left-1/2 -translate-x-1/2 animate-bounce">
-                    <span class="material-symbols-outlined text-emerald-500 text-sm">check_circle</span>
+                    <span class="material-symbols-outlined text-emerald-600 text-sm">check_circle</span>
                   </div>
                 </div>
               </div>

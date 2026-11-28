@@ -88,7 +88,7 @@ onMounted(() => {
       <div class="mt-4 mb-6">
         <div class="relative flex items-center bg-surface-container-low rounded-full px-4 py-3 shadow-sm group focus-within:ring-2 focus-within:ring-primary/20 transition-all">
           <span class="material-symbols-outlined text-outline mr-3" aria-hidden="true">search</span>
-          <input v-model="searchQuery" type="text" :placeholder="t('log.searchPlaceholder')" :aria-label="t('log.searchPlaceholder')" class="bg-transparent border-none focus:ring-0 w-full text-body-md placeholder:text-outline-variant font-body-md outline-none" />
+          <input v-model="searchQuery" type="text" :placeholder="t('log.searchPlaceholder')" :aria-label="t('log.searchPlaceholder')" class="bg-transparent border-none focus:ring-0 w-full text-body-md placeholder:text-on-surface-variant font-body-md outline-none" />
         </div>
       </div>
 

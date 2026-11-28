@@ -86,7 +86,7 @@ onMounted(async () => {
       <!-- Search Bar -->
       <div class="relative flex items-center glass-panel rounded-full px-4 py-3 depth-1 group focus-within:ring-2 focus-within:ring-primary/20 transition-all animate-float-up stagger-1">
         <span class="material-symbols-outlined text-outline mr-3" aria-hidden="true">search</span>
-        <input v-model="searchQuery" type="text" :placeholder="t('community.searchPlaceholder')" :aria-label="t('community.searchPlaceholder')" class="bg-transparent border-none focus:ring-0 w-full text-body-md placeholder:text-outline-variant font-body-md outline-none" />
+        <input v-model="searchQuery" type="text" :placeholder="t('community.searchPlaceholder')" :aria-label="t('community.searchPlaceholder')" class="bg-transparent border-none focus:ring-0 w-full text-body-md placeholder:text-on-surface-variant font-body-md outline-none" />
       </div>
 
       <div class="animate-float-up stagger-2">

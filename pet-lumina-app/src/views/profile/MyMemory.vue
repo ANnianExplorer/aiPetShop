@@ -247,7 +247,7 @@ onMounted(loadMemory)
       </div>
 
       <template v-else>
-        <p v-if="failedScopes > 0" class="text-xs text-amber-600 mb-3">
+        <p v-if="failedScopes > 0" class="text-xs text-amber-700 mb-3">
           {{ t('memory.partial', { count: failedScopes }) }}
         </p>
 
@@ -311,7 +311,7 @@ onMounted(loadMemory)
               <button
                 @click="confirmDelete"
                 :disabled="deleting"
-                class="flex-1 py-3 rounded-xl bg-red-500 text-white text-sm font-label-bold active:scale-95 transition-transform disabled:opacity-50"
+                class="flex-1 py-3 rounded-xl bg-red-600 text-white text-sm font-label-bold active:scale-95 transition-transform disabled:opacity-50"
               >
                 {{ deleting ? t('memory.deleting') : t('common.delete') }}
               </button>

@@ -132,18 +132,18 @@ const toggleFollow = async () => {
               <img :src="post.user?.avatar" class="w-8 h-8 rounded-full object-cover" />
               <div class="flex-1">
                 <p class="font-label-bold text-label-bold text-on-surface">{{ post.user?.nickname }}</p>
-                <p class="text-[10px] text-outline-variant">{{ post.createTime }}</p>
+                <p class="text-[10px] text-on-surface-variant">{{ post.createTime }}</p>
               </div>
             </div>
             <img v-if="post.imageList && post.imageList.length > 0" :src="post.imageList[0]" class="w-full h-40 object-cover" />
             <div class="p-4 pt-2">
               <p class="text-body-md text-on-surface leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 mt-3">
-                <div class="flex items-center gap-1 text-outline-variant">
+                <div class="flex items-center gap-1 text-on-surface-variant">
                   <span class="material-symbols-outlined text-sm">favorite</span>
                   <span class="text-xs">{{ post.likes }}</span>
                 </div>
-                <div class="flex items-center gap-1 text-outline-variant">
+                <div class="flex items-center gap-1 text-on-surface-variant">
                   <span class="material-symbols-outlined text-sm">chat_bubble</span>
                   <span class="text-xs">{{ post.comments }}</span>
                 </div>

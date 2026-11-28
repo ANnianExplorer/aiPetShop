@@ -37,7 +37,7 @@ const goToPetDetail = (petId: number | string) => {
         </div>
         <div class="text-center">
           <h3 class="font-title-sm text-[14px] text-on-surface">{{ pet.name }}</h3>
-          <p class="text-[11px] text-outline">{{ pet.breed }} · {{ pet.age }}</p>
+          <p class="text-[11px] text-on-surface-variant">{{ pet.breed }} · {{ pet.age }}</p>
         </div>
       </div>
     </div>

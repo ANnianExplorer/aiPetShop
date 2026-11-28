@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
           :placeholder="t('chat.placeholder')"
           :aria-label="t('chat.a11y.inputLabel')"
           aria-describedby="chat-disclaimer"
-          class="max-h-32 flex-1 resize-none rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface outline-none placeholder:text-on-surface-variant/60"
+          class="max-h-32 flex-1 resize-none rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface outline-none placeholder:text-on-surface-variant"
           @keydown="onKeydown"
         />
         <button
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
           <span class="material-symbols-outlined">{{ streaming ? 'more_horiz' : 'send' }}</span>
         </button>
       </div>
-      <p id="chat-disclaimer" class="pb-2 pt-1.5 text-center text-[10px] text-on-surface-variant/60">
+      <p id="chat-disclaimer" class="pb-2 pt-1.5 text-center text-[10px] text-on-surface-variant">
         {{ t('chat.disclaimer') }}
       </p>
     </div>

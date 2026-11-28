@@ -101,11 +101,11 @@ const handleReset = async () => {
           <div class="space-y-xs">
             <label class="block font-label-bold text-on-surface-variant ml-xs">{{ t('auth.emailOrPhone') }}</label>
             <div class="relative flex items-center">
-              <span class="material-symbols-outlined absolute left-4 text-outline">alternate_email</span>
+              <span class="material-symbols-outlined absolute left-4 text-on-surface-variant">alternate_email</span>
               <input
                 v-model="phone"
                 type="text"
-                class="w-full pl-12 pr-4 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-outline/50"
+                class="w-full pl-12 pr-4 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-on-surface-variant"
                 :placeholder="t('auth.enterPhone')"
               />
             </div>
@@ -116,11 +116,11 @@ const handleReset = async () => {
             <label class="block font-label-bold text-on-surface-variant ml-xs">{{ t('auth.verifyCode') }}</label>
             <div class="flex gap-sm">
               <div class="relative flex-1 flex items-center">
-                <span class="material-symbols-outlined absolute left-4 text-outline">verified_user</span>
+                <span class="material-symbols-outlined absolute left-4 text-on-surface-variant">verified_user</span>
                 <input
                   v-model="code"
                   type="text"
-                  class="w-full pl-12 pr-4 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-outline/50"
+                  class="w-full pl-12 pr-4 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-on-surface-variant"
                   :placeholder="t('auth.enterVerifyCode')"
                 />
               </div>
@@ -139,16 +139,16 @@ const handleReset = async () => {
           <div class="space-y-xs">
             <label class="block font-label-bold text-on-surface-variant ml-xs">{{ t('auth.newPasswordLabel') }}</label>
             <div class="relative flex items-center">
-              <span class="material-symbols-outlined absolute left-4 text-outline">key</span>
+              <span class="material-symbols-outlined absolute left-4 text-on-surface-variant">key</span>
               <input
                 v-model="newPassword"
                 :type="showNewPassword ? 'text' : 'password'"
-                class="w-full pl-12 pr-12 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-outline/50"
+                class="w-full pl-12 pr-12 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-on-surface-variant"
                 :placeholder="t('auth.enterNewPassword')"
               />
               <button
                 type="button"
-                class="absolute right-4 text-outline hover:text-primary transition-colors"
+                class="absolute right-4 text-on-surface-variant hover:text-primary transition-colors"
                 @click="showNewPassword = !showNewPassword"
               >
                 <span class="material-symbols-outlined">{{ showNewPassword ? 'visibility' : 'visibility_off' }}</span>
@@ -160,16 +160,16 @@ const handleReset = async () => {
           <div class="space-y-xs">
             <label class="block font-label-bold text-on-surface-variant ml-xs">{{ t('auth.confirmNewPassword') }}</label>
             <div class="relative flex items-center">
-              <span class="material-symbols-outlined absolute left-4 text-outline">verified_user</span>
+              <span class="material-symbols-outlined absolute left-4 text-on-surface-variant">verified_user</span>
               <input
                 v-model="confirmPassword"
                 :type="showConfirmPassword ? 'text' : 'password'"
-                class="w-full pl-12 pr-12 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-outline/50"
+                class="w-full pl-12 pr-12 py-4 bg-white/40 border border-outline-variant/30 rounded-2xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-body-md placeholder:text-on-surface-variant"
                 :placeholder="t('auth.enterConfirmPassword')"
               />
               <button
                 type="button"
-                class="absolute right-4 text-outline hover:text-primary transition-colors"
+                class="absolute right-4 text-on-surface-variant hover:text-primary transition-colors"
                 @click="showConfirmPassword = !showConfirmPassword"
               >
                 <span class="material-symbols-outlined">{{ showConfirmPassword ? 'visibility' : 'visibility_off' }}</span>

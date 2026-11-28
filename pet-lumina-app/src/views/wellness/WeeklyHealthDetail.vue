@@ -100,8 +100,8 @@ const getIndicatorStatus = (value: number | undefined, min: number, max: number)
 
 const getStatusColor = (status: IndicatorStatus) => {
   switch (status) {
-    case 'good': return 'text-emerald-500'
-    case 'low': return 'text-amber-500'
+    case 'good': return 'text-emerald-700'
+    case 'low': return 'text-amber-700'
     case 'high': return 'text-rose-500'
     default: return 'text-on-surface-variant'
   }
@@ -247,14 +247,14 @@ const goToRecord = () => {
         <h3 class="font-label-bold text-label-bold text-on-surface mb-3">指标说明</h3>
         <div class="space-y-2">
           <div class="flex items-center gap-3 p-3 bg-surface-container-low rounded-xl">
-            <span class="material-symbols-outlined text-emerald-500">check_circle</span>
+            <span class="material-symbols-outlined text-emerald-700">check_circle</span>
             <div>
               <p class="text-sm font-label-bold text-on-surface">达标</p>
               <p class="text-xs text-tertiary">指标在正常范围内</p>
             </div>
           </div>
           <div class="flex items-center gap-3 p-3 bg-surface-container-low rounded-xl">
-            <span class="material-symbols-outlined text-amber-500">arrow_downward</span>
+            <span class="material-symbols-outlined text-amber-700">arrow_downward</span>
             <div>
               <p class="text-sm font-label-bold text-on-surface">偏低</p>
               <p class="text-xs text-tertiary">指标低于正常范围，需要关注</p>

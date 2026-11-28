@@ -166,7 +166,7 @@ const submitForm = async () => {
         <!-- Image Upload -->
         <div>
           <label class="font-label-bold text-label-bold text-on-surface mb-2 block">
-            添加图片 <span class="text-xs text-outline">({{ form.images.length }}/9)</span>
+            添加图片 <span class="text-xs text-on-surface-variant">({{ form.images.length }}/9)</span>
           </label>
           <div class="grid grid-cols-3 gap-sm">
             <!-- Uploaded images -->
@@ -212,7 +212,7 @@ const submitForm = async () => {
             <span
               v-for="tag in form.tags"
               :key="tag"
-              class="px-3 py-1 bg-primary-container text-primary rounded-full text-xs font-label-bold flex items-center gap-1"
+              class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-xs font-label-bold flex items-center gap-1"
             >
               {{ tag }}
               <button @click="removeTag(tag)" class="hover:opacity-70">

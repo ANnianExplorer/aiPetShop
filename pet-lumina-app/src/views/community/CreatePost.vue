@@ -111,7 +111,7 @@ const submitForm = async () => {
 
         <!-- Images -->
         <div>
-          <label class="font-label-bold text-label-bold text-on-surface mb-2 block">添加图片 <span class="text-xs text-outline">({{ form.images.length }}/9)</span></label>
+          <label class="font-label-bold text-label-bold text-on-surface mb-2 block">添加图片 <span class="text-xs text-on-surface-variant">({{ form.images.length }}/9)</span></label>
           <div class="grid grid-cols-3 gap-sm">
             <div v-for="(img, index) in form.images" :key="index" class="aspect-square rounded-xl overflow-hidden relative group">
               <img :src="img" class="w-full h-full object-cover" />
@@ -135,7 +135,7 @@ const submitForm = async () => {
         <div>
           <label class="font-label-bold text-label-bold text-on-surface mb-2 block">标签</label>
           <div class="flex flex-wrap gap-sm mb-sm">
-            <span v-for="tag in form.tags" :key="tag" class="px-3 py-1 bg-primary-container text-primary rounded-full text-xs font-label-bold flex items-center gap-1">
+            <span v-for="tag in form.tags" :key="tag" class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-xs font-label-bold flex items-center gap-1">
               {{ tag }}
               <button @click="removeTag(tag)" class="hover:opacity-70"><span class="material-symbols-outlined text-sm">close</span></button>
             </span>
