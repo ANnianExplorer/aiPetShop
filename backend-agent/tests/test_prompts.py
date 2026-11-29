@@ -15,8 +15,9 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import AUTH_HEADERS, parse_sse
+from conftest import AUTH_HEADERS, make_http, make_settings, parse_sse
 
+from app.api import create_app
 from app.domain.models import Role
 from app.graph.prompts import (
     FROZEN_SHA256,
@@ -27,6 +28,7 @@ from app.graph.prompts import (
     latest_version,
     sha256_of,
 )
+from app.llm import ScriptedModel
 from app.storage import InMemoryRepository
 
 VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.\d+$")
@@ -110,3 +112,69 @@ async def test_run_finished_log_carries_prompt_version(client: httpx.AsyncClient
     ctx: dict[str, Any] = getattr(finished[-1], "ctx", {})
     assert ctx["prompt_version"] == PROMPT_VERSION
     assert "你好呀" not in str(ctx), "ADR-0007：日志不落消息正文"
+
+
+@pytest.mark.asyncio
+async def test_canary_rollout_reaches_model_meta_and_log() -> None:
+    """100% 金丝雀：模型实际收到的 system、meta、日志都必须是金丝雀版本。"""
+    canary_version = "2026-11-15.1"
+    assert canary_version != PROMPT_VERSION, "金丝雀版本不能等于当前稳定版"
+
+    repo = InMemoryRepository()
+    model = ScriptedModel()
+    settings = make_settings(
+        prompt_canary_version=canary_version, prompt_canary_percent=100
+    )
+    handler = _Capture()
+    logger = logging.getLogger("agent.run")
+    logger.addHandler(handler)
+    try:
+        app = create_app(settings, model=model, repo=repo, http_client=make_http())
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://agent"
+        ) as http:
+            session_id = await _chat(http)
+    finally:
+        logger.removeHandler(handler)
+
+    messages = await repo.list_messages(session_id, limit=10)
+    assistant = [m for m in messages if m.role is Role.ASSISTANT][-1]
+    assert assistant.meta["prompt_version"] == canary_version
+    assert assistant.meta["prompt_canary"] is True
+
+    # L1 直答不经过 complete()，系统提示直接喂给 stream()：这里验证「真的换了正文」
+    system_messages = [
+        call[0]["content"]
+        for call in model.stream_calls
+        if call and call[0].get("role") == "system"
+    ]
+    assert system_messages, "流式生成必须带 system 提示词"
+    assert system_messages[-1].startswith(PROMPT_VERSIONS[canary_version])
+    assert not system_messages[-1].startswith(SYSTEM_PROMPT)
+
+    finished = [r for r in handler.records if r.getMessage() == "run finished"]
+    assert finished, "应当打一条 run finished 日志"
+    ctx: dict[str, Any] = getattr(finished[-1], "ctx", {})
+    assert ctx["prompt_version"] == canary_version
+    assert ctx["prompt_canary"] is True
+
+
+def test_bad_canary_config_warns_on_app_start() -> None:
+    """配置写错不能拖垮启动：只告警并回退稳定版。"""
+    handler = _Capture()
+    logger = logging.getLogger("agent.task")
+    logger.addHandler(handler)
+    try:
+        create_app(
+            make_settings(prompt_canary_version="2099-01-01.1", prompt_canary_percent=10),
+            model=ScriptedModel(),
+            repo=InMemoryRepository(),
+            http_client=make_http(),
+        )
+    finally:
+        logger.removeHandler(handler)
+
+    warnings = [r for r in handler.records if r.getMessage() == "prompt canary disabled"]
+    assert warnings, "未登记的金丝雀版本必须在启动时告警"
+    reason = getattr(warnings[-1], "ctx", {}).get("reason", "")
+    assert "not registered" in reason

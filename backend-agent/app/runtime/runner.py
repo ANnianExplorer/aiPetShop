@@ -25,7 +25,7 @@ from ..core.metrics import RUNS, TOKENS, metrics
 from ..domain.events import Event, EventType
 from ..domain.models import Message, Role, Run, RunStatus, StepKind, Usage, dedupe_citations
 from ..domain.router import classify
-from ..graph import PROMPT_VERSION, SYSTEM_PROMPT
+from ..graph.prompt_rollout import choose_prompt
 from ..llm.base import ChatModel
 from ..memory import MemoryService
 from ..profile import ProfileService
@@ -183,6 +183,12 @@ class AgentRunner:
         # 在途 run 不会出现「旧图跑一半、新模型收尾」的混搭。
         model = self._model
         graph = self._graph
+        # 一次 run 只选一次版本：工具循环与最终生成都消费同一份 system 提示词。
+        prompt = choose_prompt(
+            caller.user_id,
+            canary_version=self._settings.prompt_canary_version,
+            canary_percent=self._settings.prompt_canary_percent,
+        )
 
         started = time.perf_counter()
         user_id_var.set(caller.user_id)
@@ -265,6 +271,9 @@ class AgentRunner:
                 msg_chars=len(cmd.message),
                 memory_facts=len(memory_lines),
                 memory_episodes=len(episode_lines),
+                prompt_version=prompt.version,
+                prompt_canary=prompt.canary,
+                prompt_bucket=prompt.bucket,
             )
 
             yield await self._record(
@@ -292,6 +301,8 @@ class AgentRunner:
                 "memory_lines": memory_lines,
                 "episode_lines": episode_lines,
                 "profile_lines": await self._profile_context(caller.user_id, cmd.pet_id),
+                "system_prompt": prompt.text,
+                "prompt_version": prompt.version,
                 "citations": [],
                 "hops": 0,
             }
@@ -328,7 +339,7 @@ class AgentRunner:
                 result.get("answer_messages")
                 or result.get("messages")
                 or [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": prompt.text},
                     {"role": "user", "content": cmd.message},
                 ]
             )
@@ -365,7 +376,8 @@ class AgentRunner:
                         "intent": decision.intent.value,
                         "reason": decision.reason,
                         "model": model.name,
-                        "prompt_version": PROMPT_VERSION,
+                        "prompt_version": prompt.version,
+                        "prompt_canary": prompt.canary,
                         "memory_facts": len(memory_lines),
                         "memory_episodes": len(episode_lines),
                     },
@@ -383,7 +395,8 @@ class AgentRunner:
                 "run finished",
                 session_id=session.id,
                 route=decision.route.value,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=prompt.version,
+                prompt_canary=prompt.canary,
                 steps=len(steps),
                 citations=len(citations),
                 prompt_tokens=usage.prompt_tokens,

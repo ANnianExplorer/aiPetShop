@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 第一刀已交付，S1.45），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.19 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读与队列运维接口、任务退避重试/死信告警与多副本语义的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.20 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读与队列运维接口、任务退避重试/死信告警与多副本语义、提示词灰度（按用户稳定分桶）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -93,6 +93,7 @@
 | [plans/s1.42-a11y-forms-slider.md](plans/s1.42-a11y-forms-slider.md) | S1.42 表单错误播报与热点卡片键盘化：6 表单内联 `role="alert"` + `aria-invalid`/焦点；TrendingSlider 与详情页作者键盘可达（D10 第三刀） | 已完成 |
 | [plans/s1.43-dlq-alert.md](plans/s1.43-dlq-alert.md) | S1.43 死信告警：越阈值打 WARNING + Prometheus gauge/counter，计数含坏 payload（B4 收尾） | 已完成 |
 | [plans/s1.44-a11y-contrast-audit.md](plans/s1.44-a11y-contrast-audit.md) | S1.44 对比度审计：静态扫描 53 个 `.vue` 的 617 对前后景，50 条 AA 违规修复并固化为 vitest 断言（D10 第四刀） | 已完成 |
+| [plans/s1.45-prompt-canary.md](plans/s1.45-prompt-canary.md) | S1.45 提示词灰度：按 `user_id` 稳定哈希分桶 0–99 + 比例金丝雀 + 配置写错失败关闭回稳定版 + meta/日志记录实际版本（D5 第一刀） | 已完成 |
 
 ### REPORT
 
@@ -142,6 +143,7 @@
 | [reports/2026-11-26-s1.42-a11y-forms-slider.md](reports/2026-11-26-s1.42-a11y-forms-slider.md) | S1.42 表单错误播报与热点卡片键盘化（D10 第三刀） | 6 表单内联 `role="alert"` + `aria-invalid`/`aria-describedby` + 焦点；TrendingSlider 链接化/暂停/减弱动效/按钮名；PostDetail 作者链接；9 个三语 key；App **242 tests**（36 文件）+ `vue-tsc -b` 0 + build 0；对比度与真实读屏未验收 |
 | [reports/2026-11-27-s1.43-dlq-alert.md](reports/2026-11-27-s1.43-dlq-alert.md) | S1.43 死信告警（B4 收尾） | 死信计数含坏 payload、边沿 WARNING、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；backend **334 passed + 1 skipped**、ruff 全绿；坏 payload 仍需人工清理 |
 | [reports/2026-11-28-s1.44-a11y-contrast.md](reports/2026-11-28-s1.44-a11y-contrast.md) | S1.44 对比度审计（D10 第四刀） | 新增无依赖静态审计 `src/a11y/*`（53 文件 / 617 对 / skipped 8 / dynamicClass 99），修复 50 条 AA 违规（1.47–4.47 → ≥4.5 或图标 ≥3.0）；`violations=0`、App **251 tests**（37 文件）+ `vue-tsc -b` 0 + build 0；暗色与真实读屏未验收 |
+| [reports/2026-11-29-s1.45-prompt-canary.md](reports/2026-11-29-s1.45-prompt-canary.md) | S1.45 提示词灰度（D5 第一刀） | 按 `sha256(user_id)` 分桶 0–99，0/100 边界、50% 分布、未知版本失败关闭；100% 金丝雀时模型实际 system / `meta.prompt_version` / `run finished` 日志三处一致；backend **351 passed + 1 skipped**、ruff 全绿；未改提示词正文（冻结哈希仍绿） |
 
 ## 3. 新增文档怎么起头
 

@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.19
+# 规格：Agent Runtime HTTP/SSE 契约 v1.20
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-11-27（v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-11-29（v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -480,6 +480,7 @@ meta        { factWatermark, builtAt }
 | I46 | `error.code` 是稳定契约：App 对已知 code 用 `agentError.*` 本地化，未知 code 才展示服务端 message；`retry_after_s` 向上取整 | `agentError.spec.ts`、`ChatView.error.spec.ts` |
 | I47 | `by_model` 与顶层用量同口径：各行 runs/token 之和等于总量，空模型归 `unknown`；未配置单价时 `cost_usd=null`（不按 0 计） | `test_admin.py::test_admin_usage_overview`、`test_admin.py::test_admin_usage_by_model_cost` |
 | I48 | 死信计数含无法解析的坏 payload；跨阈值只告警一次、回落后再越线重新告警；`/metrics` 暴露每 topic 死信深度 | `test_task_queue.py::test_redis_dead_letter_count_includes_corrupt_payload`、`test_worker_alerts_once_when_dlq_threshold_crossed`、`test_metrics.py::test_metrics_include_dlq_depth_gauge` |
+| I49 | 同一 run 内工具循环与最终生成使用同一提示词版本；`meta.prompt_version`/`prompt_canary` 与实际 system 正文一致；未登记的金丝雀版本失败关闭回稳定版，且不阻止服务启动 | `test_prompt_rollout.py`、`test_prompts.py::test_canary_rollout_reaches_model_meta_and_log`、`test_prompts.py::test_bad_canary_config_warns_on_app_start` |
 
 ## 8. 验收用例（可执行）
 
@@ -487,7 +488,7 @@ meta        { factWatermark, builtAt }
 cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
-.\.venv\Scripts\python -m pytest              # 334 passed + 1 skipped（未开 DSN；开 DSN 另跑 MySQL 契约变体）
+.\.venv\Scripts\python -m pytest              # 351 passed + 1 skipped（未开 DSN；开 DSN 另跑 MySQL 契约变体）
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -525,3 +526,4 @@ $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petl
 | v1.17 | 2026-11-19 | 增 6.1.1 情景往事（`GET/DELETE /agent/memory/me/episodes`）、导出升 v2 并含 `episodes`、I44–I45；验收 283 passed + 1 skipped（未开 DSN）（BACKLOG C1 / S1.34） |
 | v1.18 | 2026-11-21 | 6.3 `/agent/admin/usage` 增 `by_model`（模型、runs、prompt/completion/total、`cost_usd`）；单价由 `PET_AGENT_MODEL_PRICES` 配置，未配置为 `null`；增 I47；验收 290 passed + 1 skipped、管理端 `vue-tsc` 0 + build 0（BACKLOG D4 / S1.37） |
 | v1.19 | 2026-11-27 | 6.10 增死信告警：`dead_letter_count` 含坏 payload、`TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）、边沿 WARNING/INFO、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；增 I48；验收 334 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG B4 收尾 / S1.43） |
+| v1.20 | 2026-11-29 | **无接口形状变更**：`PET_AGENT_PROMPT_CANARY_VERSION`/`PET_AGENT_PROMPT_CANARY_PERCENT` 按 `sha256(user_id)` 稳定分桶选择系统提示词，assistant `meta.prompt_version`/`prompt_canary` 与 `run started`/`run finished` 日志记录实际版本；未登记版本失败关闭回稳定版并启动告警；增 I49；验收 351 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG D5 第一刀 / S1.45） |

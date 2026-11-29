@@ -127,6 +127,12 @@ class Settings(BaseSettings):
     profile_refresh_ttl_s: int = Field(default=300, ge=0)
     profile_vaccine_stale_days: int = Field(default=300, ge=1)
 
+    # ---- 提示词灰度（S1.45 D5）----
+    # 金丝雀版本必须是 `app/graph/prompts.py` 登记过的版本号；空 = 关闭。
+    # 按 user_id 稳定分桶（0–99），桶号 < 百分比才走金丝雀；改配置后重启生效。
+    prompt_canary_version: str = ""
+    prompt_canary_percent: int = Field(default=0, ge=0, le=100)
+
     # ---- 通道策略 ----
     allowed_channels: tuple[str, ...] = ("app", "web", "internal")
     cors_origins: tuple[str, ...] = ("*",)

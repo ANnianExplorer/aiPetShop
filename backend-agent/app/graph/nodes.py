@@ -53,7 +53,8 @@ def make_nodes(
         }
 
     async def prepare_node(state: AgentState) -> dict[str, Any]:
-        system = SYSTEM_PROMPT
+        # runtime 已按灰度配置选定版本；直接构造 state 的测试/调用方仍回退稳定版。
+        system = state.get("system_prompt") or SYSTEM_PROMPT
         memory_lines = list(state.get("memory_lines") or [])
         if memory_lines:
             # 记忆拼在 system 里而不是伪造一轮 user 消息：模型不会把它当成"用户刚说的"

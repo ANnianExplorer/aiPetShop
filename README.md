@@ -437,7 +437,7 @@ Agent 侧的验收是"可复现命令"，不是口头结论：
 cd backend-agent
 # 可选：设置 DSN 后 tests/test_repository_contract.py 会额外跑一组 MySQL 契约变体
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
-.venv\Scripts\python -m pytest            # 未设 DSN 时 334 passed + 1 skipped（跳过的就是 MySQL 变体）
+.venv\Scripts\python -m pytest            # 未设 DSN 时 351 passed + 1 skipped（跳过的就是 MySQL 变体）
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -498,8 +498,9 @@ cd backend && mvn test                            # 后端单测 27 例（仪表
 - 表单错误播报与热点卡片键盘化（S1.42，D10 第三刀）：Login/SignUp/AddPet/AddReminder/EditProfile/AccountSecurity 六个表单校验失败改为表单内 `role="alert"` 错误区，输入补 `aria-invalid` / `aria-describedby`，焦点落到首个缺失字段，同一条错误重复提交会重新播报；`TrendingSlider` 标题与区域用 `aria-labelledby` 关联，「查看全部」与话题卡片改 `RouterLink`，自动播放在 hover/focus 暂停、`prefers-reduced-motion` 下不自动播放，左右按钮补名称与 `disabled`；`PostDetail` 作者头像/昵称改 `RouterLink` 进入主页；新增 9 个三语 key 与 27 例测试
 - 死信告警（S1.43，B4 收尾）：死信计数改用 `LLEN`/内存长度并包含无法解析的坏 payload；worker 每轮巡检按 `TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）边沿告警，越线打 WARNING `task dlq threshold exceeded`，回落后 INFO 并复位；`/metrics` 新增 `pet_agent_dlq_depth{topic}` gauge 与 `pet_agent_dlq_alerts_total{topic}`；新增 7 例测试
 - 全站对比度审计（S1.44，D10 第四刀）：新增 `src/a11y/` 静态审计——从 `tailwind.config.js` 读 Material 3 色板、按模板标签栈继承背景、`placeholder:` 变体单独配对，正文阈值 4.5、图标与大字号 3.0；53 个 `.vue` / 617 对前后景首跑 50 条违规（如 `placeholder:text-outline/50` 1.87、`text-primary` on `bg-primary-container` 2.37、`text-outline` 小字 4.25），全部修复后 `violations=0` 并作为全量 vitest 断言；暗色主题与真实读屏仍待验收
-- 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、32 份 PLAN、43 份 REPORT（见 `docs/README.md`）
-- 验收：334 passed + 1 skipped（未开 DSN）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms）、App 242 tests + `vue-tsc` 0 + build 0、浏览器 e2e 3/3、`ruff` 全绿
+- 提示词灰度（S1.45，D5 第一刀）：新增 `PET_AGENT_PROMPT_CANARY_VERSION` / `PET_AGENT_PROMPT_CANARY_PERCENT`，按 `sha256(user_id) % 100` 稳定分桶——同一用户恒定看到同一版，0/100 与阈值边界明确；`prompt_version`/`prompt_canary` 进 assistant `meta` 与 `run started`/`run finished` 日志；未登记版本失败关闭回稳定版并在启动时告警，改 `PET_AGENT_PROMPT_CANARY_PERCENT=0` 即回滚；本轮不改提示词正文
+- 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、33 份 PLAN、44 份 REPORT（见 `docs/README.md`）
+- 验收：351 passed + 1 skipped（未开 DSN）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms）、App 251 tests + `vue-tsc` 0 + build 0、浏览器 e2e 3/3、`ruff` 全绿
 
 ### v2.7 (2026-06-03)
 

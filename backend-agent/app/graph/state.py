@@ -27,6 +27,10 @@ class AgentState(TypedDict, total=False):
     episode_lines: list[str]
     # 画像摘要（只有「风险 / 待办」两行，同样由 runtime 注入）
     profile_lines: list[str]
+    # 本次 run 选定的系统提示词与版本（由 runtime 按用户灰度配置注入）。
+    # 节点只消费、不自己读配置：一次 run 内工具循环和最终生成必须是同一版。
+    system_prompt: str
+    prompt_version: str
 
     # 过程
     route: Route

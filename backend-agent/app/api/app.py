@@ -26,6 +26,7 @@ from ..core.errors import AgentError, CircuitOpen, RateLimited
 from ..core.logging import configure_logging, log_event
 from ..core.ratelimit import RateLimiter, create_rate_limiter
 from ..graph import build_graph
+from ..graph.prompt_rollout import canary_config_warning
 from ..llm import ChatModel, build_model
 from ..memory import MemoryService
 from ..model_config import ConfigCipher, ModelConfigService, create_model_config_store
@@ -65,6 +66,17 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    # 灰度是增强项：配置写错只告警并回退稳定版，不让整个 Agent 起不来。
+    prompt_warning = canary_config_warning(
+        settings.prompt_canary_version, settings.prompt_canary_percent
+    )
+    if prompt_warning:
+        log_event(
+            task_log,
+            logging.WARNING,
+            "prompt canary disabled",
+            reason=prompt_warning,
+        )
     http_owned = http_client is None
     http = http_client or httpx.AsyncClient(
         timeout=httpx.Timeout(settings.backend_timeout_s, connect=5.0)
