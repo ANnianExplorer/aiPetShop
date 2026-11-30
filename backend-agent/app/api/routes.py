@@ -19,6 +19,7 @@ from ..core.pricing import estimate_cost_usd
 from ..core.ratelimit import RateLimiter
 from ..memory import label_of, label_of_kind
 from ..model_config import ModelConfigService
+from ..prompt_canary import PromptCanaryService
 from ..rag.models import DocumentStatus
 from ..runtime import AgentRunner, Caller, ChatCommand
 from ..runtime.eventlog import EventStore
@@ -57,6 +58,8 @@ from .schemas import (
     ModelConfigTestOut,
     ProfileListOut,
     ProfileOut,
+    PromptCanaryIn,
+    PromptCanaryOut,
     ReplayDeadLetterOut,
     ReplayDeadLetterRequest,
     SessionItemOut,
@@ -559,6 +562,13 @@ def _model_config(request: Request) -> ModelConfigService:
     return service
 
 
+def _prompt_canary(request: Request) -> PromptCanaryService:
+    service = getattr(request.app.state, "prompt_canary", None)
+    if service is None:
+        raise InvalidRequest("提示词灰度服务未启用")
+    return service
+
+
 @router.get("/agent/admin/model-config", response_model=ModelConfigOut)
 async def admin_get_model_config(request: Request) -> ModelConfigOut:
     admin = await _admin_identity(request)
@@ -610,6 +620,38 @@ async def admin_test_model_config(
     log_event(admin_log, logging.INFO, "admin.model_config.test", admin_id=admin.user_id,
               provider=payload.provider, model=payload.model, latency_ms=result["latency_ms"])
     return ModelConfigTestOut(**result)
+
+
+@router.get("/agent/admin/prompt-canary", response_model=PromptCanaryOut)
+async def admin_get_prompt_canary(request: Request) -> PromptCanaryOut:
+    admin = await _admin_identity(request)
+    view = await _prompt_canary(request).describe()
+    log_event(admin_log, logging.INFO, "admin.access", admin_id=admin.user_id,
+              scope="prompt_canary.read", source=view["source"])
+    return PromptCanaryOut(**view)
+
+
+@router.put("/agent/admin/prompt-canary", response_model=PromptCanaryOut)
+async def admin_save_prompt_canary(
+    payload: PromptCanaryIn, request: Request
+) -> PromptCanaryOut:
+    """保存并立即生效：本副本下一次 run 即用新配置，其他副本在 TTL 内收敛。"""
+    admin = await _admin_identity(request)
+    view = await _prompt_canary(request).save(
+        canary_version=payload.canary_version,
+        percent=payload.percent,
+        updated_by=admin.user_id,
+    )
+    log_event(
+        admin_log,
+        logging.INFO,
+        "admin.prompt_canary.update",
+        admin_id=admin.user_id,
+        canary_version=view["canary_version"] or None,
+        percent=view["percent"],
+        source=view["source"],
+    )
+    return PromptCanaryOut(**view)
 
 
 @router.get("/agent/admin/sessions", response_model=AdminSessionList)

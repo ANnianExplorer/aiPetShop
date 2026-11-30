@@ -12,6 +12,7 @@ import json
 import shutil
 import tempfile
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -70,15 +71,18 @@ _JAVA_ROUTES = {
 
 
 def make_settings(**overrides: Any) -> Settings:
+    # 每个 Settings 一份独立临时目录，测试之间不串文件；
+    # 统一挂到会话级根目录下，跑完由 _cleanup_docs_root 一次性删除
+    case_dir = tempfile.mkdtemp(prefix="case-", dir=_DOCS_ROOT)
     base: dict[str, Any] = {
         "env": "test",
         "llm_api_key": "test-key",
         "llm_model": "scripted",
         "auth_mode": "header",
         "repo_backend": "memory",
-        # 每个 Settings 一份独立临时目录，测试之间不串文件；
-        # 统一挂到会话级根目录下，跑完由 _cleanup_docs_root 一次性删除
-        "doc_storage_dir": tempfile.mkdtemp(prefix="case-", dir=_DOCS_ROOT),
+        "doc_storage_dir": case_dir,
+        # 管理端热改会落盘：必须隔离，否则测试会互相污染、也会弄脏工作区
+        "prompt_canary_file": str(Path(case_dir) / "prompt-canary.json"),
     }
     base.update(overrides)
     return Settings(**base)

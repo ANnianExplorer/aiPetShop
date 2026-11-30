@@ -105,6 +105,27 @@ class ModelConfigTestOut(BaseModel):
     provider: str
 
 
+class PromptCanaryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # 空字符串 = 清除版本（配合 percent=0 显式关闭）；非空必须是已登记版本。
+    canary_version: str = Field(default="", max_length=64)
+    percent: int = Field(default=0, ge=0, le=100)
+
+
+class PromptCanaryOut(BaseModel):
+    source: str
+    canary_version: str
+    percent: int
+    stable_version: str
+    versions: list[str]
+    updated_by: str | None = None
+    update_time: str | None = None
+    warning: str | None = None
+    cache_ttl_s: float
+    error: str | None = None
+
+
 class UsageOut(BaseModel):
     days: int
     runs: int

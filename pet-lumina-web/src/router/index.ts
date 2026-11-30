@@ -140,6 +140,12 @@ const routes = [
         meta: { title: '模型配置' },
       },
       {
+        path: 'agent/prompt-canary',
+        name: 'agentPromptCanary',
+        component: () => import('@/views/agent/PromptCanary.vue'),
+        meta: { title: '提示词灰度' },
+      },
+      {
         path: 'agent/memory',
         name: 'agentMemory',
         component: () => import('@/views/agent/Memory.vue'),

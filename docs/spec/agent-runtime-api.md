@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.20
+# 规格：Agent Runtime HTTP/SSE 契约 v1.21
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-11-29（v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-11-30（v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -427,6 +427,39 @@ meta        { factWatermark, builtAt }
 
 验收：`python -m scripts.multi_replica_smoke`（两个副本 8 项全过）。
 
+## 6.11 管理端提示词灰度热配置（S1.46 / BACKLOG D5 第二刀）
+
+在 S1.45 的稳定分桶基础上，管理员可在管理端**运行时调整**金丝雀版本与比例，无需重启。同样要求 `role == "admin"`。
+
+| 接口 | 参数 | 200 返回 |
+| --- | --- | --- |
+| `GET /agent/admin/prompt-canary` | — | `{source, canary_version, percent, stable_version, versions, updated_by, update_time, warning, cache_ttl_s, error}` |
+| `PUT /agent/admin/prompt-canary` | body `{canary_version, percent}`（`extra=forbid`） | 同 GET；保存后本副本立即生效 |
+
+字段语义：
+
+- `source`：`db` = 存储里有配置行（**即使 `percent=0` 也算**，用于显式关闭）；`env` = 无配置行，回退 `PET_AGENT_PROMPT_CANARY_VERSION/PERCENT`（兼容 S1.45 部署）。
+- `versions`：代码里已登记的全部提示词版本（升序）；`stable_version` 是当前稳定版。
+- `warning`：与启动告警同源的配置问题描述；正常为 `null`。
+- `error`：最近一次存储读取失败的 `类型: 消息`；成功读取后清空。它只影响可观测性，不阻断对话。
+- `cache_ttl_s`：其他副本的收敛窗口，来自 `PET_AGENT_PROMPT_CANARY_CACHE_TTL_S`（默认 5 秒；0 = 每次请求前都读存储）。
+
+写入校验（失败返回 `400`，消息为中文；`percent` 超出 0–100 由 schema 返回 `422`）：
+
+1. `canary_version` 非空时必须是 `PROMPT_VERSIONS` 里已登记的版本，否则 `提示词版本未登记：<版本>`；
+2. `percent > 0` 时必须给版本，否则 `启用灰度必须选择提示词版本`；
+3. `percent > 0` 时版本不能等于当前稳定版，否则 `<稳定版> 已是稳定版，不能作为金丝雀版本`；
+4. `percent=0` 允许带任意已登记版本（保留选择），也允许空版本；写入 0 会覆盖环境变量，防止旧配置复活。
+
+生效与一致性：
+
+- 保存先在存储落一行（MySQL 表 `agent_prompt_canary` 单行 `id=1`；memory 模式写 `data/prompt-canary.json`，原子替换），成功后更新本副本缓存；**保存失败不更新内存**，返回 400。
+- 本副本的下一次 run 立即使用新配置；其他副本最迟在 TTL 后读到。run 内仍按 S1.45 的 `sha256(user_id) % 100` 分桶，不在版本间抖动。
+- 存储读取失败时保留上一次好值（从未读到过则回退 env），打 WARNING `prompt canary store unavailable; serving cached or env config`，对话继续。
+- 审计：GET 写 `admin.access`（`scope=prompt_canary.read`，附 `source`）；PUT 写 `admin.prompt_canary.update`（`admin_id`、`canary_version`、`percent`、`source`）。
+
+迁移：`backend/sql/v2.20-agent-prompt-canary.sql`。
+
 ## 7. 不变量（必须永远成立）
 
 | 编号 | 断言 | 验证 |
@@ -481,6 +514,7 @@ meta        { factWatermark, builtAt }
 | I47 | `by_model` 与顶层用量同口径：各行 runs/token 之和等于总量，空模型归 `unknown`；未配置单价时 `cost_usd=null`（不按 0 计） | `test_admin.py::test_admin_usage_overview`、`test_admin.py::test_admin_usage_by_model_cost` |
 | I48 | 死信计数含无法解析的坏 payload；跨阈值只告警一次、回落后再越线重新告警；`/metrics` 暴露每 topic 死信深度 | `test_task_queue.py::test_redis_dead_letter_count_includes_corrupt_payload`、`test_worker_alerts_once_when_dlq_threshold_crossed`、`test_metrics.py::test_metrics_include_dlq_depth_gauge` |
 | I49 | 同一 run 内工具循环与最终生成使用同一提示词版本；`meta.prompt_version`/`prompt_canary` 与实际 system 正文一致；未登记的金丝雀版本失败关闭回稳定版，且不阻止服务启动 | `test_prompt_rollout.py`、`test_prompts.py::test_canary_rollout_reaches_model_meta_and_log`、`test_prompts.py::test_bad_canary_config_warns_on_app_start` |
+| I50 | 管理端保存的灰度配置优先于环境变量（`percent=0` 也是显式关闭）；本副本保存后下一次 run 生效，其他副本在 `cache_ttl_s` 内收敛；存储读取失败保留上一次好值，不阻断 run | `test_prompt_canary.py::test_save_applies_to_next_run_without_restart`、`test_ttl_zero_sees_another_instance_change`、`test_percent_zero_overrides_env_canary`、`test_store_failure_keeps_last_good` |
 
 ## 8. 验收用例（可执行）
 
@@ -527,3 +561,4 @@ $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petl
 | v1.18 | 2026-11-21 | 6.3 `/agent/admin/usage` 增 `by_model`（模型、runs、prompt/completion/total、`cost_usd`）；单价由 `PET_AGENT_MODEL_PRICES` 配置，未配置为 `null`；增 I47；验收 290 passed + 1 skipped、管理端 `vue-tsc` 0 + build 0（BACKLOG D4 / S1.37） |
 | v1.19 | 2026-11-27 | 6.10 增死信告警：`dead_letter_count` 含坏 payload、`TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）、边沿 WARNING/INFO、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；增 I48；验收 334 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG B4 收尾 / S1.43） |
 | v1.20 | 2026-11-29 | **无接口形状变更**：`PET_AGENT_PROMPT_CANARY_VERSION`/`PET_AGENT_PROMPT_CANARY_PERCENT` 按 `sha256(user_id)` 稳定分桶选择系统提示词，assistant `meta.prompt_version`/`prompt_canary` 与 `run started`/`run finished` 日志记录实际版本；未登记版本失败关闭回稳定版并启动告警；增 I49；验收 351 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG D5 第一刀 / S1.45） |
+| v1.21 | 2026-11-30 | 增 6.11：`GET/PUT /agent/admin/prompt-canary` 运行时调整金丝雀版本/比例，DB 行优先于 env、`percent=0` 显式关闭、多副本 TTL 收敛、读失败保留上一次好值；新增表 `agent_prompt_canary`（`v2.20`）；增 I50；验收 364 passed + 1 skipped（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0（BACKLOG D5 第二刀 / S1.46） |

@@ -210,6 +210,24 @@ export interface AdminGraph {
   edges: GraphEdge[]
 }
 
+export interface AdminPromptCanary {
+  source: 'db' | 'env'
+  canary_version: string
+  percent: number
+  stable_version: string
+  versions: string[]
+  updated_by: string | null
+  update_time: string | null
+  warning: string | null
+  cache_ttl_s: number
+  error: string | null
+}
+
+export interface AdminPromptCanaryPayload {
+  canary_version: string
+  percent: number
+}
+
 export function getAdminModelConfig(): Promise<AdminModelConfig> {
   return agent.get('/agent/admin/model-config')
 }
@@ -224,6 +242,16 @@ export function testAdminModelConfig(
   payload: AdminModelConfigPayload,
 ): Promise<AdminModelConfigTestResult> {
   return agent.post('/agent/admin/model-config/test', payload)
+}
+
+export function getAdminPromptCanary(): Promise<AdminPromptCanary> {
+  return agent.get('/agent/admin/prompt-canary')
+}
+
+export function saveAdminPromptCanary(
+  payload: AdminPromptCanaryPayload,
+): Promise<AdminPromptCanary> {
+  return agent.put('/agent/admin/prompt-canary', payload)
 }
 
 export function listAdminSessions(params: {

@@ -137,6 +137,10 @@ SSE 里错误以 `event: error` 出现，载荷 `{code, message, retryable, deta
 | `PET_AGENT_REPO_BACKEND` | `memory` | `memory` / `mysql` |
 | `PET_AGENT_MYSQL_DSN` | 空 | `mysql://user:pwd@host:port/db` |
 | `PET_AGENT_LLM_MODEL` | `deepseek-chat` | 模型名 |
+| `PET_AGENT_PROMPT_CANARY_VERSION` | 空 | 金丝雀提示词版本；无 DB 配置行时生效 |
+| `PET_AGENT_PROMPT_CANARY_PERCENT` | `0` | 金丝雀比例 0–100；无 DB 配置行时生效 |
+| `PET_AGENT_PROMPT_CANARY_FILE` | `data/prompt-canary.json` | memory 后端的灰度配置文件 |
+| `PET_AGENT_PROMPT_CANARY_CACHE_TTL_S` | `5` | 多副本收敛窗口；0 = 每次读存储 |
 | `PET_AGENT_MAX_TOOL_HOPS` | `6` | 图内跳数上限 |
 | `PET_AGENT_MAX_TOOL_CALLS_PER_RUN` | `8` | 网关预算 |
 | `PET_AGENT_HISTORY_LIMIT` | `20` | 回放进 prompt 的消息条数 |
@@ -340,6 +344,19 @@ cd ..\pet-lumina-app; npm run dev
 | 物理 | 过阻尼弹簧拖拽、甩出 `v_max(1-e^{-v/vmax})` 封顶 3600、8px 子步、落地反弹 .78 + 摩擦 + 220ms 挤压、命中区至少留 24px | `src/pet/physics.ts` |
 | 全局挂件 | 挂在 `App.vue`（不是首页），换页面不丢；登录/注册页不渲染；位置存归一化 `{rx,ry}` | `src/App.vue`、`DeskPet.vue` |
 | 边界 | 无 dsh-pet 的 109 段 VP9-alpha 视频素材（52.7MB、素材禁止商用/二创须署名），动画是参数化而非逐帧表演；无桌面 Helper、无音效 | 报告 §5 |
+
+### 8.15 提示词灰度管理端热配置（S1.46 / BACKLOG D5 第二刀）
+
+| 关注点 | 做法 | 位置 |
+| --- | --- | --- |
+| 存储 | MySQL 单行表 `agent_prompt_canary`（`id=1`），memory 模式写 JSON；`InMemoryCanaryStore.get()` 每次读盘，文件是跨实例真相 | `app/prompt_canary/store.py`、`backend/sql/v2.20-agent-prompt-canary.sql` |
+| 读取 | `PromptCanaryService` 缓存 TTL（默认 5s，0=不缓存）；有行即 `db`，无行回退 env；读失败保留上次好值 | `app/prompt_canary/service.py` |
+| 写入校验 | 版本必须已登记；`percent>0` 时版本非空且不等于稳定版；保存失败不更新内存 | `service.save()` |
+| 生效 | 保存后本副本下一次 run 立即生效；run 内仍用 S1.45 的稳定分桶，不在版本间抖动 | `app/runtime/runner.py` `_drive` |
+| 对外契约 | `GET/PUT /agent/admin/prompt-canary`，管理员限定；GET 审计 `prompt_canary.read`，PUT 审计 `prompt_canary.update` | `app/api/routes.py` §6.11 |
+| 管理端 | 「提示词灰度」页：启停开关 + 版本下拉 + 比例输入，展示当前生效/来源/TTL | `pet-lumina-web/src/views/agent/PromptCanary.vue` |
+| 取舍 | 选择 TTL 缓存而非每请求查库：把一致性延迟显式化（默认 5s）换对话路径零额外 IO；关闭灰度写 `percent=0`，避免删行后 env 旧值复活 | 报告 §取舍 |
+| 边界 | 多副本收敛依赖 TTL，不是强一致；版本仍靠代码登记，不能在线新增正文；MySQL 变体只跑了契约测试，未开真库 DSN | 报告 §风险 |
 
 
 ## 9. 质量属性

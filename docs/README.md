@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 第一刀已交付，S1.45），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付两刀，S1.45/S1.46），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -94,6 +94,7 @@
 | [plans/s1.43-dlq-alert.md](plans/s1.43-dlq-alert.md) | S1.43 死信告警：越阈值打 WARNING + Prometheus gauge/counter，计数含坏 payload（B4 收尾） | 已完成 |
 | [plans/s1.44-a11y-contrast-audit.md](plans/s1.44-a11y-contrast-audit.md) | S1.44 对比度审计：静态扫描 53 个 `.vue` 的 617 对前后景，50 条 AA 违规修复并固化为 vitest 断言（D10 第四刀） | 已完成 |
 | [plans/s1.45-prompt-canary.md](plans/s1.45-prompt-canary.md) | S1.45 提示词灰度：按 `user_id` 稳定哈希分桶 0–99 + 比例金丝雀 + 配置写错失败关闭回稳定版 + meta/日志记录实际版本（D5 第一刀） | 已完成 |
+| [plans/s1.46-prompt-canary-admin.md](plans/s1.46-prompt-canary-admin.md) | S1.46 提示词灰度管理端热配置：单行表 + TTL 缓存 + `GET/PUT /agent/admin/prompt-canary` + 管理端页（D5 第二刀） | 已完成 |
 
 ### REPORT
 
@@ -144,6 +145,7 @@
 | [reports/2026-11-27-s1.43-dlq-alert.md](reports/2026-11-27-s1.43-dlq-alert.md) | S1.43 死信告警（B4 收尾） | 死信计数含坏 payload、边沿 WARNING、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；backend **334 passed + 1 skipped**、ruff 全绿；坏 payload 仍需人工清理 |
 | [reports/2026-11-28-s1.44-a11y-contrast.md](reports/2026-11-28-s1.44-a11y-contrast.md) | S1.44 对比度审计（D10 第四刀） | 新增无依赖静态审计 `src/a11y/*`（53 文件 / 617 对 / skipped 8 / dynamicClass 99），修复 50 条 AA 违规（1.47–4.47 → ≥4.5 或图标 ≥3.0）；`violations=0`、App **251 tests**（37 文件）+ `vue-tsc -b` 0 + build 0；暗色与真实读屏未验收 |
 | [reports/2026-11-29-s1.45-prompt-canary.md](reports/2026-11-29-s1.45-prompt-canary.md) | S1.45 提示词灰度（D5 第一刀） | 按 `sha256(user_id)` 分桶 0–99，0/100 边界、50% 分布、未知版本失败关闭；100% 金丝雀时模型实际 system / `meta.prompt_version` / `run finished` 日志三处一致；backend **351 passed + 1 skipped**、ruff 全绿；未改提示词正文（冻结哈希仍绿） |
+| [reports/2026-11-30-s1.46-prompt-canary-admin.md](reports/2026-11-30-s1.46-prompt-canary-admin.md) | S1.46 提示词灰度热配置（D5 第二刀） | 管理端运行时改版本/比例、DB 行优先 env、`percent=0` 显式关闭、多副本 TTL 5s 收敛；保存后下一次 run 的 `meta.prompt_version` 即切换；backend **364 passed + 1 skipped**（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0；未跑浏览器实点与真库 DSN |
 
 ## 3. 新增文档怎么起头
 

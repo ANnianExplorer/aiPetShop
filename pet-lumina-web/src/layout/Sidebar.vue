@@ -24,6 +24,7 @@ const menuItems = [
   { path: '/agent/profile', icon: 'pets', label: '宠物画像' },
   { path: '/agent/queue', icon: 'queue', label: '队列运维' },
   { path: '/agent/model', icon: 'tune', label: '模型配置' },
+  { path: '/agent/prompt-canary', icon: 'science', label: '提示词灰度' },
 ]
 
 const bottomMenuItems = [

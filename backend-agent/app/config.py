@@ -127,11 +127,15 @@ class Settings(BaseSettings):
     profile_refresh_ttl_s: int = Field(default=300, ge=0)
     profile_vaccine_stale_days: int = Field(default=300, ge=1)
 
-    # ---- 提示词灰度（S1.45 D5）----
+    # ---- 提示词灰度（S1.45 D5 / S1.46 管理端热改）----
     # 金丝雀版本必须是 `app/graph/prompts.py` 登记过的版本号；空 = 关闭。
-    # 按 user_id 稳定分桶（0–99），桶号 < 百分比才走金丝雀；改配置后重启生效。
+    # 按 user_id 稳定分桶（0–99），桶号 < 百分比才走金丝雀。
+    # 管理端写入单行配置后无需重启；下面两个 env 只在存储无行时兜底。
     prompt_canary_version: str = ""
     prompt_canary_percent: int = Field(default=0, ge=0, le=100)
+    # 管理端热改的落点（memory 仓储单机持久化）与多副本收敛 TTL；0 = 每次 run 都查存储。
+    prompt_canary_file: str = "data/prompt-canary.json"
+    prompt_canary_cache_ttl_s: float = Field(default=5.0, ge=0)
 
     # ---- 通道策略 ----
     allowed_channels: tuple[str, ...] = ("app", "web", "internal")

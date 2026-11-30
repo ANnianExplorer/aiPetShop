@@ -31,6 +31,7 @@ from ..llm import ChatModel, build_model
 from ..memory import MemoryService
 from ..model_config import ConfigCipher, ModelConfigService, create_model_config_store
 from ..profile import ProfileService
+from ..prompt_canary import PromptCanaryService, create_canary_store
 from ..rag import DocumentService
 from ..rag.embedder import build_embedder
 from ..runtime import AgentRunner
@@ -191,6 +192,8 @@ def create_app(
         else None
     )
     supervisor = RunSupervisor()
+    # 灰度配置始终装配：管理端热改是运行时能力，不依赖是否注入了 model。
+    prompt_canary_service = PromptCanaryService(settings, create_canary_store(settings))
     runner = AgentRunner(
         settings=settings,
         repo=repository,
@@ -202,6 +205,7 @@ def create_app(
         tasks=tasks,
         profiles=profile_service,
         supervisor=supervisor,
+        prompt_canary=prompt_canary_service,
     )
     rate_limiter = limiter or create_rate_limiter(settings)
 
@@ -233,6 +237,20 @@ def create_app(
             except Exception as exc:
                 log_event(task_log, logging.WARNING, "model config bootstrap failed",
                           error=type(exc).__name__)
+        # 预热灰度缓存：首个 run 不用等一次存储查询；库里若有脏版本，启动就告警。
+        try:
+            canary_view = await prompt_canary_service.describe()
+            if canary_view["warning"] and canary_view["source"] == "db":
+                log_event(
+                    task_log,
+                    logging.WARNING,
+                    "prompt canary disabled",
+                    reason=canary_view["warning"],
+                    source="db",
+                )
+        except Exception as exc:  # 预热失败绝不影响启动
+            log_event(task_log, logging.WARNING, "prompt canary warmup failed",
+                      error=type(exc).__name__)
         # 先扫一遍上一轮进程消失留下的僵尸 run，再接收新请求：
         # 它们停在 running 会让管理端误以为「还在跑」，前端重连也永远等不到 done。
         with contextlib.suppress(Exception):
@@ -276,6 +294,7 @@ def create_app(
             await repository.aclose()
             await store.aclose()
             await rate_limiter.aclose()
+            await prompt_canary_service.aclose()
             if model_config_service is not None:
                 await model_config_service.aclose()
             elif model is not None and model_owned:
@@ -314,6 +333,7 @@ def create_app(
     app.state.docs = document_service
     app.state.profiles = profile_service
     app.state.model_config = model_config_service
+    app.state.prompt_canary = prompt_canary_service
     app.state.model_name = model.name if model is not None else None
     app.state.model_source = (
         "injected" if model is not None and not model_owned

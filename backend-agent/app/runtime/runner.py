@@ -29,6 +29,7 @@ from ..graph.prompt_rollout import choose_prompt
 from ..llm.base import ChatModel
 from ..memory import MemoryService
 from ..profile import ProfileService
+from ..prompt_canary.service import PromptCanaryService
 from ..storage.base import AgentRepository
 from ..tasks.base import TaskQueue, TaskQueueFull
 from ..tools import ToolGateway
@@ -87,6 +88,7 @@ class AgentRunner:
         tasks: TaskQueue | None = None,
         profiles: ProfileService | None = None,
         supervisor: RunSupervisor | None = None,
+        prompt_canary: PromptCanaryService | None = None,
     ) -> None:
         self._settings = settings
         self._repo = repo
@@ -98,6 +100,7 @@ class AgentRunner:
         self._tasks = tasks
         self._profiles = profiles
         self._supervisor = supervisor or RunSupervisor()
+        self._prompt_canary = prompt_canary
 
     def reconfigure(self, *, model: ChatModel | None, graph: Any) -> None:
         """管理端切换模型后热替换。
@@ -184,10 +187,18 @@ class AgentRunner:
         model = self._model
         graph = self._graph
         # 一次 run 只选一次版本：工具循环与最终生成都消费同一份 system 提示词。
+        # S1.46：管理端热改走 service（带 TTL 缓存）；未注入时保持直接读 env 的旧语义。
+        if self._prompt_canary is not None:
+            canary = await self._prompt_canary.current()
+            canary_version = canary.canary_version
+            canary_percent = canary.percent
+        else:
+            canary_version = self._settings.prompt_canary_version
+            canary_percent = self._settings.prompt_canary_percent
         prompt = choose_prompt(
             caller.user_id,
-            canary_version=self._settings.prompt_canary_version,
-            canary_percent=self._settings.prompt_canary_percent,
+            canary_version=canary_version,
+            canary_percent=canary_percent,
         )
 
         started = time.perf_counter()
