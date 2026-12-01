@@ -1,0 +1,47 @@
+name: backend-ci
+
+# Java 业务后端的门禁：`mvn test`（27 例纯单元测试：Mockito + 无 Spring 容器）。
+#
+# 为什么单独一个工作流：同 agent-ci.yml 顶部注释——paths 过滤是工作流级的，
+# 前端/Agent 的改动不该触发 Java 编译，Java 的改动也不该触发镜像构建。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    name: mvn test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # pom.xml 的 java.version 是 11，Spring Boot 2.7 支持 11–17；
+      # 这里用 17，与本机实际跑测试的 JDK 保持一致。
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Unit tests
+        run: mvn -B -ntp test

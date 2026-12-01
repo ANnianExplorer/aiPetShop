@@ -17,6 +17,9 @@
   <img src="https://img.shields.io/badge/FastAPI-0.162-009688.svg" alt="FastAPI" />
   <img src="https://img.shields.io/badge/LangGraph-1.2-1C3C3C.svg" alt="LangGraph" />
   <a href="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/agent-ci.yml"><img src="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/agent-ci.yml/badge.svg" alt="agent-ci" /></a>
+  <a href="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/app-ci.yml"><img src="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/app-ci.yml/badge.svg" alt="app-ci" /></a>
+  <a href="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/web-ci.yml"><img src="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/web-ci.yml/badge.svg" alt="web-ci" /></a>
+  <a href="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/backend-ci.yml"><img src="https://github.com/ANnianExplorer/aiPetShop/actions/workflows/backend-ci.yml/badge.svg" alt="backend-ci" /></a>
 </p>
 
 **四端架构：移动端 App + Web 管理后台 + 后端服务 + AI Agent 运行时**
@@ -422,7 +425,10 @@ ai-PetShop/
 │
 ├── .github/workflows/
 │   ├── deploy.yml                   # App 构建 → GitHub Pages
-│   └── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
+│   ├── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
+│   ├── app-ci.yml                   # App：vue-tsc + vitest（251 例）+ build
+│   ├── web-ci.yml                   # 管理端：vue-tsc + build
+│   └── backend-ci.yml               # Java：mvn test（27 例）
 │
 ├── pet-lumina-app/                  # 移动端（27 路由）
 ├── pet-lumina-web/                  # 管理后台（19 路由）
@@ -458,6 +464,8 @@ cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts
 
 cd backend && mvn test                            # 后端单测 27 例（仪表盘/排序/验证码/用户管理/发帖话题）
 ```
+
+以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）；只有 e2e 仍未接入（`docs/BACKLOG.md` C9）。
 
 文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引），
 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md)，

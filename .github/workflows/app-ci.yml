@@ -1,0 +1,57 @@
+name: app-ci
+
+# 移动端 App 的门禁：类型检查 + 单测 + 构建。
+#
+# 为什么单开一个工作流，而不是并进 agent-ci.yml：
+# GitHub 的 `on.push.paths` 是工作流级粒度，没有"按 job 过滤路径"的原生写法。
+# 并进 agent-ci 的话，要么前端提交白跑一遍 docker build，要么前端改动触发不了。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "pet-lumina-app/**"
+      - ".github/workflows/app-ci.yml"
+  pull_request:
+    paths:
+      - "pet-lumina-app/**"
+      - ".github/workflows/app-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: pet-lumina-app
+
+jobs:
+  check:
+    name: vue-tsc + vitest + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # vitest@5 的 engines 是 ^22.12 || ^24 || >=26，Node 20 跑单测不受支持；
+      # deploy.yml 里的 Node 20 只跑 build，保持不动。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: pet-lumina-app/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build

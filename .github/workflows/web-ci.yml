@@ -1,0 +1,50 @@
+name: web-ci
+
+# 管理后台（pet-lumina-web）的门禁：类型检查 + 构建。
+# 这个工程目前没有单测，所以不跑 vitest；`vue-tsc -b` 是真检查（不是空转），
+# 见 S1.11 里对"类型门禁"的说明。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "pet-lumina-web/**"
+      - ".github/workflows/web-ci.yml"
+  pull_request:
+    paths:
+      - "pet-lumina-web/**"
+      - ".github/workflows/web-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: pet-lumina-web
+
+jobs:
+  check:
+    name: vue-tsc + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: pet-lumina-web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
