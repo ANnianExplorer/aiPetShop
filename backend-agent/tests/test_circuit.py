@@ -58,7 +58,7 @@ async def test_opens_after_threshold_and_fails_fast() -> None:
     with pytest.raises(CircuitOpen):
         await breaker.call(counted)
     assert calls["n"] == 0, "熔断打开后不能再打到下游"
-    assert breaker.snapshot().retry_after_s == pytest.approx(30, abs=1)
+    assert (await breaker.snapshot()).retry_after_s == pytest.approx(30, abs=1)
 
 
 async def test_cooldown_half_open_then_close() -> None:
@@ -85,7 +85,7 @@ async def test_half_open_probe_failure_reopens() -> None:
     with pytest.raises(BackendError):
         await breaker.call(_boom)
     assert breaker.state == "open"
-    assert breaker.snapshot().trips == 2
+    assert (await breaker.snapshot()).trips == 2
 
 
 async def test_half_open_allows_only_one_probe() -> None:
@@ -144,7 +144,7 @@ async def test_readyz_reports_open_circuit() -> None:
     )
     breaker: CircuitBreaker = app.state.backend_breaker
     for _ in range(settings.circuit_threshold):
-        breaker.record_failure()
+        await breaker.record_failure()
 
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://agent"

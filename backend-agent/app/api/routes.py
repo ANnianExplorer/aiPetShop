@@ -169,7 +169,11 @@ async def readyz(request: Request) -> JSONResponse:
         breaker = getattr(request.app.state, name, None)
         if breaker is None:
             continue
-        snap = breaker.snapshot()
+        snap = await breaker.snapshot()
+        if snap.state == "unknown":
+            # 共享状态读不到时 fail-open：如实暴露 unknown，但不把整个副本摘流量
+            checks[f"circuit:{snap.name}"] = "unknown"
+            continue
         checks[f"circuit:{snap.name}"] = "ok" if snap.healthy else "open"
         if not snap.healthy:
             ready = False

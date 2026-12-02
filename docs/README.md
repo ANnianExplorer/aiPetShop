@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.20 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读与队列运维接口、任务退避重试/死信告警与多副本语义、提示词灰度（按用户稳定分桶）的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.22 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -96,6 +96,7 @@
 | [plans/s1.45-prompt-canary.md](plans/s1.45-prompt-canary.md) | S1.45 提示词灰度：按 `user_id` 稳定哈希分桶 0–99 + 比例金丝雀 + 配置写错失败关闭回稳定版 + meta/日志记录实际版本（D5 第一刀） | 已完成 |
 | [plans/s1.46-prompt-canary-admin.md](plans/s1.46-prompt-canary-admin.md) | S1.46 提示词灰度管理端热配置：单行表 + TTL 缓存 + `GET/PUT /agent/admin/prompt-canary` + 管理端页（D5 第二刀） | 已完成 |
 | [plans/s1.47-ci-coverage.md](plans/s1.47-ci-coverage.md) | S1.47 质量门禁进 CI：App 单测 / 管理端类型+构建 / Java 单测按目录触发，不并进 `agent-ci`（C8 收尾） | 已完成 |
+| [plans/s1.48-cross-replica-circuit.md](plans/s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断：Redis 共享 `fail/open/tripped/probe` + 冷却 TTL + 唯一探测 + fail-open，`CIRCUIT_BACKEND=redis` 可选（B2 收尾） | 已完成 |
 
 ### REPORT
 
@@ -148,6 +149,7 @@
 | [reports/2026-11-29-s1.45-prompt-canary.md](reports/2026-11-29-s1.45-prompt-canary.md) | S1.45 提示词灰度（D5 第一刀） | 按 `sha256(user_id)` 分桶 0–99，0/100 边界、50% 分布、未知版本失败关闭；100% 金丝雀时模型实际 system / `meta.prompt_version` / `run finished` 日志三处一致；backend **351 passed + 1 skipped**、ruff 全绿；未改提示词正文（冻结哈希仍绿） |
 | [reports/2026-11-30-s1.46-prompt-canary-admin.md](reports/2026-11-30-s1.46-prompt-canary-admin.md) | S1.46 提示词灰度热配置（D5 第二刀） | 管理端运行时改版本/比例、DB 行优先 env、`percent=0` 显式关闭、多副本 TTL 5s 收敛；保存后下一次 run 的 `meta.prompt_version` 即切换；backend **364 passed + 1 skipped**（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0；未跑浏览器实点与真库 DSN |
 | [reports/2026-12-01-s1.47-ci-coverage.md](reports/2026-12-01-s1.47-ci-coverage.md) | S1.47 质量门禁进 CI（C8 收尾） | 新增 `app-ci` / `web-ci` / `backend-ci` 三个按路径触发的工作流；7 条工作流命令在**干净副本**里全部退出码 0（App **251 tests**、web build 14.03s）、`backend` **27 例 `BUILD SUCCESS`**；唯一失败是已知的 Windows esbuild 临时目录 ACL（Linux 无此问题）；推送后三个工作流 run #1 在真实 runner 上**全 success**（62s / 41s / 40s）；e2e 未接入（C9 剩余） |
+| [reports/2026-12-02-s1.48-cross-replica-circuit.md](reports/2026-12-02-s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断（B2 收尾） | 新增 `RedisCircuitBreaker` 与 `CIRCUIT_BACKEND=redis`；A 副本跳闸后 B 的 `/readyz` 返回 503 + `circuit:llm=open`；真 Redis 集成用例 2 例；backend **372 passed + 3 skipped**（未开 DSN/Redis）、开 Redis **374 + 1**、ruff 全绿；未跑双进程 `multi_replica_smoke`（需 Java 8080 + MySQL） |
 
 ## 3. 新增文档怎么起头
 

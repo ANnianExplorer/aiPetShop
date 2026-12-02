@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.21
+# 规格：Agent Runtime HTTP/SSE 契约 v1.22
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-11-30（v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-02（v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -60,7 +60,7 @@ Base URL：dev `http://localhost:8099`；路径前缀 `/`（不带 `/api/v1`，�
 | --- | --- | --- |
 | `repo` | 存储真正可用：内存版恒 ok；MySQL 版执行 `SELECT 1` | 异常类名（如 `ConnectionError`） |
 | `model` | `PET_AGENT_LLM_API_KEY` 非空 | `not_configured` |
-| `circuit:llm` / `circuit:backend` | 熔断器未打开（`closed` / `half_open`；`half_open` 允许探活） | `open` |
+| `circuit:llm` / `circuit:backend` | 熔断器未打开（`closed` / `half_open`；`half_open` 允许探活）；Redis 共享模式读不到状态时显示 `unknown`，**不摘流量**（fail-open） | `open` |
 
 ## 3.2 通用响应头与日志字段
 
@@ -385,7 +385,7 @@ meta        { factWatermark, builtAt }
 4. **过期标记而非静默旧值**：`stale=true` 表示「事实比画像新」，前端必须显式提示；判定用 `meta.factWatermark` 与 `memory_fact` 的最大 `update_time` 比较。
 5. **因果顺序**：重算挂在记忆消费之后（同一个 consumer），不允许与记忆写入并发——否则会产出 `fact_count=0` 的空画像。
 
-## 6.10 任务重试、死信告警与多副本语义（S1.19 / S1.43 / BACKLOG B4·B2）
+## 6.10 任务重试、死信告警与多副本语义（S1.19 / S1.43 / S1.48 / BACKLOG B4·B2）
 
 **重试（B4）**：`nack` 后消息先进**退避队列**（Redis `{prefix}:{topic}:retry` ZSET，score = 到期时刻），
 `backoff = min(base * 2^(attempt-1), cap)`（默认 `base=5s`、`cap=600s`），巡检到期后搬回主队列并 `attempt+1`；
@@ -423,9 +423,22 @@ meta        { factWatermark, builtAt }
 | 事件回放 | ✅ | `RedisEventStore` 跨副本可读 |
 | 限流窗口 | ✅ | `RedisRateLimiter` 按用户计数 |
 | 幂等键 | ✅ | `agent_run` 唯一键 `(user_id, idempotency_key)` |
-| 熔断状态 | ❌（已知限制） | 进程内 `CircuitBreaker`，多副本各自熔断 |
+| 熔断状态 | ✅（`CIRCUIT_BACKEND=redis`） | `RedisCircuitBreaker` 共享 `fail`/`open`/`tripped`/`probe` 键；默认 `memory` 仅适用于单副本 |
 
-验收：`python -m scripts.multi_replica_smoke`（两个副本 8 项全过）。
+**熔断共享（S1.48）**：`CIRCUIT_BACKEND=redis` 时两个 breaker 的状态落在 Redis 键
+`{CIRCUIT_KEY_PREFIX}:{name}:{fail|open|tripped|probe|trips}`。任一副本达阈值即打开，
+其他副本在下一次 `ensure_allowed` 立即快速失败；冷却到期后通过 `SET probe NX PX` 只放
+一个探测，成功则全体关闭，失败则重新打开。Redis 不可读时熔断**放行**（与限流器同口径），
+`/readyz` 显示 `circuit:* = unknown` 但不返回 503；`trips` 仅统计实际跳闸次数。
+
+| 配置 | 默认 | 语义 |
+| --- | --- | --- |
+| `CIRCUIT_BACKEND` | `memory` | `memory` 进程内；`redis` 跨副本共享（需 `REDIS_URL`） |
+| `CIRCUIT_KEY_PREFIX` | `agent:cb` | 多环境共用 Redis 时按前缀隔离 |
+| `CIRCUIT_THRESHOLD` / `CIRCUIT_COOLDOWN_S` | 5 / 30 | 与内存实现同义；冷却期即 `open` 键 TTL |
+
+验收：`python -m scripts.multi_replica_smoke`（两个副本 8 项全过）；跨副本熔断另见
+`tests/test_circuit_shared.py`（真 Redis 变体需 `PET_AGENT_TEST_REDIS_URL`）。
 
 ## 6.11 管理端提示词灰度热配置（S1.46 / BACKLOG D5 第二刀）
 
@@ -515,6 +528,7 @@ meta        { factWatermark, builtAt }
 | I48 | 死信计数含无法解析的坏 payload；跨阈值只告警一次、回落后再越线重新告警；`/metrics` 暴露每 topic 死信深度 | `test_task_queue.py::test_redis_dead_letter_count_includes_corrupt_payload`、`test_worker_alerts_once_when_dlq_threshold_crossed`、`test_metrics.py::test_metrics_include_dlq_depth_gauge` |
 | I49 | 同一 run 内工具循环与最终生成使用同一提示词版本；`meta.prompt_version`/`prompt_canary` 与实际 system 正文一致；未登记的金丝雀版本失败关闭回稳定版，且不阻止服务启动 | `test_prompt_rollout.py`、`test_prompts.py::test_canary_rollout_reaches_model_meta_and_log`、`test_prompts.py::test_bad_canary_config_warns_on_app_start` |
 | I50 | 管理端保存的灰度配置优先于环境变量（`percent=0` 也是显式关闭）；本副本保存后下一次 run 生效，其他副本在 `cache_ttl_s` 内收敛；存储读取失败保留上一次好值，不阻断 run | `test_prompt_canary.py::test_save_applies_to_next_run_without_restart`、`test_ttl_zero_sees_another_instance_change`、`test_percent_zero_overrides_env_canary`、`test_store_failure_keeps_last_good` |
+| I51 | `CIRCUIT_BACKEND=redis` 时熔断状态跨副本共享：A 跳闸后 B 立即快速失败；冷却后全集群只放一个探测；Redis 不可读时 fail-open 且 `/readyz` 显示 `unknown` 不摘流量 | `test_circuit_shared.py::test_shared_state_trips_across_replicas`、`test_readyz_sees_other_replicas_open_circuit`（真 Redis 变体） |
 
 ## 8. 验收用例（可执行）
 
@@ -522,7 +536,8 @@ meta        { factWatermark, builtAt }
 cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
-.\.venv\Scripts\python -m pytest              # 351 passed + 1 skipped（未开 DSN；开 DSN 另跑 MySQL 契约变体）
+$env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
+.\.venv\Scripts\python -m pytest              # 375 项：两者都不开 372 passed + 3 skipped；只开 Redis 374 + 1；全开 375
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -562,3 +577,4 @@ $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petl
 | v1.19 | 2026-11-27 | 6.10 增死信告警：`dead_letter_count` 含坏 payload、`TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）、边沿 WARNING/INFO、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；增 I48；验收 334 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG B4 收尾 / S1.43） |
 | v1.20 | 2026-11-29 | **无接口形状变更**：`PET_AGENT_PROMPT_CANARY_VERSION`/`PET_AGENT_PROMPT_CANARY_PERCENT` 按 `sha256(user_id)` 稳定分桶选择系统提示词，assistant `meta.prompt_version`/`prompt_canary` 与 `run started`/`run finished` 日志记录实际版本；未登记版本失败关闭回稳定版并启动告警；增 I49；验收 351 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG D5 第一刀 / S1.45） |
 | v1.21 | 2026-11-30 | 增 6.11：`GET/PUT /agent/admin/prompt-canary` 运行时调整金丝雀版本/比例，DB 行优先于 env、`percent=0` 显式关闭、多副本 TTL 收敛、读失败保留上一次好值；新增表 `agent_prompt_canary`（`v2.20`）；增 I50；验收 364 passed + 1 skipped（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0（BACKLOG D5 第二刀 / S1.46） |
+| v1.22 | 2026-12-02 | 6.10 多副本表熔断状态 ❌ → ✅：新增 `RedisCircuitBreaker`（`CIRCUIT_BACKEND=redis`，默认 `memory`），`fail/open/tripped/probe/trips` 键共享、冷却期由 `open` TTL 驱动、跨副本唯一探测、Redis 不可读 fail-open；熔断器接口统一 async；增 6.10 配置表与 I51；验收 372 passed + 3 skipped（未开 DSN/Redis）、开 Redis 374 + 1、ruff 全绿（BACKLOG B2 收尾 / S1.48） |

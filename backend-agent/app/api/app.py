@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from ..config import Settings
-from ..core.circuit import CircuitBreaker
+from ..core.circuit import CircuitBreakerLike, create_breaker
 from ..core.errors import AgentError, CircuitOpen, RateLimited
 from ..core.logging import configure_logging, log_event
 from ..core.ratelimit import RateLimiter, create_rate_limiter
@@ -59,8 +59,8 @@ def create_app(
     http_client: httpx.AsyncClient | None = None,
     limiter: RateLimiter | None = None,
     event_store: EventStore | None = None,
-    llm_breaker: CircuitBreaker | None = None,
-    backend_breaker: CircuitBreaker | None = None,
+    llm_breaker: CircuitBreakerLike | None = None,
+    backend_breaker: CircuitBreakerLike | None = None,
     task_queue: TaskQueue | None = None,
     docs_service: Any = None,
     profiles_service: Any = None,
@@ -83,13 +83,12 @@ def create_app(
         timeout=httpx.Timeout(settings.backend_timeout_s, connect=5.0)
     )
 
-    # 熔断器必须在 app 生命周期内共享：每个请求 new 一个，失败计数永远到不了阈值
-    llm_breaker = llm_breaker or CircuitBreaker(
-        "llm", threshold=settings.circuit_threshold, cooldown_s=settings.circuit_cooldown_s
-    )
-    backend_breaker = backend_breaker or CircuitBreaker(
-        "backend", threshold=settings.circuit_threshold, cooldown_s=settings.circuit_cooldown_s
-    )
+    # 熔断器必须在 app 生命周期内共享：每个请求 new 一个，失败计数永远到不了阈值。
+    # 默认 memory；CIRCUIT_BACKEND=redis 时同一份状态由所有副本共享。
+    llm_breaker_owned = llm_breaker is None
+    backend_breaker_owned = backend_breaker is None
+    llm_breaker = llm_breaker or create_breaker("llm", settings)
+    backend_breaker = backend_breaker or create_breaker("backend", settings)
 
     repository = repo or create_repository(settings)
     # 文档问答：服务与工具共享同一个实例，检索永远带 user_id
@@ -294,6 +293,10 @@ def create_app(
             await repository.aclose()
             await store.aclose()
             await rate_limiter.aclose()
+            if llm_breaker_owned:
+                await llm_breaker.aclose()
+            if backend_breaker_owned:
+                await backend_breaker.aclose()
             await prompt_canary_service.aclose()
             if model_config_service is not None:
                 await model_config_service.aclose()

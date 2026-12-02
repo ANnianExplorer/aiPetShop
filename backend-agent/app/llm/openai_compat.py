@@ -121,21 +121,21 @@ class OpenAICompatModel(ChatModel):
 
     # ------------------------------------------------------------------ 流式
     async def stream(self, messages: list[dict[str, Any]]) -> AsyncIterator[StreamChunk]:
-        self._breaker.ensure_allowed()
+        await self._breaker.ensure_allowed()
         try:
             async for chunk in self._stream_guarded(messages):
                 yield chunk
         except GeneratorExit:  # 客户端断开：不算下游故障，只释放探测名额
-            self._breaker.release()
+            await self._breaker.release()
             raise
         except Exception as exc:
             if counts_as_failure(exc):
-                self._breaker.record_failure()
+                await self._breaker.record_failure()
             else:
-                self._breaker.release()
+                await self._breaker.release()
             raise
         else:
-            self._breaker.record_success()
+            await self._breaker.record_success()
 
     async def _stream_guarded(self, messages: list[dict[str, Any]]) -> AsyncIterator[StreamChunk]:
         payload: dict[str, Any] = {
