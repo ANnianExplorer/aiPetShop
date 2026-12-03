@@ -59,7 +59,7 @@ const submitForm = async () => {
           <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
         <span class="font-title-sm text-on-surface">创建话题</span>
-        <button @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-white rounded-full font-label-bold text-label-bold disabled:opacity-50">
+        <button @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-on-primary rounded-full font-label-bold text-label-bold disabled:opacity-50">
           {{ loading ? '创建中...' : '创建' }}
         </button>
       </div>

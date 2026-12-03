@@ -118,7 +118,7 @@ const submitForm = async () => {
           <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
         <span class="font-title-sm text-on-surface">发布记录</span>
-        <button @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-white rounded-full font-label-bold text-label-bold disabled:opacity-50">
+        <button @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-on-primary rounded-full font-label-bold text-label-bold disabled:opacity-50">
           {{ loading ? '发布中...' : '发布' }}
         </button>
       </div>
@@ -226,7 +226,7 @@ const submitForm = async () => {
               :key="tag"
               @click="addTag(tag)"
               class="px-3 py-1 bg-surface-container-high text-on-surface-variant rounded-full text-xs font-label-bold hover:bg-primary-fixed transition-colors"
-              :class="{ 'bg-primary text-white': form.tags.includes(tag) }"
+              :class="{ 'bg-primary text-on-primary': form.tags.includes(tag) }"
             >
               {{ tag }}
             </button>

@@ -86,7 +86,7 @@ const selectEmoji = (emoji: string) => {
                 :key="cat.name"
                 @click="activeCategory = index"
                 class="px-3 py-1.5 rounded-full text-xs font-label-bold whitespace-nowrap transition-colors flex-shrink-0"
-                :class="activeCategory === index ? 'bg-primary text-white' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'"
+                :class="activeCategory === index ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container'"
               >
                 {{ cat.name }}
               </button>

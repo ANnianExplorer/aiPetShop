@@ -104,7 +104,7 @@ const handleSubmit = async () => {
 
       <!-- Preview Card -->
       <div class="glass-card rounded-2xl overflow-hidden mb-lg animate-float-up stagger-1">
-        <div class="h-36 relative overflow-hidden">
+        <div class="h-36 relative overflow-hidden" data-contrast-ignore>
           <img v-if="petAvatar" :src="petAvatar" class="w-full h-full object-cover" alt="" />
           <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
             <span class="material-symbols-outlined text-white/30" style="font-size: 60px">pets</span>
@@ -131,7 +131,7 @@ const handleSubmit = async () => {
             <img v-if="petAvatar" class="w-full h-full object-cover" :src="petAvatar" alt="" />
             <span v-else class="material-symbols-outlined text-5xl text-on-surface-variant" aria-hidden="true">add_a_photo</span>
           </div>
-          <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-white shadow-md">
+          <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-on-primary shadow-md">
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ avatarUploading ? 'hourglass_top' : 'edit' }}</span>
           </div>
         </button>

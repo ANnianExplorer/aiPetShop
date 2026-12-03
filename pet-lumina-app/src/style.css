@@ -456,6 +456,25 @@
 
 .dark .bg-white { background-color: #252925 !important; }
 
+/* 带透明度的浅色底在暗色下不会被 `.dark .bg-white` 命中，需要单独覆盖 */
+.dark .bg-white\/80 { background-color: rgba(45, 49, 46, 0.8) !important; }
+.dark .bg-white\/70 { background-color: rgba(45, 49, 46, 0.7) !important; }
+.dark .bg-white\/60 { background-color: rgba(45, 49, 46, 0.6) !important; }
+.dark .bg-white\/50 { background-color: rgba(45, 49, 46, 0.5) !important; }
+.dark .bg-white\/40 { background-color: rgba(45, 49, 46, 0.4) !important; }
+.dark .bg-background\/90 { background-color: rgba(25, 28, 26, 0.9) !important; }
+
+.dark .text-tertiary { color: #b0b6b0 !important; }
+.dark .text-on-primary-container { color: #cee9d6 !important; }
+.dark .text-secondary { color: #9ccaff !important; }
+.dark .text-on-background { color: #e0e3df !important; }
+.dark .text-on-secondary-container { color: #cfe5ff !important; }
+.dark .text-error { color: #ffb4ab !important; }
+.dark .bg-primary-fixed { background-color: #1b2c22 !important; }
+.dark .bg-secondary-container { background-color: #004a77 !important; }
+.dark .bg-background\/80 { background-color: rgba(25, 28, 26, 0.8) !important; }
+.dark .bg-secondary-container\/60 { background-color: rgba(0, 74, 119, 0.6) !important; }
+
 .dark body {
   background-color: #191c1a;
   color: #e0e3df;
@@ -470,9 +489,12 @@
   border-color: #424844;
 }
 
+/* 提高特异性，压过模板里的 `placeholder:text-*` 工具类 */
+html.dark input::placeholder,
+html.dark textarea::placeholder,
 .dark input::placeholder,
 .dark textarea::placeholder {
-  color: #8b918b;
+  color: #9aa19a;
 }
 
 /* Dark mode scrollbar */

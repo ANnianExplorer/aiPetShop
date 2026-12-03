@@ -101,7 +101,7 @@ onMounted(async () => {
           @click="activeCategory = cat.key"
           class="px-md py-sm rounded-full font-label-bold text-label-bold whitespace-nowrap transition-all duration-300 btn-jelly"
           :class="activeCategory === cat.key
-            ? 'bg-primary text-white shadow-lg shadow-primary/20'
+            ? 'bg-primary text-on-primary shadow-lg shadow-primary/20'
             : 'glass-panel text-on-surface-variant hover:bg-white/50'"
         >
           {{ cat.label }}
@@ -121,7 +121,7 @@ onMounted(async () => {
     <!-- Floating Action Button -->
     <button
       @click="goToNewTopic"
-      class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-white rounded-full shadow-[0_8px_24px_rgba(75,100,85,0.3)] flex items-center justify-center z-40 btn-jelly animate-scale-in"
+      class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-full shadow-[0_8px_24px_rgba(75,100,85,0.3)] flex items-center justify-center z-40 btn-jelly animate-scale-in"
       style="animation-delay: 0.5s"
     >
       <span class="material-symbols-outlined text-[32px]">add</span>

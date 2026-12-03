@@ -26,7 +26,7 @@ const handleNavigation = (route: string) => {
       v-for="(item, index) in menuItems"
       :key="index"
       @click="handleNavigation(item.route)"
-      class="w-full flex items-center justify-between p-4 bg-white dark:bg-surface-container-low rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.02)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.2)] active:scale-[0.98] transition-all hover:shadow-md"
+      class="w-full flex items-center justify-between p-4 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.02)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.2)] active:scale-[0.98] transition-all hover:shadow-md"
     >
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary">

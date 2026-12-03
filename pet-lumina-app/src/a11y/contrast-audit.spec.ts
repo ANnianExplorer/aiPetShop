@@ -4,11 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { auditSource, type AuditIssue, type AuditStats } from './contrast-audit'
 import { composite, contrastRatio, parseHexColor, relativeLuminance } from './contrast'
-import { countCustomTokens, loadPalette } from './palette'
+import { countCustomTokens, loadDarkPalette, loadPalette } from './palette'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const configPath = path.join(appRoot, 'tailwind.config.js')
+const stylePath = path.join(appRoot, 'src/style.css')
 const palette = loadPalette(configPath)
+const darkPalette = loadDarkPalette(stylePath)
 
 function walkVueFiles(directory: string): string[] {
   const entries = fs.readdirSync(directory, { withFileTypes: true })
@@ -125,6 +127,16 @@ describe('扫描器行为', () => {
     expect(result.issues[0].ratio).toBeCloseTo(2.37, 1)
   })
 
+  it('data-contrast-ignore 跳过媒体叠层及其子树', () => {
+    const result = auditSource(
+      `<template><div data-contrast-ignore><span class="text-white">媒体标题</span></div><span class="text-white">普通白字</span></template>`,
+      'fixture.vue',
+      palette,
+    )
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].classes).toBe('text-white')
+  })
+
   it('占位符按 placeholder: 变体单独配对', () => {
     const result = auditSource(
       `<template>
@@ -136,6 +148,62 @@ describe('扫描器行为', () => {
     expect(result.issues).toHaveLength(1)
     expect(result.issues[0].kind).toBe('placeholder')
     expect(result.issues[0].foreground).toBe('placeholder:text-outline/50')
+  })
+})
+
+describe('暗色色板来源', () => {
+  it('style.css 的 .dark 覆盖被解析成背景/文字两套 token', () => {
+    expect(darkPalette.pageBackground).toBe('#191c1a')
+    expect(darkPalette.inputBackground).toBe('#2d312e')
+    expect(darkPalette.inputText).toBe('#e0e3df')
+    expect(darkPalette.background.get('surface-container')).toBe('#2d312e')
+    expect(darkPalette.background.get('white')).toBe('#252925')
+    expect(darkPalette.text.get('on-surface')).toBe('#e0e3df')
+    expect(darkPalette.text.get('primary')).toBe('#89a392')
+    expect(darkPalette.backgroundAlpha.get('bg-white/80')?.a).toBeCloseTo(0.8, 5)
+    expect(darkPalette.glass.get('glass-card')?.a).toBeCloseTo(0.7, 5)
+    expect(darkPalette.background.size + darkPalette.text.size).toBeGreaterThanOrEqual(12)
+  })
+})
+
+describe('暗色模式扫描', () => {
+  const dark = (source: string) =>
+    auditSource(source, 'fixture.vue', palette, { mode: 'dark', darkPalette })
+
+  it('带透明度的 bg-white/80 有专用暗色覆盖后可以配对', () => {
+    const result = dark(`<template><div class="bg-white/80 text-on-surface">ok</div></template>`)
+    expect(result.issues).toEqual([])
+  })
+
+  it('没有暗色覆盖的透明度浅色底会保持浅色', () => {
+    const result = dark(`<template><div class="bg-white/90 text-on-surface">bad</div></template>`)
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].background).toBe('bg-white/90')
+  })
+
+  it('不带透明度的 bg 在暗色下走 .dark 覆盖', () => {
+    const result = dark(`<template><div class="bg-surface-container text-on-surface">ok</div></template>`)
+    expect(result.issues).toEqual([])
+  })
+
+  it('dark:bg-* 是构建期固化的浅色值', () => {
+    const result = dark(
+      `<template><div class="dark:bg-surface-container/80 text-on-surface">bad</div></template>`,
+    )
+    expect(result.issues).toHaveLength(1)
+    expect(result.issues[0].background).toBe('dark:bg-surface-container/80')
+  })
+
+  it('输入框在暗色下使用 .dark input 的底色与文字色', () => {
+    const result = dark(`<template><input class="bg-white text-on-surface" /></template>`)
+    expect(result.issues).toEqual([])
+  })
+
+  it('输入框占位符在暗色下使用专用占位符色，而不是浅色工具类', () => {
+    const result = dark(
+      `<template><input class="bg-white text-on-surface placeholder:text-on-surface-variant" placeholder="hi" /></template>`,
+    )
+    expect(result.issues).toEqual([])
   })
 })
 
@@ -160,6 +228,42 @@ describe('全站模板亮色对比度', () => {
     )
     expect(stats.filesScanned).toBeGreaterThanOrEqual(50)
     expect(stats.pairsChecked).toBeGreaterThanOrEqual(200)
+    expect(issues, issues.map(formatIssue).join('\n')).toEqual([])
+  })
+})
+
+describe('全站模板暗色对比度', () => {
+  it('所有 .vue 模板在暗色主题下的静态文字/占位符配对照 WCAG AA', () => {
+    const files = walkVueFiles(path.join(appRoot, 'src'))
+    const stats = emptyStats()
+    const issues: AuditIssue[] = []
+    for (const file of files) {
+      const source = fs.readFileSync(file, 'utf8')
+      const result = auditSource(source, file, palette, { mode: 'dark', darkPalette })
+      stats.filesScanned += 1
+      stats.elements += result.stats.elements
+      stats.pairsChecked += result.stats.pairsChecked
+      stats.skippedUnknownBackground += result.stats.skippedUnknownBackground
+      stats.dynamicClassAttrs += result.stats.dynamicClassAttrs
+      issues.push(...result.issues)
+    }
+    console.log(
+      `[contrast-audit:dark] files=${stats.filesScanned} elements=${stats.elements} pairs=${stats.pairsChecked} skipped=${stats.skippedUnknownBackground} dynamicClass=${stats.dynamicClassAttrs} violations=${issues.length}`,
+    )
+    const grouped = new Map<string, number>()
+    for (const issue of issues) {
+      const key = `${issue.foreground} on ${issue.background}`
+      grouped.set(key, (grouped.get(key) ?? 0) + 1)
+    }
+    console.log(
+      `[contrast-audit:dark:top] ${[...grouped.entries()]
+        .sort((first, second) => second[1] - first[1])
+        .slice(0, 20)
+        .map(([key, count]) => `${count}× ${key}`)
+        .join(' | ')}`,
+    )
+    expect(stats.filesScanned).toBeGreaterThanOrEqual(50)
+    expect(stats.pairsChecked).toBeGreaterThanOrEqual(150)
     expect(issues, issues.map(formatIssue).join('\n')).toEqual([])
   })
 })

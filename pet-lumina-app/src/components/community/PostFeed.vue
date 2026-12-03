@@ -70,7 +70,7 @@ const openShare = (post: Post) => {
     <article 
       v-for="post in posts" 
       :key="post.id"
-      class="glass-card rounded-xl overflow-hidden shadow-sm border border-white/20 dark:border-surface-variant/20 transition-transform active:scale-[0.98] bg-white/80 dark:bg-surface-container/80 cursor-pointer"
+      class="glass-card rounded-xl overflow-hidden shadow-sm border border-white/20 dark:border-surface-variant/20 transition-transform active:scale-[0.98] bg-white/80 cursor-pointer"
     >
       <RouterLink
         :to="{ name: 'postDetail', params: { id: post.id } }"

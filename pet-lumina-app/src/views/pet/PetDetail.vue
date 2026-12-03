@@ -152,7 +152,7 @@ const editTypeOptions = computed(() => [
       <template v-else-if="pet">
         <!-- Hero Card -->
         <div class="glass-card rounded-2xl overflow-hidden mb-lg animate-float-up stagger-1">
-          <div class="h-48 relative overflow-hidden">
+          <div class="h-48 relative overflow-hidden" data-contrast-ignore>
             <img v-if="pet.avatar" :src="pet.avatar" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
               <span class="material-symbols-outlined text-white/30" style="font-size: 80px">pets</span>
@@ -261,7 +261,7 @@ const editTypeOptions = computed(() => [
                     <div class="w-24 h-24 rounded-full border-4 border-white shadow-xl overflow-hidden">
                       <img class="w-full h-full object-cover" :src="editForm.avatar || pet?.avatar" />
                     </div>
-                    <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-white shadow-md">
+                    <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-on-primary shadow-md">
                       <span class="material-symbols-outlined text-[16px]">{{ avatarUploading ? 'hourglass_top' : 'edit' }}</span>
                     </div>
                   </div>

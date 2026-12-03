@@ -46,7 +46,7 @@ const openTopic = (topic: Topic) => {
         >
           <img class="absolute inset-0 w-full h-full object-cover" :src="topic.image" />
           <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-          <div class="absolute bottom-3 left-3 right-3">
+          <div class="absolute bottom-3 left-3 right-3" data-contrast-ignore>
             <span 
               class="text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-1 inline-block"
               :class="topic.category === '指南' ? 'bg-primary/90' : 'bg-secondary/90'"

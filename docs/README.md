@@ -97,6 +97,7 @@
 | [plans/s1.46-prompt-canary-admin.md](plans/s1.46-prompt-canary-admin.md) | S1.46 提示词灰度管理端热配置：单行表 + TTL 缓存 + `GET/PUT /agent/admin/prompt-canary` + 管理端页（D5 第二刀） | 已完成 |
 | [plans/s1.47-ci-coverage.md](plans/s1.47-ci-coverage.md) | S1.47 质量门禁进 CI：App 单测 / 管理端类型+构建 / Java 单测按目录触发，不并进 `agent-ci`（C8 收尾） | 已完成 |
 | [plans/s1.48-cross-replica-circuit.md](plans/s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断：Redis 共享 `fail/open/tripped/probe` + 冷却 TTL + 唯一探测 + fail-open，`CIRCUIT_BACKEND=redis` 可选（B2 收尾） | 已完成 |
+| [plans/s1.49-dark-contrast.md](plans/s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计：解析 `.dark` 色板 + 真实层叠/输入控件/玻璃特判 + `data-contrast-ignore`（D10 第五刀） | 已完成 |
 
 ### REPORT
 
@@ -150,6 +151,7 @@
 | [reports/2026-11-30-s1.46-prompt-canary-admin.md](reports/2026-11-30-s1.46-prompt-canary-admin.md) | S1.46 提示词灰度热配置（D5 第二刀） | 管理端运行时改版本/比例、DB 行优先 env、`percent=0` 显式关闭、多副本 TTL 5s 收敛；保存后下一次 run 的 `meta.prompt_version` 即切换；backend **364 passed + 1 skipped**（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0；未跑浏览器实点与真库 DSN |
 | [reports/2026-12-01-s1.47-ci-coverage.md](reports/2026-12-01-s1.47-ci-coverage.md) | S1.47 质量门禁进 CI（C8 收尾） | 新增 `app-ci` / `web-ci` / `backend-ci` 三个按路径触发的工作流；7 条工作流命令在**干净副本**里全部退出码 0（App **251 tests**、web build 14.03s）、`backend` **27 例 `BUILD SUCCESS`**；唯一失败是已知的 Windows esbuild 临时目录 ACL（Linux 无此问题）；推送后三个工作流 run #1 在真实 runner 上**全 success**（62s / 41s / 40s）；e2e 未接入（C9 剩余） |
 | [reports/2026-12-02-s1.48-cross-replica-circuit.md](reports/2026-12-02-s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断（B2 收尾） | 新增 `RedisCircuitBreaker` 与 `CIRCUIT_BACKEND=redis`；A 副本跳闸后 B 的 `/readyz` 返回 503 + `circuit:llm=open`；真 Redis 集成用例 2 例；backend **372 passed + 3 skipped**（未开 DSN/Redis）、开 Redis **374 + 1**、ruff 全绿；未跑双进程 `multi_replica_smoke`（需 Java 8080 + MySQL） |
+| [reports/2026-12-03-s1.49-dark-contrast.md](reports/2026-12-03-s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计（D10 第五刀） | 解析 `.dark` 色板并复刻真实层叠；暗色 22 条违规 → 0，亮色补 `white/black` 后暴露的 10 条图片/渐变误报改用显式豁免；53 文件、亮色 632 对 / 暗色 689 对；App **260 tests** + `vue-tsc -b` 0 + build 0；真实读屏仍未验收 |
 
 ## 3. 新增文档怎么起头
 

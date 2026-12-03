@@ -153,7 +153,7 @@ onUnmounted(() => {
         >
           <img class="absolute inset-0 w-full h-full object-cover" :src="topic.image" alt="" />
           <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-          <div class="absolute bottom-md left-md right-md">
+          <div class="absolute bottom-md left-md right-md" data-contrast-ignore>
             <span
               class="text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-xs inline-block"
               :class="topic.category === '指南' ? 'bg-primary/90' : 'bg-secondary/90'"
@@ -171,7 +171,7 @@ onUnmounted(() => {
         @click="goToPrev"
         :disabled="!canGoPrev"
         :aria-label="t('a11y.prevTopic')"
-        class="absolute left-0 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 dark:bg-surface-container/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
+        class="absolute left-0 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
         :class="{ 'opacity-0 pointer-events-none': !canGoPrev }"
       >
         <span class="material-symbols-outlined text-sm text-on-surface" aria-hidden="true">chevron_left</span>
@@ -182,7 +182,7 @@ onUnmounted(() => {
         @click="goToNext"
         :disabled="!canGoNext"
         :aria-label="t('a11y.nextTopic')"
-        class="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 dark:bg-surface-container/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
+        class="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 bg-white/80 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md active:scale-90 transition-transform"
         :class="{ 'opacity-0 pointer-events-none': !canGoNext }"
       >
         <span class="material-symbols-outlined text-sm text-on-surface" aria-hidden="true">chevron_right</span>

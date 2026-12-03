@@ -53,7 +53,7 @@ function formatDay(date?: string) {
         <div class="bg-primary-fixed p-3 rounded-full">
           <span class="material-symbols-outlined text-primary glow-icon anim-icon-pulse">monitor_weight</span>
         </div>
-        <span v-if="weightChange" class="text-emerald-700 font-label-bold text-xs">{{ weightChange }}</span>
+        <span v-if="weightChange" class="text-emerald-700 dark:text-emerald-300 font-label-bold text-xs">{{ weightChange }}</span>
       </div>
       <div>
         <p class="text-tertiary font-label-bold text-label-bold">当前体重</p>

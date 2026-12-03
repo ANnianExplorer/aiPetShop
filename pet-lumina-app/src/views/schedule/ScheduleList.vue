@@ -102,7 +102,7 @@ const addNewReminder = () => {
             :key="tab.key"
             @click="activeTab = tab.key"
             class="px-4 py-2 rounded-full font-label-bold whitespace-nowrap transition-colors"
-            :class="activeTab === tab.key ? 'bg-primary text-white' : 'bg-surface-container-high text-on-surface-variant hover:bg-primary-fixed'"
+            :class="activeTab === tab.key ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant hover:bg-primary-fixed'"
           >
             {{ tab.label }}
           </button>
@@ -113,7 +113,7 @@ const addNewReminder = () => {
             v-for="reminder in filteredReminders"
             :key="reminder.id"
             @click="toggleReminder(reminder)"
-            class="glass-card bg-white/70 dark:bg-surface-container/70 p-container-padding rounded-xl shadow-sm border border-white/40 dark:border-surface-variant/20 flex items-center gap-4 cursor-pointer transition-all duration-200 active:scale-[0.98] hover:shadow-md"
+            class="glass-card bg-white/70 p-container-padding rounded-xl shadow-sm border border-white/40 dark:border-surface-variant/20 flex items-center gap-4 cursor-pointer transition-all duration-200 active:scale-[0.98] hover:shadow-md"
             :class="{ 'opacity-60': reminder.isCompleted === 1 }"
           >
             <div

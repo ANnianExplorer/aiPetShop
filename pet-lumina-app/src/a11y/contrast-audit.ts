@@ -1,5 +1,7 @@
 import { composite, contrastRatio, parseHexColor, type Rgb, type Rgba } from './contrast'
-import type { Palette } from './palette'
+import type { DarkPalette, Palette } from './palette'
+
+export type AuditMode = 'light' | 'dark'
 
 export type AuditKind = 'text' | 'placeholder'
 
@@ -28,8 +30,12 @@ export interface AuditResult {
 }
 
 export interface AuditOptions {
-  /** 页面底色，默认取 Material 3 的 surface。 */
+  /** 页面底色，默认取 Material 3 的 surface；暗色模式由 darkPalette 决定。 */
   pageBackground?: string
+  /** 审计主题；暗色需要同时传入 `darkPalette`。 */
+  mode?: AuditMode
+  /** `loadDarkPalette()` 的解析结果，仅暗色模式使用。 */
+  darkPalette?: DarkPalette
 }
 
 const DEFAULT_PAGE_BACKGROUND = '#f7faf5'
@@ -85,6 +91,7 @@ interface StackFrame {
   name: string
   background: Rgb | 'unknown'
   label: string
+  ignore: boolean
 }
 
 interface ParsedUtility {
@@ -145,6 +152,11 @@ function scanTags(html: string): Tag[] {
   return tags
 }
 
+function hasAttribute(attrs: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|\\s)${escaped}(?=[\\s=/>]|$)`).test(attrs)
+}
+
 function getAttribute(attrs: string, name: string): string | null {
   const pattern = new RegExp(`(?:^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*"([^"]*)"`)
   const match = pattern.exec(attrs)
@@ -169,19 +181,25 @@ function parseUtility(token: string): ParsedUtility | null {
   return { variants: segments, utility }
 }
 
-function resolveColorToken(utility: string, palette: Palette): Rgba | null {
-  const match = /^(?:text|bg)-(.+)$/.exec(utility)
+function resolveColorToken(
+  utility: string,
+  palette: Palette,
+  darkPalette?: DarkPalette,
+): Rgba | null {
+  const match = /^(text|bg)-(.+)$/.exec(utility)
   if (!match) {
     return null
   }
-  let name = match[1]
+  let name = match[2]
   let alpha = 1
   const alphaMatch = /^(.+)\/(\d{1,3})$/.exec(name)
   if (alphaMatch) {
     name = alphaMatch[1]
     alpha = Math.min(1, Number.parseInt(alphaMatch[2], 10) / 100)
   }
-  const hex = palette.tokens.get(name)
+  const darkHex =
+    match[1] === 'bg' ? darkPalette?.background.get(name) : darkPalette?.text.get(name)
+  const hex = darkHex ?? palette.tokens.get(name)
   if (!hex) {
     return null
   }
@@ -249,9 +267,16 @@ export function auditSource(
   palette: Palette,
   options: AuditOptions = {},
 ): AuditResult {
-  const pageBackground = parseHexColor(options.pageBackground ?? DEFAULT_PAGE_BACKGROUND)
+  const mode = options.mode ?? 'light'
+  const darkPalette = options.darkPalette
+  if (mode === 'dark' && !darkPalette) {
+    throw new Error('暗色审计需要传入 darkPalette')
+  }
+  const rootBackgroundValue =
+    mode === 'dark' ? darkPalette!.pageBackground : (options.pageBackground ?? DEFAULT_PAGE_BACKGROUND)
+  const pageBackground = parseHexColor(rootBackgroundValue)
   if (!pageBackground) {
-    throw new Error(`无法解析页面底色：${options.pageBackground}`)
+    throw new Error(`无法解析页面底色：${rootBackgroundValue}`)
   }
   const stats = emptyStats(1)
   const template = extractTemplate(source)
@@ -261,7 +286,7 @@ export function auditSource(
 
   const issues: AuditIssue[] = []
   const stack: StackFrame[] = [
-    { name: '#root', background: pageBackground, label: options.pageBackground ?? DEFAULT_PAGE_BACKGROUND },
+    { name: '#root', background: pageBackground, label: rootBackgroundValue, ignore: false },
   ]
   const lineAt = createLineLocator(source)
 
@@ -279,6 +304,7 @@ export function auditSource(
 
     stats.elements += 1
     const parent = stack[stack.length - 1]
+    const ignored = parent.ignore || hasAttribute(tag.attrs, 'data-contrast-ignore')
     const classes = getAttribute(tag.attrs, 'class') ?? ''
     const tokens = classes.split(/\s+/).filter(Boolean)
     const dynamicClass = getAttribute(tag.attrs, ':class')
@@ -295,12 +321,23 @@ export function auditSource(
       backgroundLabel = '(动态/内联背景)'
     }
 
+    const backgroundUtilities: Array<{ utility: string; dark: boolean }> = []
     for (const token of tokens) {
       const parsed = parseUtility(token)
-      if (!parsed || parsed.variants.length > 0 || !parsed.utility.startsWith('bg-')) {
+      if (!parsed || !parsed.utility.startsWith('bg-')) {
         continue
       }
-      const utility = parsed.utility
+      if (parsed.variants.length === 0) {
+        backgroundUtilities.push({ utility: parsed.utility, dark: false })
+      } else if (mode === 'dark' && parsed.variants.length === 1 && parsed.variants[0] === 'dark') {
+        backgroundUtilities.push({ utility: parsed.utility, dark: true })
+      }
+    }
+    // 普通类先算、`dark:` 变体后算；`.dark .bg-*` 的 !important 会锁住前面的结果。
+    backgroundUtilities.sort((first, second) => Number(first.dark) - Number(second.dark))
+
+    let backgroundLocked = false
+    for (const { utility, dark } of backgroundUtilities) {
       if (
         utility.startsWith('bg-gradient') ||
         utility.startsWith('bg-[url') ||
@@ -314,16 +351,45 @@ export function auditSource(
         background = 'unknown'
         continue
       }
+      if (dark && backgroundLocked) {
+        continue
+      }
+      const darkGlassColor = mode === 'dark' ? darkPalette!.glass.get(utility) : undefined
+      if (darkGlassColor) {
+        background = composite(darkGlassColor, parent.background)
+        backgroundLabel = utility
+        continue
+      }
       const glassAlpha = palette.glass.get(utility)
       if (glassAlpha !== undefined) {
+        // `.dark .glass-*` 没有对应规则时，暗色下仍是白色半透明。
         background = composite({ r: 255, g: 255, b: 255, a: glassAlpha }, parent.background)
         backgroundLabel = utility
         continue
       }
-      const color = resolveColorToken(utility, palette)
+      // 关键差异：`.dark .bg-x`（!important）只匹配不带透明度后缀的类名；
+      // `dark:bg-x` 在 Tailwind 构建期就固化成了浅色主题值，两者行为并不相同。
+      const hasAlphaSuffix = /\/\d{1,3}$/.test(utility)
+      if (mode === 'dark' && !dark && hasAlphaSuffix) {
+        const darkAlphaColor = darkPalette!.backgroundAlpha.get(utility)
+        if (darkAlphaColor) {
+          background = composite(darkAlphaColor, parent.background)
+          backgroundLabel = utility
+          backgroundLocked = true
+          continue
+        }
+      }
+      if (mode === 'dark' && !dark && !hasAlphaSuffix && darkPalette!.background.has(utility.slice(3))) {
+        backgroundLocked = true
+      }
+      const color = resolveColorToken(
+        utility,
+        palette,
+        mode === 'dark' && !dark && !hasAlphaSuffix ? darkPalette : undefined,
+      )
       if (color) {
         background = composite(color, parent.background)
-        backgroundLabel = utility
+        backgroundLabel = dark ? `dark:${utility}` : utility
       }
     }
 
@@ -336,43 +402,138 @@ export function auditSource(
     const isLargeText = tokens.some((token) => LARGE_TEXT_PATTERN.test(token))
     const threshold = isIcon ? ICON_THRESHOLD : isLargeText ? LARGE_TEXT_THRESHOLD : NORMAL_TEXT_THRESHOLD
 
+    const isFormControl = tag.name === 'input' || tag.name === 'textarea' || tag.name === 'select'
+
+    if (mode === 'dark' && isFormControl && !backgroundUtilities.some((entry) => entry.dark)) {
+      // `.dark input` 的 (0,1,1) 特异性压过普通工具类，输入框实际底色不是父级。
+      const inputBackground = parseHexColor(darkPalette!.inputBackground)
+      if (inputBackground) {
+        background = inputBackground
+        backgroundLabel = '.dark input 背景'
+      }
+    }
+
+    let baseText: Rgba | null = null
+    let baseTextLabel = ''
+    let baseTextLocked = false
+    let darkText: Rgba | null = null
+    let darkTextLabel = ''
+    let basePlaceholder: Rgba | null = null
+    let basePlaceholderLabel = ''
+    let darkPlaceholder: Rgba | null = null
+    let darkPlaceholderLabel = ''
     for (const token of tokens) {
       const parsed = parseUtility(token)
-      if (!parsed) {
+      if (!parsed || !parsed.utility.startsWith('text-')) {
         continue
       }
-      let kind: AuditKind | null = null
-      if (parsed.variants.length === 0 && parsed.utility.startsWith('placeholder:text-')) {
-        kind = 'placeholder'
+      const variants = parsed.variants
+      if (variants.length === 0) {
+        const name = parsed.utility.slice('text-'.length)
+        baseTextLocked =
+          mode === 'dark' && !/\/\d{1,3}$/.test(name) && darkPalette!.text.has(name)
+        const color = resolveColorToken(
+          parsed.utility,
+          palette,
+          mode === 'dark' ? darkPalette : undefined,
+        )
+        if (color) {
+          baseText = color
+          baseTextLabel = token
+        }
+      } else if (mode === 'dark' && variants.length === 1 && variants[0] === 'dark') {
+        const color = resolveColorToken(parsed.utility, palette)
+        if (color) {
+          darkText = color
+          darkTextLabel = token
+        }
+      } else if (variants.length === 1 && variants[0] === 'placeholder') {
+        // `.dark` 没有覆盖 `placeholder:text-*` 工具类，构建产物仍是浅色 token。
+        const color = resolveColorToken(parsed.utility, palette)
+        if (color) {
+          basePlaceholder = color
+          basePlaceholderLabel = token
+        }
       } else if (
-        parsed.variants.length === 1 &&
-        parsed.variants[0] === 'placeholder' &&
-        parsed.utility.startsWith('text-')
+        mode === 'dark' &&
+        variants.length === 2 &&
+        variants[0] === 'dark' &&
+        variants[1] === 'placeholder'
       ) {
-        kind = 'placeholder'
-      } else if (parsed.variants.length === 0 && parsed.utility.startsWith('text-')) {
-        kind = 'text'
+        const color = resolveColorToken(parsed.utility, palette)
+        if (color) {
+          darkPlaceholder = color
+          darkPlaceholderLabel = token
+        }
       }
-      if (!kind) {
-        continue
+    }
+
+    const inputText = mode === 'dark' ? parseHexColor(darkPalette!.inputText) : null
+    const inputPlaceholder = mode === 'dark' ? parseHexColor(darkPalette!.inputPlaceholder) : null
+    const effectiveTextColor =
+      mode === 'dark'
+        ? darkText && !baseTextLocked
+          ? darkText
+          : isFormControl
+            ? (baseTextLocked ? baseText : (inputText ?? baseText))
+            : baseText
+        : baseText
+    const effectiveTextLabel =
+      mode === 'dark'
+        ? darkText && !baseTextLocked
+          ? darkTextLabel
+          : isFormControl
+            ? (baseTextLocked ? baseTextLabel : inputText ? '.dark input 文字色' : baseTextLabel)
+            : baseTextLabel
+        : baseTextLabel
+
+    const hasPlaceholderAttribute =
+      getAttribute(tag.attrs, 'placeholder') !== null || getAttribute(tag.attrs, ':placeholder') !== null
+    let effectivePlaceholderColor: Rgba | null = null
+    let effectivePlaceholderLabel = ''
+    if (mode === 'dark') {
+      if (isFormControl) {
+        if (hasPlaceholderAttribute) {
+          effectivePlaceholderColor = darkPlaceholder ?? inputPlaceholder ?? basePlaceholder
+          effectivePlaceholderLabel = darkPlaceholder
+            ? darkPlaceholderLabel
+            : inputPlaceholder
+              ? '.dark input::placeholder 文字色'
+              : basePlaceholderLabel
+        }
+      } else {
+        effectivePlaceholderColor = darkPlaceholder ?? basePlaceholder
+        effectivePlaceholderLabel = darkPlaceholder ? darkPlaceholderLabel : basePlaceholderLabel
       }
-      const color = resolveColorToken(parsed.utility, palette)
-      if (!color) {
-        continue
+    } else {
+      effectivePlaceholderColor = basePlaceholder
+      effectivePlaceholderLabel = basePlaceholderLabel
+    }
+
+    const checks: Array<{ kind: AuditKind; color: Rgba; label: string }> = []
+    if (!ignored) {
+      if (effectiveTextColor) {
+        checks.push({ kind: 'text', color: effectiveTextColor, label: effectiveTextLabel })
       }
+      if (effectivePlaceholderColor) {
+        checks.push({ kind: 'placeholder', color: effectivePlaceholderColor, label: effectivePlaceholderLabel })
+      }
+    }
+
+    for (const check of checks) {
       if (background === 'unknown') {
         stats.skippedUnknownBackground += 1
         continue
       }
-      const foreground = composite(color, background)
+      const foreground = composite(check.color, background)
       const ratio = contrastRatio(foreground, background)
       stats.pairsChecked += 1
       if (ratio < threshold - 1e-9) {
         issues.push({
           file,
           line: lineAt(template.offset + tag.start),
-          kind,
-          foreground: token,
+          kind: check.kind,
+          foreground: check.label,
           background: backgroundLabel,
           ratio: Number(ratio.toFixed(2)),
           threshold,
@@ -382,7 +543,7 @@ export function auditSource(
     }
 
     if (!tag.selfClosing && !VOID_TAGS.has(tag.name)) {
-      stack.push({ name: tag.name, background, label: backgroundLabel })
+      stack.push({ name: tag.name, background, label: backgroundLabel, ignore: ignored })
     }
   }
 

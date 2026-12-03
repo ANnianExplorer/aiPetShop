@@ -221,7 +221,7 @@ onMounted(loadMemory)
           :key="chip.key"
           @click="activeFilter = chip.filter"
           class="shrink-0 px-3 py-1.5 rounded-full text-xs transition-colors"
-          :class="activeFilter === chip.filter ? 'bg-primary text-white' : 'bg-surface-container-low text-on-surface-variant'"
+          :class="activeFilter === chip.filter ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-on-surface-variant'"
         >
           {{ chip.label }}
           <span class="ml-1 opacity-70">{{ countOf(chip) }}</span>
@@ -240,14 +240,14 @@ onMounted(loadMemory)
         <p class="text-xs text-on-surface-variant mb-4 break-words">{{ loadError }}</p>
         <button
           @click="loadMemory"
-          class="px-4 py-2 rounded-xl bg-primary text-white text-sm font-label-bold active:scale-95 transition-transform"
+          class="px-4 py-2 rounded-xl bg-primary text-on-primary text-sm font-label-bold active:scale-95 transition-transform"
         >
           {{ t('memory.retry') }}
         </button>
       </div>
 
       <template v-else>
-        <p v-if="failedScopes > 0" class="text-xs text-amber-700 mb-3">
+        <p v-if="failedScopes > 0" class="text-xs text-amber-700 dark:text-amber-300 mb-3">
           {{ t('memory.partial', { count: failedScopes }) }}
         </p>
 

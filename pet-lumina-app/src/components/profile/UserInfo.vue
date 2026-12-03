@@ -51,7 +51,7 @@ const handleFileChange = async (event: Event) => {
       <div class="w-24 h-24 rounded-full border-4 border-white dark:border-surface-container shadow-xl overflow-hidden">
         <img class="w-full h-full object-cover" :src="user.avatar" />
       </div>
-      <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-white shadow-md transition-transform group-active:scale-90">
+      <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-on-primary shadow-md transition-transform group-active:scale-90">
         <span class="material-symbols-outlined text-[16px]">{{ uploading ? 'hourglass_top' : 'edit' }}</span>
       </div>
     </div>

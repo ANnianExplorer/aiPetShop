@@ -70,7 +70,7 @@ const toggleFollow = async () => {
       <div v-else-if="!topic" class="flex flex-col items-center justify-center py-20">
         <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
         <p class="mt-4 font-title-md text-on-surface-variant">话题不存在</p>
-        <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-white rounded-full">返回</button>
+        <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full">返回</button>
       </div>
 
       <template v-else>
@@ -82,7 +82,7 @@ const toggleFollow = async () => {
         <button 
           @click="toggleFollow"
           class="active:scale-95 transition-transform px-4 py-2 rounded-full font-label-bold text-label-bold"
-          :class="isFollowing ? 'bg-primary text-white' : 'bg-surface-container-high text-on-surface'"
+          :class="isFollowing ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface'"
         >
           {{ isFollowing ? '已关注' : '关注' }}
         </button>
@@ -91,7 +91,7 @@ const toggleFollow = async () => {
       <section class="relative rounded-xl overflow-hidden">
         <img :src="topic.image" class="w-full h-48 object-cover" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
-        <div class="absolute bottom-4 left-4 right-4">
+        <div class="absolute bottom-4 left-4 right-4" data-contrast-ignore>
           <span class="text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-2 inline-block bg-primary/90">
             {{ topic.category }}
           </span>

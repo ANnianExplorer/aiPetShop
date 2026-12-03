@@ -58,7 +58,7 @@ onMounted(async () => {
 <template>
   <div class="pb-32">
     <!-- TopAppBar -->
-    <header class="fixed top-0 w-full z-50 bg-white/70 dark:bg-surface-container/70 backdrop-blur-2xl border-b border-white/30 dark:border-surface-variant/20 shadow-[0_4px_20px_rgba(75,100,85,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.15)]">
+    <header class="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-2xl border-b border-white/30 dark:border-surface-variant/20 shadow-[0_4px_20px_rgba(75,100,85,0.04)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.15)]">
       <div class="flex justify-between items-center px-5 py-3 w-full max-w-screen-xl mx-auto">
         <div class="flex items-center gap-3">
           <div @click="goToProfile" class="w-10 h-10 rounded-full overflow-hidden border-2 border-primary-fixed cursor-pointer active:scale-90 transition-all duration-300 shadow-md">
@@ -90,12 +90,12 @@ onMounted(async () => {
               <span class="material-symbols-outlined text-on-primary-container">chat_bubble</span>
             </div>
             <div class="flex-1 leading-tight">
-              <p class="font-title-sm text-title-sm text-on-primary-container dark:text-on-surface">{{ t('chat.entry') }}</p>
-              <p class="mt-0.5 text-xs text-on-primary-container dark:text-on-surface-variant">
+              <p class="font-title-sm text-title-sm text-on-primary-container">{{ t('chat.entry') }}</p>
+              <p class="mt-0.5 text-xs text-on-primary-container">
                 {{ t('chat.entryHint') }}
               </p>
             </div>
-            <span class="material-symbols-outlined text-on-primary-container dark:text-on-surface-variant">chevron_right</span>
+            <span class="material-symbols-outlined text-on-primary-container">chevron_right</span>
           </div>
         </button>
       </section>

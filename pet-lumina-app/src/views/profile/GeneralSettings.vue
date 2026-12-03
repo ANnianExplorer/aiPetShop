@@ -208,7 +208,7 @@ const toggleSetting = (setting: string) => {
             aria-modal="true"
             aria-labelledby="lang-dialog-title"
             tabindex="-1"
-            class="relative w-full max-w-sm bg-surface-container-low dark:bg-surface-container-low rounded-3xl p-6 animate-scale-in z-10 focus:outline-none"
+            class="relative w-full max-w-sm bg-surface-container-low rounded-3xl p-6 animate-scale-in z-10 focus:outline-none"
             @keydown="onLangDialogKeydown"
           >
             <div class="flex justify-between items-center mb-6">
