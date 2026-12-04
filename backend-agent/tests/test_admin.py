@@ -16,6 +16,7 @@ from conftest import AUTH_HEADERS, make_http, make_settings
 
 from app.api import create_app
 from app.domain.models import MemoryFact, Usage
+from app.graph.prompts import PROMPT_VERSION
 from app.llm import ScriptedModel
 from app.storage import InMemoryRepository
 from app.tasks import (
@@ -81,6 +82,13 @@ async def test_admin_detail_has_messages_and_steps(client: httpx.AsyncClient) ->
     assert resp.status_code == 200
     body = resp.json()
     assert len(body["messages"]) >= 2
+    user_message = next(m for m in body["messages"] if m["role"] == "user")
+    assistant_message = next(m for m in body["messages"] if m["role"] == "assistant")
+    # 用户消息没有内部 meta；assistant 的实际版本/模型必须透出，D6 才算在界面上收口
+    assert user_message["meta"] == {}
+    assert assistant_message["meta"]["prompt_version"] == PROMPT_VERSION
+    assert assistant_message["meta"]["route"] == "L1"
+    assert assistant_message["meta"]["model"]
     assert body["runs"], "至少有一次运行"
     run = body["runs"][-1]
     assert run["route"] == "L1"

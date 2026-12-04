@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.22
+# 规格：Agent Runtime HTTP/SSE 契约 v1.23
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-02（v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-04（v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -270,7 +270,7 @@ data: {"text":"9月1日打过疫苗，"}
 | 接口 | 参数 | 200 返回 |
 | --- | --- | --- |
 | `GET /agent/admin/sessions` | `page`(1) / `page_size`(10, ≤50) / `user_id?` / `q?`（标题包含，忽略大小写） | `{total, page, page_size, items:[{id,user_id,pet_id,channel,title,message_count,create_time}]}`，按最后活跃时间倒序 |
-| `GET /agent/admin/sessions/{id}` | — | `{session, messages:[{id,role,content,run_id,citations,create_time}], runs:[{id,route,intent,status,prompt_tokens,completion_tokens,total_tokens,latency_ms,error,steps:[{seq,kind,name,status,latency_ms,error}]}]}`；未知会话 `404` |
+| `GET /agent/admin/sessions/{id}` | — | `{session, messages:[{id,role,content,run_id,citations,create_time,meta}], runs:[{id,route,intent,status,prompt_tokens,completion_tokens,total_tokens,latency_ms,error,steps:[{seq,kind,name,status,latency_ms,error}]}]}`；`meta` 是 assistant 落库的内部调试信息（`route`/`intent`/`reason`/`model`/`prompt_version`/`prompt_canary`/`memory_facts`/`memory_episodes`，缺省或历史消息为 `{}`）；未知会话 `404` |
 | `GET /agent/admin/memory` | `user_id`（必填）/ `pet_id?` | `{pet_id, facts:[{id,key,label,value,confidence,update_time}]}` |
 | `GET /agent/admin/usage` | `days`(7, 1–90) | `{days, runs, users, prompt_tokens, completion_tokens, total_tokens, avg_latency_ms, by_day:[{day,runs,tokens}], by_model:[{model,runs,prompt_tokens,completion_tokens,total_tokens,cost_usd}]}` |
 
@@ -529,6 +529,7 @@ meta        { factWatermark, builtAt }
 | I49 | 同一 run 内工具循环与最终生成使用同一提示词版本；`meta.prompt_version`/`prompt_canary` 与实际 system 正文一致；未登记的金丝雀版本失败关闭回稳定版，且不阻止服务启动 | `test_prompt_rollout.py`、`test_prompts.py::test_canary_rollout_reaches_model_meta_and_log`、`test_prompts.py::test_bad_canary_config_warns_on_app_start` |
 | I50 | 管理端保存的灰度配置优先于环境变量（`percent=0` 也是显式关闭）；本副本保存后下一次 run 生效，其他副本在 `cache_ttl_s` 内收敛；存储读取失败保留上一次好值，不阻断 run | `test_prompt_canary.py::test_save_applies_to_next_run_without_restart`、`test_ttl_zero_sees_another_instance_change`、`test_percent_zero_overrides_env_canary`、`test_store_failure_keeps_last_good` |
 | I51 | `CIRCUIT_BACKEND=redis` 时熔断状态跨副本共享：A 跳闸后 B 立即快速失败；冷却后全集群只放一个探测；Redis 不可读时 fail-open 且 `/readyz` 显示 `unknown` 不摘流量 | `test_circuit_shared.py::test_shared_state_trips_across_replicas`、`test_readyz_sees_other_replicas_open_circuit`（真 Redis 变体） |
+| I52 | 管理端会话详情的消息带 `meta`：assistant 的 `prompt_version`/`prompt_canary` 与实际 system 一致，用户/历史消息为 `{}`；App 消息回读仍不返回 `meta` | `test_admin.py::test_admin_detail_has_messages_and_steps`、`test_repository_contract.py::test_message_meta_roundtrip`、`test_api.py::test_session_messages_roundtrip` |
 
 ## 8. 验收用例（可执行）
 
@@ -537,7 +538,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 375 项：两者都不开 372 passed + 3 skipped；只开 Redis 374 + 1；全开 375
+.\.venv\Scripts\python -m pytest              # 376 项：两者都不开 373 passed + 3 skipped；只开 Redis 375 + 1；只开 DSN 389 + 2；全开 391
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -578,3 +579,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.20 | 2026-11-29 | **无接口形状变更**：`PET_AGENT_PROMPT_CANARY_VERSION`/`PET_AGENT_PROMPT_CANARY_PERCENT` 按 `sha256(user_id)` 稳定分桶选择系统提示词，assistant `meta.prompt_version`/`prompt_canary` 与 `run started`/`run finished` 日志记录实际版本；未登记版本失败关闭回稳定版并启动告警；增 I49；验收 351 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG D5 第一刀 / S1.45） |
 | v1.21 | 2026-11-30 | 增 6.11：`GET/PUT /agent/admin/prompt-canary` 运行时调整金丝雀版本/比例，DB 行优先于 env、`percent=0` 显式关闭、多副本 TTL 收敛、读失败保留上一次好值；新增表 `agent_prompt_canary`（`v2.20`）；增 I50；验收 364 passed + 1 skipped（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0（BACKLOG D5 第二刀 / S1.46） |
 | v1.22 | 2026-12-02 | 6.10 多副本表熔断状态 ❌ → ✅：新增 `RedisCircuitBreaker`（`CIRCUIT_BACKEND=redis`，默认 `memory`），`fail/open/tripped/probe/trips` 键共享、冷却期由 `open` TTL 驱动、跨副本唯一探测、Redis 不可读 fail-open；熔断器接口统一 async；增 6.10 配置表与 I51；验收 372 passed + 3 skipped（未开 DSN/Redis）、开 Redis 374 + 1、ruff 全绿（BACKLOG B2 收尾 / S1.48） |
+| v1.23 | 2026-12-04 | **管理端新增响应字段**：6.3 会话详情的 message 增 `meta`（assistant 的 route/intent/reason/model/prompt_version/prompt_canary/memory_facts/memory_episodes；用户/历史消息为 `{}`）；App 消息接口仍不返回 meta；MySQL `list_messages` 补读 `meta`，NULL/坏 JSON/非对象降级 `{}`；增 I52；验收 373 passed + 3 skipped（未开 DSN/Redis）、只开 Redis 375 + 1、只开 DSN 389 + 2、全开 391 passed、ruff 全绿（BACKLOG D6 收尾 / S1.50） |

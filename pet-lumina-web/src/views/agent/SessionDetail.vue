@@ -122,6 +122,38 @@ onMounted(load)
                   </span>
                 </div>
                 <p class="text-sm whitespace-pre-wrap break-words">{{ message.content }}</p>
+                <div
+                  v-if="message.meta?.prompt_version || message.meta?.model"
+                  data-testid="admin-message-meta"
+                  class="mt-2 flex flex-wrap items-center gap-2"
+                >
+                  <el-tag
+                    v-if="message.meta?.prompt_version"
+                    size="small"
+                    effect="plain"
+                    type="primary"
+                  >
+                    提示词 {{ message.meta.prompt_version }}
+                  </el-tag>
+                  <el-tag
+                    v-if="message.meta?.prompt_canary"
+                    size="small"
+                    effect="plain"
+                    type="warning"
+                  >
+                    金丝雀
+                  </el-tag>
+                  <span v-if="message.meta?.model" class="text-xs text-on-surface-variant">
+                    模型 {{ message.meta.model }}
+                  </span>
+                  <span
+                    v-if="message.meta?.memory_facts !== undefined"
+                    class="text-xs text-on-surface-variant"
+                  >
+                    注入记忆 {{ message.meta.memory_facts }} 事实 /
+                    {{ message.meta.memory_episodes ?? 0 }} 往事
+                  </span>
+                </div>
                 <div v-if="message.citations.length" class="mt-3 flex flex-wrap gap-2">
                   <el-tag
                     v-for="citation in message.citations"

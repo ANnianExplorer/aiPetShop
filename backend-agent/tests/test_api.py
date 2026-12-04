@@ -88,6 +88,8 @@ async def test_session_messages_roundtrip(client: httpx.AsyncClient) -> None:
     body = response.json()
     assert [m["role"] for m in body["messages"]] == ["user", "assistant"]
     assert body["messages"][0]["content"] == "你好"
+    # App 侧不暴露内部路由/模型/提示词版本；否则就是管理端契约漏到用户接口
+    assert all("meta" not in message for message in body["messages"])
 
 
 async def test_other_user_cannot_read_session(client: httpx.AsyncClient) -> None:

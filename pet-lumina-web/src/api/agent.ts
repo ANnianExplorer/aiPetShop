@@ -96,6 +96,17 @@ export interface AdminSessionList {
   items: AdminSessionItem[]
 }
 
+export interface AdminMessageMeta {
+  route?: string
+  intent?: string
+  reason?: string | null
+  model?: string
+  prompt_version?: string
+  prompt_canary?: boolean
+  memory_facts?: number
+  memory_episodes?: number
+}
+
 export interface AdminMessage {
   id: string
   role: string
@@ -103,6 +114,8 @@ export interface AdminMessage {
   run_id: string | null
   citations: { kind: string; id: string; label: string; locator: string }[]
   create_time: string | null
+  // 滚动发布时管理端可能先连到旧 Agent；缺 meta 不应当让详情页崩
+  meta?: AdminMessageMeta
 }
 
 export interface AdminStep {

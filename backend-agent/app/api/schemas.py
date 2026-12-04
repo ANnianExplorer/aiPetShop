@@ -273,9 +273,18 @@ class AdminRunOut(BaseModel):
     steps: list[AdminStepOut]
 
 
+class AdminMessageOut(MessageOut):
+    """管理端消息：在用户可见字段之外透出内部 meta（模型/提示词版本/路由）。
+
+    App 的 `/agent/sessions/{id}/messages` 仍用 `MessageOut`，不暴露这些内部信息。
+    """
+
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
 class AdminSessionDetail(BaseModel):
     session: AdminSessionItem
-    messages: list[MessageOut]
+    messages: list[AdminMessageOut]
     runs: list[AdminRunOut]
 
 

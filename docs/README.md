@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.22 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.23 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -98,6 +98,7 @@
 | [plans/s1.47-ci-coverage.md](plans/s1.47-ci-coverage.md) | S1.47 质量门禁进 CI：App 单测 / 管理端类型+构建 / Java 单测按目录触发，不并进 `agent-ci`（C8 收尾） | 已完成 |
 | [plans/s1.48-cross-replica-circuit.md](plans/s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断：Redis 共享 `fail/open/tripped/probe` + 冷却 TTL + 唯一探测 + fail-open，`CIRCUIT_BACKEND=redis` 可选（B2 收尾） | 已完成 |
 | [plans/s1.49-dark-contrast.md](plans/s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计：解析 `.dark` 色板 + 真实层叠/输入控件/玻璃特判 + `data-contrast-ignore`（D10 第五刀） | 已完成 |
+| [plans/s1.50-admin-message-meta.md](plans/s1.50-admin-message-meta.md) | S1.50 管理端消息 meta：会话详情透出 assistant 实际提示词版本/金丝雀/模型/记忆注入量 + MySQL `list_messages` 补读 meta（D6 收尾） | 已完成 |
 
 ### REPORT
 
@@ -152,6 +153,7 @@
 | [reports/2026-12-01-s1.47-ci-coverage.md](reports/2026-12-01-s1.47-ci-coverage.md) | S1.47 质量门禁进 CI（C8 收尾） | 新增 `app-ci` / `web-ci` / `backend-ci` 三个按路径触发的工作流；7 条工作流命令在**干净副本**里全部退出码 0（App **251 tests**、web build 14.03s）、`backend` **27 例 `BUILD SUCCESS`**；唯一失败是已知的 Windows esbuild 临时目录 ACL（Linux 无此问题）；推送后三个工作流 run #1 在真实 runner 上**全 success**（62s / 41s / 40s）；e2e 未接入（C9 剩余） |
 | [reports/2026-12-02-s1.48-cross-replica-circuit.md](reports/2026-12-02-s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断（B2 收尾） | 新增 `RedisCircuitBreaker` 与 `CIRCUIT_BACKEND=redis`；A 副本跳闸后 B 的 `/readyz` 返回 503 + `circuit:llm=open`；真 Redis 集成用例 2 例；backend **372 passed + 3 skipped**（未开 DSN/Redis）、开 Redis **374 + 1**、ruff 全绿；未跑双进程 `multi_replica_smoke`（需 Java 8080 + MySQL） |
 | [reports/2026-12-03-s1.49-dark-contrast.md](reports/2026-12-03-s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计（D10 第五刀） | 解析 `.dark` 色板并复刻真实层叠；暗色 22 条违规 → 0，亮色补 `white/black` 后暴露的 10 条图片/渐变误报改用显式豁免；53 文件、亮色 632 对 / 暗色 689 对；App **260 tests** + `vue-tsc -b` 0 + build 0；真实读屏仍未验收 |
+| [reports/2026-12-04-s1.50-admin-message-meta.md](reports/2026-12-04-s1.50-admin-message-meta.md) | S1.50 管理端消息 meta 透出（D6 收尾） | 管理端详情透出 assistant `meta`，MySQL `list_messages` 补读并用容错解析；backend **373 passed + 3 skipped**（未开 DSN/Redis）、只开 Redis 375+1、只开 DSN 389+2、全开 **391 passed**；App 260 tests + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；Java 27 例通过；浏览器 e2e 未验收（既有 App 引用断言失败，管理端用例未执行） |
 
 ## 3. 新增文档怎么起头
 

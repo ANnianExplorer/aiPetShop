@@ -30,6 +30,7 @@ from ..tasks.base import TaskQueueFull
 from .schemas import (
     AdminDayUsage,
     AdminGraphOut,
+    AdminMessageOut,
     AdminModelUsage,
     AdminRunOut,
     AdminSessionDetail,
@@ -722,13 +723,14 @@ async def admin_session_detail(session_id: str, request: Request) -> AdminSessio
             create_time=session.create_time,
         ),
         messages=[
-            MessageOut(
+            AdminMessageOut(
                 id=m.id,
                 role=m.role.value,
                 content=m.content,
                 run_id=m.run_id,
                 citations=[c.to_dict() for c in m.citations],
                 create_time=m.create_time,
+                meta=m.meta,
             )
             for m in messages
         ],

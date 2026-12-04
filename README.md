@@ -216,7 +216,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | aiomysql | 0.3 | 会话 / 消息 / 运行 / 记忆落库 |
 | redis-py | 8.1（RESP2） | 事件存储、限流、旁路任务队列 |
 | ruff | 0.17 | lint 门禁 |
-| pytest + pytest-asyncio | 9.2 / 1.4 | 375 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 372 通过 + 3 跳过） |
+| pytest + pytest-asyncio | 9.2 / 1.4 | 376 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 373 通过 + 3 跳过） |
 
 ## 快速开始
 
@@ -410,7 +410,7 @@ ai-PetShop/
 │   │   ├── llm/                     # ChatModel 协议 / OpenAI 兼容实现 / 脚本化桩
 │   │   ├── core/                    # 错误模型 / ID 生成 / 日志 / 熔断 / 限流 / Redis 客户端
 │   │   └── domain/                  # 领域模型 / 事件 / 意图路由
-│   ├── tests/                       # 375 项契约级测试 + 本地桩（Java / LLM）
+│   ├── tests/                       # 376 项契约级测试 + 本地桩（Java / LLM）
 │   ├── evals/                       # 69 条评测用例（routing 15 / safety 6 / memory 48）+ 三套阈值门禁
 │   ├── scripts/                     # 9 个真进程冒烟脚本（含多副本）
 │   ├── Dockerfile                   # 多阶段构建 + 非 root
@@ -445,7 +445,7 @@ cd backend-agent
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 # 可选：设置 Redis 后 tests/test_circuit_shared.py 会额外跑跨副本熔断真机用例（用 DB 15）
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
-.venv\Scripts\python -m pytest            # 两者都不设：372 passed + 3 skipped；只开 Redis：374 + 1；全开：375
+.venv\Scripts\python -m pytest            # 两者都不设：373 passed + 3 skipped；只开 Redis：375 + 1；只开 DSN：389 + 2；全开：391
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -509,10 +509,11 @@ cd backend && mvn test                            # 后端单测 27 例（仪表
 - 死信告警（S1.43，B4 收尾）：死信计数改用 `LLEN`/内存长度并包含无法解析的坏 payload；worker 每轮巡检按 `TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）边沿告警，越线打 WARNING `task dlq threshold exceeded`，回落后 INFO 并复位；`/metrics` 新增 `pet_agent_dlq_depth{topic}` gauge 与 `pet_agent_dlq_alerts_total{topic}`；新增 7 例测试
 - 全站对比度审计（S1.44，D10 第四刀）：新增 `src/a11y/` 静态审计——从 `tailwind.config.js` 读 Material 3 色板、按模板标签栈继承背景、`placeholder:` 变体单独配对，正文阈值 4.5、图标与大字号 3.0；53 个 `.vue` / 617 对前后景首跑 50 条违规（如 `placeholder:text-outline/50` 1.87、`text-primary` on `bg-primary-container` 2.37、`text-outline` 小字 4.25），全部修复后 `violations=0` 并作为全量 vitest 断言；暗色主题与真实读屏仍待验收
 - 暗色主题对比度审计（S1.49，D10 第五刀）：`src/a11y` 增加 `mode: 'dark'`——解析 `style.css` 的 `.dark` 色板、按 `!important` 与构建顺序复刻真实层叠，输入控件/占位符/玻璃/透明度背景特判；`data-contrast-ignore` 显式豁免图片与渐变叠层；53 个 `.vue`、亮色 632 对 / 暗色 689 对均 `violations=0`；全站 19 处 `bg-primary text-white` 改 `text-on-primary`、5 处状态色补暗色档；App 260 tests + `vue-tsc -b` 0 + build 0；真实读屏仍待验收
+- 管理端消息 meta（S1.50，D6 收尾）：`GET /agent/admin/sessions/{id}` 的 message 新增 `meta`（assistant 的 `prompt_version`/`prompt_canary`/`model`/`route`/记忆注入量），会话详情页展示实际版本与金丝雀标记；修复 MySQL `list_messages` 只读六列导致真库永远读不到 `meta` 的缺陷，NULL/坏 JSON 降级 `{}`；App 消息接口仍不返回 `meta`；backend 默认 373 passed + 3 skipped、全开 391、管理端 build 0
 - 提示词灰度（S1.45，D5 第一刀）：新增 `PET_AGENT_PROMPT_CANARY_VERSION` / `PET_AGENT_PROMPT_CANARY_PERCENT`，按 `sha256(user_id) % 100` 稳定分桶——同一用户恒定看到同一版，0/100 与阈值边界明确；`prompt_version`/`prompt_canary` 进 assistant `meta` 与 `run started`/`run finished` 日志；未登记版本失败关闭回稳定版并在启动时告警，改 `PET_AGENT_PROMPT_CANARY_PERCENT=0` 即回滚；本轮不改提示词正文
 - 提示词灰度热配置（S1.46，D5 第二刀）：管理端新增「提示词灰度」页与 `GET/PUT /agent/admin/prompt-canary`——管理员可在运行时改金丝雀版本与比例，保存后本副本下一次 run 生效、多副本在 TTL（默认 5s）内收敛，无需重启；DB 行优先于 env，`percent=0` 是显式关闭，未知版本/等于稳定版/越界分别 400/400/422；存储故障保留上一次好值，不阻断对话；新增单行表 `agent_prompt_canary`（`v2.20`）
-- 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、38 份 PLAN、49 份 REPORT（见 `docs/README.md`）
-- 验收：372 passed + 3 skipped（未开 DSN/Redis；开 Redis 为 374 + 1）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e 3/3、`ruff` 全绿
+- 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、39 份 PLAN、50 份 REPORT（见 `docs/README.md`）
+- 验收：373 passed + 3 skipped（未开 DSN/Redis；只开 Redis 为 375 + 1；只开 MySQL DSN 为 389 + 2；全开 391）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.32 历史 3/3（S1.50 尝试运行未通过：既有 App 引用断言失败，管理端用例未执行）、`ruff` 全绿
 
 ### v2.7 (2026-06-03)
 

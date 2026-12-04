@@ -178,13 +178,13 @@ class MySqlRepository:
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
-                "SELECT id,run_id,role,content,citations,create_time FROM agent_message"
+                "SELECT id,run_id,role,content,citations,meta,create_time FROM agent_message"
                 " WHERE session_id=%s AND is_delete=0 ORDER BY create_time DESC, id DESC LIMIT %s",
                 (int(session_id), limit),
             )
             rows = await cur.fetchall()
         out: list[Message] = []
-        for mid, run_id, role, content, citations, create_time in reversed(rows):
+        for mid, run_id, role, content, citations, meta, create_time in reversed(rows):
             out.append(
                 Message(
                     id=str(mid),
@@ -193,6 +193,7 @@ class MySqlRepository:
                     content=content,
                     run_id=str(run_id) if run_id else None,
                     citations=_load_citations(citations),
+                    meta=_load_meta(meta),
                     create_time=str(create_time),
                 )
             )
@@ -1126,6 +1127,18 @@ def _load_citations(raw: Any) -> list[Any]:
     except (TypeError, ValueError):
         return []
     return [Citation.from_dict(x) for x in items if isinstance(x, dict)]
+
+
+def _load_meta(raw: Any) -> dict[str, Any]:
+    """meta 是调试用的自由 dict：NULL/坏 JSON/非对象都降级为 {}，不让详情页 500。"""
+
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _row_to_document(row: Any) -> Document:

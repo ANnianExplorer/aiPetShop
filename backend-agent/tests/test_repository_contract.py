@@ -7,6 +7,7 @@ MySQL 用例默认跳过；设置 `PET_AGENT_TEST_MYSQL_DSN`（例如
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Callable
 
 import pytest
@@ -22,6 +23,13 @@ _FACTORIES: list[tuple[str, Callable[[], AgentRepository]]] = [
 ]
 if _MYSQL_DSN:
     _FACTORIES.append(("mysql", lambda: MySqlRepository(_MYSQL_DSN)))
+
+_RUN_SEQ = time.time_ns() // 1_000
+
+
+def _unique_id(offset: int) -> str:
+    """MySQL 变体共用一个真库：固定 id 会跨用例/跨轮次互相污染，这里按进程生成唯一 id。"""
+    return str(_RUN_SEQ * 10 + offset)
 
 
 @pytest.fixture(params=_FACTORIES, ids=[name for name, _ in _FACTORIES])
@@ -77,6 +85,28 @@ async def test_history_limit_keeps_latest(repo: AgentRepository) -> None:
         )
     history = await repo.history(sid, 2)
     assert [h["content"] for h in history] == ["m3", "m4"]
+
+
+async def test_message_meta_roundtrip(repo: AgentRepository) -> None:
+    """assistant 的调试 meta（版本/模型）两种仓储都必须原样读回，空 meta 为 {}。"""
+    sid = await _session(repo)
+    meta = {
+        "route": "L1",
+        "intent": "chat",
+        "model": "stub",
+        "prompt_version": "v1",
+        "prompt_canary": False,
+        "memory_facts": 2,
+    }
+    await repo.add_message(
+        Message(id="", session_id=sid, role=Role.USER, content="普通消息")
+    )
+    await repo.add_message(
+        Message(id="", session_id=sid, role=Role.ASSISTANT, content="带元数据", meta=meta)
+    )
+
+    messages = await repo.list_messages(sid)
+    assert [m.meta for m in messages] == [{}, meta]
 
 
 async def test_steps_seq_continuous(repo: AgentRepository) -> None:
@@ -177,13 +207,16 @@ async def test_memory_fact_is_scoped_by_pet_and_user(repo: AgentRepository) -> N
 async def test_memory_episode_dedupes_by_source_message(repo: AgentRepository) -> None:
     from app.domain.models import MemoryEpisode
 
+    user_id = _unique_id(1)
+    pet_id = _unique_id(2)
+    source_id = _unique_id(3)
     first = await repo.add_memory_episode(
         MemoryEpisode(
             id="",
-            user_id="1001",
-            pet_id="5001",
+            user_id=user_id,
+            pet_id=pet_id,
             session_id="11",
-            source_message_id="9001",
+            source_message_id=source_id,
             kind="bath",
             summary="上周给豆豆洗澡了",
             occurred_at="2026-11-12 00:00:00",
@@ -193,9 +226,9 @@ async def test_memory_episode_dedupes_by_source_message(repo: AgentRepository) -
     second = await repo.add_memory_episode(
         MemoryEpisode(
             id="",
-            user_id="1001",
-            pet_id="5001",
-            source_message_id="9001",
+            user_id=user_id,
+            pet_id=pet_id,
+            source_message_id=source_id,
             kind="bath",
             summary="上周给豆豆洗澡了",
             occurred_at="2026-11-12 00:00:00",
@@ -203,68 +236,79 @@ async def test_memory_episode_dedupes_by_source_message(repo: AgentRepository) -
     )
     assert first.id and second.id == first.id
     assert first.detail.get("time_word") == "上周"
-    assert len(await repo.list_memory_episodes("1001", "5001")) == 1
+    assert len(await repo.list_memory_episodes(user_id, pet_id)) == 1
+    assert await repo.delete_memory_episode(user_id, pet_id, first.id) is True
 
 
 async def test_memory_episode_is_scoped_and_deletable(repo: AgentRepository) -> None:
     from app.domain.models import MemoryEpisode
 
+    user_a, user_b = _unique_id(4), _unique_id(5)
+    pet_a, pet_b = _unique_id(6), _unique_id(7)
     mine = await repo.add_memory_episode(
         MemoryEpisode(
             id="",
-            user_id="1001",
-            pet_id="5001",
-            source_message_id="9001",
+            user_id=user_a,
+            pet_id=pet_a,
+            source_message_id=_unique_id(8),
             kind="bath",
             summary="洗澡",
             occurred_at="2026-11-12 00:00:00",
         )
     )
-    await repo.add_memory_episode(
+    other_pet = await repo.add_memory_episode(
         MemoryEpisode(
             id="",
-            user_id="1001",
-            pet_id="5002",
-            source_message_id="9002",
+            user_id=user_a,
+            pet_id=pet_b,
+            source_message_id=_unique_id(9),
             kind="bath",
             summary="别的宠物",
             occurred_at="2026-11-13 00:00:00",
         )
     )
-    await repo.add_memory_episode(
+    other_user = await repo.add_memory_episode(
         MemoryEpisode(
             id="",
-            user_id="1002",
-            pet_id="5001",
-            source_message_id="9003",
+            user_id=user_b,
+            pet_id=pet_a,
+            source_message_id=_unique_id(10),
             kind="bath",
             summary="别的用户",
             occurred_at="2026-11-14 00:00:00",
         )
     )
 
-    listed = await repo.list_memory_episodes("1001", "5001")
+    listed = await repo.list_memory_episodes(user_a, pet_a)
     assert [episode.summary for episode in listed] == ["洗澡"]
-    assert await repo.delete_memory_episode("1002", "5001", mine.id) is False
-    assert await repo.delete_memory_episode("1001", "5002", mine.id) is False
-    assert await repo.delete_memory_episode("1001", "5001", mine.id) is True
-    assert await repo.delete_memory_episode("1001", "5001", mine.id) is False
-    assert await repo.list_memory_episodes("1001", "5001") == []
+    assert await repo.delete_memory_episode(user_b, pet_a, mine.id) is False
+    assert await repo.delete_memory_episode(user_a, pet_b, mine.id) is False
+    assert await repo.delete_memory_episode(user_a, pet_a, mine.id) is True
+    assert await repo.delete_memory_episode(user_a, pet_a, mine.id) is False
+    assert await repo.list_memory_episodes(user_a, pet_a) == []
+    assert await repo.delete_memory_episode(user_a, pet_b, other_pet.id) is True
+    assert await repo.delete_memory_episode(user_b, pet_a, other_user.id) is True
 
 
 async def test_memory_episode_without_source_is_not_deduped(repo: AgentRepository) -> None:
     from app.domain.models import MemoryEpisode
 
+    user_id = _unique_id(11)
+    episodes = []
     for summary in ("第一次", "第二次"):
-        await repo.add_memory_episode(
-            MemoryEpisode(
-                id="",
-                user_id="1001",
-                pet_id=None,
-                source_message_id=None,
-                kind="vet",
-                summary=summary,
-                occurred_at="2026-11-12 00:00:00",
+        episodes.append(
+            await repo.add_memory_episode(
+                MemoryEpisode(
+                    id="",
+                    user_id=user_id,
+                    pet_id=None,
+                    source_message_id=None,
+                    kind="vet",
+                    summary=summary,
+                    occurred_at="2026-11-12 00:00:00",
+                )
             )
         )
-    assert len(await repo.list_memory_episodes("1001", None)) == 2
+    assert len(await repo.list_memory_episodes(user_id, None)) == 2
+    for episode in episodes:
+        assert await repo.delete_memory_episode(user_id, None, episode.id) is True
