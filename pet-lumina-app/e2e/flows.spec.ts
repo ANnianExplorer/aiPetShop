@@ -46,8 +46,9 @@ test('App：登录 → 对话 → 引用 → 回跳记录', async ({ page }) => 
   const assistant = page.getByTestId('chat-assistant').last()
   await expect(assistant).toContainText('9月1日打过疫苗', { timeout: 45_000 })
 
-  const citation = assistant.getByTestId('chat-citation').first()
-  await expect(citation).toContainText('疫苗记录')
+  // 按文本选中记录引用：模型可能先调 get_pet_profile，第一条引用未必是日志。
+  const citation = assistant.getByTestId('chat-citation').filter({ hasText: '疫苗记录' })
+  await expect(citation).toHaveCount(1)
   await citation.click()
   await expect(page).toHaveURL(/#\/log\/7001/, { timeout: 15_000 })
 })

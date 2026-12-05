@@ -67,7 +67,7 @@ $busy = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
   Select-Object LocalPort, OwningProcess
 if ($busy) {
   $busy | Format-Table -AutoSize | Out-String | Write-Host
-  throw '端口被占用；先清理残留进程再跑 e2e'
+  throw 'Ports are in use; kill leftover processes before running e2e'
 }
 
 try {
@@ -95,6 +95,13 @@ try {
   $env:PET_AGENT_RATE_LIMIT_PER_MINUTE = '1'
   $env:PET_AGENT_RATE_LIMIT_PER_DAY = '1000'
   $env:PET_AGENT_LOG_LEVEL = 'WARNING'
+  # Keep e2e on the stub LLM: a persisted data/model-config.json is loaded first
+  # by InMemoryModelConfigStore and would override PET_AGENT_LLM_*. Point the
+  # config at a temp path and clear it, so the agent always falls back to env.
+  # Note: keep this file ASCII - Windows PowerShell 5.1 reads BOM-less UTF-8 as
+  # ANSI, and a non-ASCII comment can swallow the following line.
+  $env:PET_AGENT_MODEL_CONFIG_FILE = (Join-Path $logDir 'model-config.e2e.json')
+  Remove-Item -Force -ErrorAction SilentlyContinue $env:PET_AGENT_MODEL_CONFIG_FILE
   Write-Host '[e2e] starting agent :8099'
   Start-Logged -Name 'agent' -File $py -WorkDir $agentDir -Arguments @(
     '-u', '-m', 'uvicorn', 'app.main:app',
@@ -130,7 +137,8 @@ try {
   exit $code
 }
 catch {
-  Write-Host "[e2e] FAILED: $($_.Exception.Message)"
+  $where = if ($_.InvocationInfo) { " at line $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())" } else { '' }
+  Write-Host "[e2e] FAILED$where :: $($_.Exception.Message)"
   Write-Host "[e2e] logs: $logDir"
   exit 1
 }
@@ -143,7 +151,8 @@ finally {
   }
   Start-Sleep -Milliseconds 500
 
-  # taskkill /T 在父进程先退出时可能漏掉孙进程；按端口兜底清理本轮自己占的端口。
+  # taskkill /T can miss grandchildren when the parent exits first; fall back to
+  # killing whatever still listens on this run's own ports.
   $listeners = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $ports -contains $_.LocalPort }
   foreach ($l in $listeners) {

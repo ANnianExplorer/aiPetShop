@@ -99,6 +99,7 @@
 | [plans/s1.48-cross-replica-circuit.md](plans/s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断：Redis 共享 `fail/open/tripped/probe` + 冷却 TTL + 唯一探测 + fail-open，`CIRCUIT_BACKEND=redis` 可选（B2 收尾） | 已完成 |
 | [plans/s1.49-dark-contrast.md](plans/s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计：解析 `.dark` 色板 + 真实层叠/输入控件/玻璃特判 + `data-contrast-ignore`（D10 第五刀） | 已完成 |
 | [plans/s1.50-admin-message-meta.md](plans/s1.50-admin-message-meta.md) | S1.50 管理端消息 meta：会话详情透出 assistant 实际提示词版本/金丝雀/模型/记忆注入量 + MySQL `list_messages` 补读 meta（D6 收尾） | 已完成 |
+| [plans/s1.51-e2e-config-isolation.md](plans/s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离：桩模型不再被本机模型配置顶掉 + 引用断言按文本定位（C9 收尾） | 已完成 |
 
 ### REPORT
 
@@ -154,6 +155,7 @@
 | [reports/2026-12-02-s1.48-cross-replica-circuit.md](reports/2026-12-02-s1.48-cross-replica-circuit.md) | S1.48 跨副本熔断（B2 收尾） | 新增 `RedisCircuitBreaker` 与 `CIRCUIT_BACKEND=redis`；A 副本跳闸后 B 的 `/readyz` 返回 503 + `circuit:llm=open`；真 Redis 集成用例 2 例；backend **372 passed + 3 skipped**（未开 DSN/Redis）、开 Redis **374 + 1**、ruff 全绿；未跑双进程 `multi_replica_smoke`（需 Java 8080 + MySQL） |
 | [reports/2026-12-03-s1.49-dark-contrast.md](reports/2026-12-03-s1.49-dark-contrast.md) | S1.49 暗色主题对比度审计（D10 第五刀） | 解析 `.dark` 色板并复刻真实层叠；暗色 22 条违规 → 0，亮色补 `white/black` 后暴露的 10 条图片/渐变误报改用显式豁免；53 文件、亮色 632 对 / 暗色 689 对；App **260 tests** + `vue-tsc -b` 0 + build 0；真实读屏仍未验收 |
 | [reports/2026-12-04-s1.50-admin-message-meta.md](reports/2026-12-04-s1.50-admin-message-meta.md) | S1.50 管理端消息 meta 透出（D6 收尾） | 管理端详情透出 assistant `meta`，MySQL `list_messages` 补读并用容错解析；backend **373 passed + 3 skipped**（未开 DSN/Redis）、只开 Redis 375+1、只开 DSN 389+2、全开 **391 passed**；App 260 tests + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；Java 27 例通过；浏览器 e2e 未验收（既有 App 引用断言失败，管理端用例未执行） |
+| [reports/2026-12-05-s1.51-e2e-config-isolation.md](reports/2026-12-05-s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离（C9 收尾） | e2e `3 passed (15.3s)`，管理端用例真实执行；App 260 tests + `vue-tsc -b` 0 + build 0；backend 373 passed + 3 skipped（未开 DSN/Redis）；Java 27 例通过；Windows PowerShell 5.1 编码坑已记录 |
 
 ## 3. 新增文档怎么起头
 
