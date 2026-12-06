@@ -21,6 +21,7 @@ from app.prompt_canary import (
     InMemoryCanaryStore,
     PromptCanaryService,
 )
+from app.runtime import MemoryEventStore
 from app.storage import InMemoryRepository
 
 OLD_VERSION = next(iter(PROMPT_VERSIONS))
@@ -36,12 +37,24 @@ def _settings(tmp_path: Path, **overrides: Any):
     return make_settings(**base)
 
 
-async def _chat(http: httpx.AsyncClient) -> str:
+async def _chat_events(http: httpx.AsyncClient, **body: Any) -> list[dict[str, Any]]:
     resp = await http.post(
-        "/agent/chat", json={"message": "你好呀", "channel": "app"}, headers=AUTH_HEADERS
+        "/agent/chat",
+        json={"message": "你好呀", "channel": "app", **body},
+        headers=AUTH_HEADERS,
     )
-    assert resp.status_code == 200
-    events = parse_sse(resp.text)
+    assert resp.status_code == 200, resp.text
+    return parse_sse(resp.text)
+
+
+def _done(events: list[dict[str, Any]]) -> dict[str, Any]:
+    done = [event for event in events if event["event"] == "done"]
+    assert done, f"没有 done 事件：{[event['event'] for event in events]}"
+    return done[-1]["data"]
+
+
+async def _chat(http: httpx.AsyncClient) -> str:
+    events = await _chat_events(http)
     route = next(event for event in events if event["event"] == "route")
     return route["data"]["session_id"]
 
@@ -225,6 +238,104 @@ async def test_save_applies_to_next_run_without_restart(
     assert resp.json()["source"] == "db"
     session_id = await _chat(http)
     assert await _last_prompt_version(app.state.repo, session_id) == OLD_VERSION
+
+
+async def test_done_reports_stable_prompt_version(
+    canary_client: tuple[httpx.AsyncClient, Any],
+) -> None:
+    http, _ = canary_client
+    done = _done(await _chat_events(http))
+    assert done["prompt_version"] == PROMPT_VERSION
+    assert done["prompt_canary"] is False
+
+
+async def test_done_reports_canary_prompt_version(
+    canary_client: tuple[httpx.AsyncClient, Any],
+) -> None:
+    http, _ = canary_client
+    resp = await http.put(
+        "/agent/admin/prompt-canary",
+        json={"canary_version": OLD_VERSION, "percent": 100},
+        headers=ADMIN_HEADERS,
+    )
+    assert resp.status_code == 200, resp.text
+    done = _done(await _chat_events(http))
+    assert done["prompt_version"] == OLD_VERSION
+    assert done["prompt_canary"] is True
+
+
+async def test_done_replay_preserves_prompt_version(
+    canary_client: tuple[httpx.AsyncClient, Any],
+) -> None:
+    http, _ = canary_client
+    resp = await http.put(
+        "/agent/admin/prompt-canary",
+        json={"canary_version": OLD_VERSION, "percent": 100},
+        headers=ADMIN_HEADERS,
+    )
+    assert resp.status_code == 200, resp.text
+    first = _done(await _chat_events(http, client_message_id="s1_52_replay"))
+    second = _done(await _chat_events(http, client_message_id="s1_52_replay"))
+    assert second["replayed"] is True
+    assert second["prompt_version"] == first["prompt_version"] == OLD_VERSION
+    assert second["prompt_canary"] is True
+
+
+async def test_done_from_db_replay_reads_prompt_version(tmp_path: Path) -> None:
+    settings = _settings(
+        tmp_path, prompt_canary_version=OLD_VERSION, prompt_canary_percent=100
+    )
+    store = MemoryEventStore()
+    app = create_app(
+        settings,
+        model=ScriptedModel(),
+        repo=InMemoryRepository(),
+        http_client=make_http(),
+        event_store=store,
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://agent"
+    ) as http:
+        first = await _chat_events(http, client_message_id="s1_52_from_db")
+        await store.aclose()  # 模拟事件日志 TTL 过期/进程重启
+        second = await _chat_events(http, client_message_id="s1_52_from_db")
+
+    first_done = _done(first)
+    done = _done(second)
+    assert done["replayed"] is True
+    assert done["replay_mode"] == "from_db"
+    assert done["prompt_version"] == OLD_VERSION
+    assert done["prompt_canary"] is True
+    assert done["message_id"] == first_done["message_id"]
+    assert done["answer"] == first_done["answer"]
+
+
+async def test_done_from_db_replay_does_not_borrow_later_run_prompt(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    store = MemoryEventStore()
+    app = create_app(
+        settings,
+        model=ScriptedModel(),
+        repo=InMemoryRepository(),
+        http_client=make_http(),
+        event_store=store,
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://agent"
+    ) as http:
+        first = await _chat_events(http, client_message_id="s1_52_old")
+        session_id = first[0]["data"]["session_id"]
+        await _chat_events(http, session_id=session_id)  # 同会话再跑一轮
+        await store.aclose()
+        second = await _chat_events(http, client_message_id="s1_52_old")
+
+    done = _done(second)
+    assert done["replay_mode"] == "from_db"
+    assert done["message_id"] is None
+    assert done["prompt_version"] is None
+    assert done["prompt_canary"] is None
 
 
 async def test_percent_zero_overrides_env_canary(

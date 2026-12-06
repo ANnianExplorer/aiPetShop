@@ -10,6 +10,7 @@ from conftest import AUTH_HEADERS, make_http, make_settings, parse_sse
 
 from app.api import create_app
 from app.core.errors import ModelError
+from app.graph.prompts import PROMPT_VERSION
 from app.llm import LLMReply, ScriptedModel, ToolCall
 from app.storage import InMemoryRepository
 
@@ -76,6 +77,9 @@ async def test_l1_stream_order(client: httpx.AsyncClient) -> None:
     done = events[-1]["data"]
     assert done["answer"] == "我在呢。"
     assert done["usage"] == {"prompt_tokens": 10, "completion_tokens": 4}
+    # D5 第三刀：客户端能从终止事件读到本次 run 的真实提示词版本。
+    assert done["prompt_version"] == PROMPT_VERSION
+    assert done["prompt_canary"] is False
 
 
 async def test_session_messages_roundtrip(client: httpx.AsyncClient) -> None:

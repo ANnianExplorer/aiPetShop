@@ -227,7 +227,9 @@ class AgentRunner:
                         idempotency_key=cmd.client_message_id,
                     )
                     ctx.replay_only = True
-                    async for event in self._replay(session.id, existing):
+                    # 回放用 run 自己的 session：客户端重试时可能没带 session_id，
+                    # 此时上面刚建的空会话里没有可重建的消息。
+                    async for event in self._replay(existing.session_id, existing):
                         yield event
                     return
 
@@ -442,6 +444,8 @@ class AgentRunner:
                             "prompt_tokens": usage.prompt_tokens,
                             "completion_tokens": usage.completion_tokens,
                         },
+                        "prompt_version": prompt.version,
+                        "prompt_canary": prompt.canary,
                         "latency_ms": latency_ms,
                     },
                 ),
@@ -489,9 +493,16 @@ class AgentRunner:
             return
 
         messages = await self._repo.list_messages(session_id, limit=2)
-        answer = next(
-            (m.content for m in reversed(messages) if m.role is Role.ASSISTANT), ""
+        latest = next(
+            (m for m in reversed(messages) if m.role is Role.ASSISTANT), None
         )
+        # 只有能确认这条 assistant 属于本 run 时才回填版本；否则宁可留空，
+        # 也不把同一会话后一轮的提示词版本算到旧 run 头上。
+        same_run = latest if latest is not None and latest.run_id == run.id else None
+        answer = latest.content if latest is not None else ""
+        meta = same_run.meta if same_run is not None else {}
+        prompt_version = meta.get("prompt_version")
+        prompt_canary = meta.get("prompt_canary")
         yield Event(
             EventType.ROUTE,
             {
@@ -508,12 +519,21 @@ class AgentRunner:
             {
                 "session_id": session_id,
                 "run_id": run.id,
+                "message_id": same_run.id if same_run is not None else None,
                 "route": run.route.value,
                 "intent": run.intent.value,
                 "answer": answer,
                 "citations": [],
                 "steps": [],
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+                "prompt_version": (
+                    prompt_version
+                    if isinstance(prompt_version, str) and prompt_version
+                    else None
+                ),
+                "prompt_canary": (
+                    prompt_canary if isinstance(prompt_canary, bool) else None
+                ),
                 "latency_ms": 0,
                 "replayed": True,
                 "replay_mode": "from_db",

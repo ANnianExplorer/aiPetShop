@@ -216,7 +216,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | aiomysql | 0.3 | 会话 / 消息 / 运行 / 记忆落库 |
 | redis-py | 8.1（RESP2） | 事件存储、限流、旁路任务队列 |
 | ruff | 0.17 | lint 门禁 |
-| pytest + pytest-asyncio | 9.2 / 1.4 | 376 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 373 通过 + 3 跳过） |
+| pytest + pytest-asyncio | 9.2 / 1.4 | 381 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 378 通过 + 3 跳过） |
 
 ## 快速开始
 
@@ -410,14 +410,14 @@ ai-PetShop/
 │   │   ├── llm/                     # ChatModel 协议 / OpenAI 兼容实现 / 脚本化桩
 │   │   ├── core/                    # 错误模型 / ID 生成 / 日志 / 熔断 / 限流 / Redis 客户端
 │   │   └── domain/                  # 领域模型 / 事件 / 意图路由
-│   ├── tests/                       # 376 项契约级测试 + 本地桩（Java / LLM）
+│   ├── tests/                       # 381 项契约级测试 + 本地桩（Java / LLM）
 │   ├── evals/                       # 69 条评测用例（routing 15 / safety 6 / memory 48）+ 三套阈值门禁
 │   ├── scripts/                     # 9 个真进程冒烟脚本（含多副本）
 │   ├── Dockerfile                   # 多阶段构建 + 非 root
 │   └── requirements.txt             # 精确锁定（意图见 requirements.in）
 │
 ├── docs/                            # 文档地图：ADR / SPEC / SDD / PLAN / REPORT
-│   ├── adr/                         # 9 条架构决策（为什么这么选）
+│   ├── adr/                         # 10 条架构决策（为什么这么选）
 │   ├── spec/                        # 对外契约（HTTP/SSE 与前端 UI）
 │   ├── sdd/                         # 分层与依赖规则、部署、质量属性
 │   ├── plans/                       # 每一步的计划与完成情况
@@ -445,7 +445,7 @@ cd backend-agent
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 # 可选：设置 Redis 后 tests/test_circuit_shared.py 会额外跑跨副本熔断真机用例（用 DB 15）
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
-.venv\Scripts\python -m pytest            # 两者都不设：373 passed + 3 skipped；只开 Redis：375 + 1；只开 DSN：389 + 2；全开：391
+.venv\Scripts\python -m pytest            # 两者都不设：378 passed + 3 skipped（本轮实测）；只开 Redis：380 + 1；只开 DSN：394 + 2；全开：396（后三者按新增 5 个内存用例推算，未复跑）
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -512,8 +512,9 @@ cd backend && mvn test                            # 后端单测 27 例（仪表
 - 管理端消息 meta（S1.50，D6 收尾）：`GET /agent/admin/sessions/{id}` 的 message 新增 `meta`（assistant 的 `prompt_version`/`prompt_canary`/`model`/`route`/记忆注入量），会话详情页展示实际版本与金丝雀标记；修复 MySQL `list_messages` 只读六列导致真库永远读不到 `meta` 的缺陷，NULL/坏 JSON 降级 `{}`；App 消息接口仍不返回 `meta`；backend 默认 373 passed + 3 skipped、全开 391、管理端 build 0
 - 提示词灰度（S1.45，D5 第一刀）：新增 `PET_AGENT_PROMPT_CANARY_VERSION` / `PET_AGENT_PROMPT_CANARY_PERCENT`，按 `sha256(user_id) % 100` 稳定分桶——同一用户恒定看到同一版，0/100 与阈值边界明确；`prompt_version`/`prompt_canary` 进 assistant `meta` 与 `run started`/`run finished` 日志；未登记版本失败关闭回稳定版并在启动时告警，改 `PET_AGENT_PROMPT_CANARY_PERCENT=0` 即回滚；本轮不改提示词正文
 - 提示词灰度热配置（S1.46，D5 第二刀）：管理端新增「提示词灰度」页与 `GET/PUT /agent/admin/prompt-canary`——管理员可在运行时改金丝雀版本与比例，保存后本副本下一次 run 生效、多副本在 TTL（默认 5s）内收敛，无需重启；DB 行优先于 env，`percent=0` 是显式关闭，未知版本/等于稳定版/越界分别 400/400/422；存储故障保留上一次好值，不阻断对话；新增单行表 `agent_prompt_canary`（`v2.20`）
-- 文档体系：9 条 ADR、2 份 SPEC、1 份 SDD、39 份 PLAN、50 份 REPORT（见 `docs/README.md`）
-- 验收：373 passed + 3 skipped（未开 DSN/Redis；只开 Redis 为 375 + 1；只开 MySQL DSN 为 389 + 2；全开 391）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.51 3/3（15.3s，管理端用例已真实执行）、`ruff` 全绿
+- DONE 暴露提示词版本（S1.52，D5 第三刀）：`done` 增 `prompt_version`/`prompt_canary`；事件日志回放原样保留，`replay_mode="from_db"` 只在 assistant `run_id` 匹配本 run 时回填，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型，不做 A/B 展示；SPEC v1.24 + I53
+- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、41 份 PLAN、52 份 REPORT（见 `docs/README.md`）
+- 验收：378 passed + 3 skipped（未开 DSN/Redis，本轮实测；只开 Redis 为 380 + 1、只开 MySQL DSN 为 394 + 2、全开 396，后三者按新增 5 个内存用例推算未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.51 3/3（15.3s，管理端用例已真实执行）、`ruff` 全绿
 
 ### v2.7 (2026-06-03)
 

@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.23
+# 规格：Agent Runtime HTTP/SSE 契约 v1.24
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-04（v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-06（v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -116,7 +116,7 @@ Base URL：dev `http://localhost:8099`；路径前缀 `/`（不带 `/api/v1`，�
 | 首次请求带 `client_message_id` | 正常执行；`done` 事件里**没有** `replayed` 字段 |
 | 同用户、同 key 再次请求 | 不新建消息、不调模型、不计费；回放已有 run 的事件流，`done.replayed=true`，`run_id` 与首次相同 |
 | 并发两个同 key 请求 | 库层唯一键 `(user_id, idempotency_key)` 兜底：败者走回放，不重复执行 |
-| 事件日志已过期（TTL/进程重启） | 退化为按库内消息重建 `route` + `done`（`replay_mode="from_db"`），**不报错** |
+| 事件日志已过期（TTL/进程重启） | 退化为按库内消息重建 `route` + `done`（`replay_mode="from_db"`），**不报错**；版本字段只在能确认消息属于本 run 时回填，否则为 `null` |
 
 去重维度是**用户**不是会话：首次请求可能失败在「会话还没建出来」之前，此时客户端只有 key、没有 `session_id`。
 不同用户用同一个 key 互不影响。
@@ -139,7 +139,7 @@ data: {"text":"9月1日打过疫苗，"}
 | `route` | `{session_id, run_id, route, intent, reason}` | 恰好 1 次，且第一 | `route∈{L1,L2,L3}`；`reason` 形如 `greeting` / `keyword:vaccine` / `default` |
 | `tool` | `{name, status, latency_ms}` | 0..N | 每个执行的工具一条；`status∈{ok,error}` |
 | `delta` | `{text}` | 0..N | 增量文本，可能为空串以外的任意片段 |
-| `done` | `{run_id, session_id, message_id, route, intent, answer, citations[], steps[], usage{prompt_tokens,completion_tokens}, latency_ms}` | 恰好 1 次，终止 | `answer` 是完整答案（前端以它为准） |
+| `done` | `{run_id, session_id, message_id, route, intent, answer, citations[], steps[], usage{prompt_tokens,completion_tokens}, prompt_version, prompt_canary, latency_ms}` | 恰好 1 次，终止 | `answer` 是完整答案（前端以它为准）；`prompt_version`/`prompt_canary` 是本次 run 实际使用的版本与命中标记 |
 | `error` | `{code, message, retryable, detail?}` | 0 或 1 次，终止 | 出现即 run 失败 |
 
 `citations[]` 元素：`{kind, id, label, locator}`。
@@ -149,6 +149,10 @@ data: {"text":"9月1日打过疫苗，"}
   `/weekly-health-detail?petId=…&date=…`；`doc` 的 `locator` 是文档内的定位串，不是 App 路由。
 - 前端只按「能否跳转」判断，不再按 `kind` 硬编码；没有路由形态 `locator` 的历史数据由前端按 `kind` 兜底。
 `steps[]` 元素：`{seq, kind, name, status, latency_ms, error}`。
+
+`prompt_version` / `prompt_canary`（v1.24）：本次 run 实际注入 system 的提示词版本与是否命中金丝雀。
+事件日志回放原样保留这两个字段，不重新分桶；`replay_mode="from_db"` 时只从能确认属于本 run 的 assistant `meta` 回填，
+无法确认（例如同会话之后又跑了别的 run）时两者为 `null`，`message_id` 也为 `null`，不猜测、不借用后一轮的版本。
 
 #### 4.3.1 错误码与客户端展示（v1.17 / S1.36）
 
@@ -530,6 +534,7 @@ meta        { factWatermark, builtAt }
 | I50 | 管理端保存的灰度配置优先于环境变量（`percent=0` 也是显式关闭）；本副本保存后下一次 run 生效，其他副本在 `cache_ttl_s` 内收敛；存储读取失败保留上一次好值，不阻断 run | `test_prompt_canary.py::test_save_applies_to_next_run_without_restart`、`test_ttl_zero_sees_another_instance_change`、`test_percent_zero_overrides_env_canary`、`test_store_failure_keeps_last_good` |
 | I51 | `CIRCUIT_BACKEND=redis` 时熔断状态跨副本共享：A 跳闸后 B 立即快速失败；冷却后全集群只放一个探测；Redis 不可读时 fail-open 且 `/readyz` 显示 `unknown` 不摘流量 | `test_circuit_shared.py::test_shared_state_trips_across_replicas`、`test_readyz_sees_other_replicas_open_circuit`（真 Redis 变体） |
 | I52 | 管理端会话详情的消息带 `meta`：assistant 的 `prompt_version`/`prompt_canary` 与实际 system 一致，用户/历史消息为 `{}`；App 消息回读仍不返回 `meta` | `test_admin.py::test_admin_detail_has_messages_and_steps`、`test_repository_contract.py::test_message_meta_roundtrip`、`test_api.py::test_session_messages_roundtrip` |
+| I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶 | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
 
 ## 8. 验收用例（可执行）
 
@@ -538,7 +543,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 376 项：两者都不开 373 passed + 3 skipped；只开 Redis 375 + 1；只开 DSN 389 + 2；全开 391
+.\.venv\Scripts\python -m pytest              # 381 项：两者都不开 378 passed + 3 skipped（本轮实测）；只开 Redis 380 + 1、只开 DSN 394 + 2、全开 396（按新增 5 个内存用例推算，未在本机复跑）
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -580,3 +585,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.21 | 2026-11-30 | 增 6.11：`GET/PUT /agent/admin/prompt-canary` 运行时调整金丝雀版本/比例，DB 行优先于 env、`percent=0` 显式关闭、多副本 TTL 收敛、读失败保留上一次好值；新增表 `agent_prompt_canary`（`v2.20`）；增 I50；验收 364 passed + 1 skipped（未开 DSN）、ruff 全绿、管理端 `vue-tsc -b` + build 0（BACKLOG D5 第二刀 / S1.46） |
 | v1.22 | 2026-12-02 | 6.10 多副本表熔断状态 ❌ → ✅：新增 `RedisCircuitBreaker`（`CIRCUIT_BACKEND=redis`，默认 `memory`），`fail/open/tripped/probe/trips` 键共享、冷却期由 `open` TTL 驱动、跨副本唯一探测、Redis 不可读 fail-open；熔断器接口统一 async；增 6.10 配置表与 I51；验收 372 passed + 3 skipped（未开 DSN/Redis）、开 Redis 374 + 1、ruff 全绿（BACKLOG B2 收尾 / S1.48） |
 | v1.23 | 2026-12-04 | **管理端新增响应字段**：6.3 会话详情的 message 增 `meta`（assistant 的 route/intent/reason/model/prompt_version/prompt_canary/memory_facts/memory_episodes；用户/历史消息为 `{}`）；App 消息接口仍不返回 meta；MySQL `list_messages` 补读 `meta`，NULL/坏 JSON/非对象降级 `{}`；增 I52；验收 373 passed + 3 skipped（未开 DSN/Redis）、只开 Redis 375 + 1、只开 DSN 389 + 2、全开 391 passed、ruff 全绿（BACKLOG D6 收尾 / S1.50） |
+| v1.24 | 2026-12-06 | **done 新增字段**：`prompt_version`/`prompt_canary` 暴露本次 run 实际 system 版本与金丝雀命中；事件日志回放原样保留；from_db 回放改用 run 自身 session，只在 assistant `run_id` 匹配时回填 `message_id`/版本，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型、不做展示；增 I53；验收 378 passed + 3 skipped（未开 DSN/Redis，本轮实测）、ruff 全绿、App 37 files / 260 tests + build 0（BACKLOG D5 第三刀 / S1.52） |

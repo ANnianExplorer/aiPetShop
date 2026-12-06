@@ -57,6 +57,10 @@ export interface DoneEvent {
   steps: AgentStep[]
   usage: AgentUsage
   latency_ms: number
+  /** 本次 run 实际使用的 system 提示词版本；from_db 降级回放无法确认 run 归属时为 null/缺失 */
+  prompt_version?: string | null
+  /** 本次 run 是否命中提示词金丝雀；from_db 降级回放无法确认 run 归属时为 null/缺失 */
+  prompt_canary?: boolean | null
 }
 
 export interface ErrorEvent {
