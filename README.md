@@ -233,21 +233,11 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 ```bash
 cd backend
 
-# 1. 创建数据库并执行初始化脚本
+# 1. 创建数据库并执行初始化脚本（全量 schema，已含 v2.10–v2.20 的表/列/索引）
 mysql -u root -p < sql/init.sql
 
 # 2. (可选) 导入开发种子数据
 mysql -u root -p petlumina < sql/seed.sql
-
-# 2.1 按序执行增量脚本（全新库也必须跑，否则缺少 Agent 表、话题归属列、违规词表）
-mysql -u root -p petlumina < sql/v2.10-agent.sql
-mysql -u root -p petlumina < sql/v2.11-agent-memory.sql
-mysql -u root -p petlumina < sql/v2.12-agent-idempotency.sql
-mysql -u root -p petlumina < sql/v2.13-notification-read.sql
-mysql -u root -p petlumina < sql/v2.14-post-topic.sql
-mysql -u root -p petlumina < sql/v2.15-violation.sql
-mysql -u root -p petlumina < sql/v2.16-doc-rag.sql
-mysql -u root -p petlumina < sql/v2.17-profile.sql
 
 # 3. 配置环境变量 (COS 密钥等)
 export COS_SECRET_ID=your_id
@@ -266,6 +256,8 @@ cp application-local.yml.example application-local.yml   # 然后改成你的口
 # 5. 启动（工作目录必须是 backend/，否则读不到 application-local.yml）
 mvn spring-boot:run
 ```
+
+> 已有库升级：不要重跑 `init.sql`（`CREATE TABLE IF NOT EXISTS` 不会补列），按版本顺序执行 `sql/v2.10-agent.sql` … `sql/v2.20-agent-prompt-canary.sql`；迁移脚本保留用于升级与历史追溯。全新库不需要再跑迁移。
 
 **种子数据账号：**
 
@@ -299,10 +291,7 @@ cd backend-agent
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt      # Linux/macOS: .venv/bin/python
 
-# 2. 建 Agent 自己的表（3 个脚本按序执行）
-mysql -u root -p petlumina < ../backend/sql/v2.10-agent.sql
-mysql -u root -p petlumina < ../backend/sql/v2.11-agent-memory.sql
-mysql -u root -p petlumina < ../backend/sql/v2.12-agent-idempotency.sql
+# 2. Agent 表已包含在 ../backend/sql/init.sql（全新库跑一次即可；已有库按根 README 的迁移顺序补）
 
 # 3. 配置（复制后改 LLM key 与后端地址；不配 key 则只有 /healthz 可用）
 cp .env.example .env
@@ -330,7 +319,7 @@ cp .env.example .env
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 后端
-│   ├── sql/                         # 数据库脚本 (init.sql + seed.sql + update.sql)
+│   ├── sql/                         # 数据库脚本 (init.sql 全量 schema + seed.sql + v2.10–v2.20 增量迁移)
 │   └── src/main/java/com/petlumina/backend/
 │       ├── annotation/              # 自定义注解 (@AuthCheck, @RateLimiter)
 │       ├── aop/                     # AOP 切面 (权限校验, 限流)
@@ -395,8 +384,7 @@ ai-PetShop/
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 业务真源（13 个用户端 Controller + 8 个管理端）
-│   └── sql/                         # init.sql / seed.sql / update.sql
-│                                    # + v2.10-agent.sql / v2.11-agent-memory.sql / v2.12-agent-idempotency.sql
+│   └── sql/                         # init.sql 全量 schema / seed.sql / v2.10–v2.20 增量迁移
 │
 ├── backend-agent/                   # Python Agent 运行时
 │   ├── app/
@@ -428,7 +416,7 @@ ai-PetShop/
 │   ├── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
 │   ├── app-ci.yml                   # App：vue-tsc + vitest（260 例）+ build
 │   ├── web-ci.yml                   # 管理端：vue-tsc + build
-│   └── backend-ci.yml               # Java：mvn test（27 例）
+│   └── backend-ci.yml               # Java：mvn test（30 例）
 │
 ├── pet-lumina-app/                  # 移动端（27 路由）
 ├── pet-lumina-web/                  # 管理后台（19 路由）
@@ -464,7 +452,7 @@ cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（260 例�
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
 cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，三条 e2e（S1.51 已隔离本机模型配置）
 
-cd backend && mvn test                            # 后端单测 27 例（仪表盘/排序/验证码/用户管理/发帖话题）
+cd backend && mvn test                            # 后端单测 30 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫）
 ```
 
 以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）；只有 e2e 仍未接入（`docs/BACKLOG.md` C9）。

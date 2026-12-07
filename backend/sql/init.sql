@@ -1,8 +1,17 @@
--- PetLumina 数据库初始化脚本
--- 数据库: petlumina
+-- ============================================================
+-- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.20）
+-- 用法: mysql -u root -p < backend/sql/init.sql
+--
+-- 约定：
+--   1. 本文件 = 全新环境的完整 schema，跑完即得当前版本（29 张表）。
+--   2. 已有库不要用本文件做升级：CREATE TABLE IF NOT EXISTS 不会补列。
+--      升级请按版本顺序执行 backend/sql/v2.*.sql。
+--   3. v2.10–v2.20 迁移脚本保留，用于已有环境升级与历史追溯。
+--   4. 种子敏感词随表写入（INSERT IGNORE），重复执行不会重复插入。
+-- ============================================================
 
-CREATE DATABASE IF NOT EXISTS petlumina DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE petlumina;
+CREATE DATABASE IF NOT EXISTS `petlumina` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `petlumina`;
 
 -- 用户表
 CREATE TABLE IF NOT EXISTS `user` (
@@ -112,6 +121,7 @@ CREATE TABLE IF NOT EXISTS `post` (
     `images` JSON COMMENT '图片列表',
     `tags` JSON COMMENT '标签',
     `category` VARCHAR(20) DEFAULT NULL COMMENT '分类: 猫咪/狗狗/异宠/医疗健康',
+    `topic_id` BIGINT DEFAULT NULL COMMENT '所属话题ID',
     `likes` INT NOT NULL DEFAULT 0 COMMENT '点赞数',
     `comments` INT NOT NULL DEFAULT 0 COMMENT '评论数',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -119,7 +129,8 @@ CREATE TABLE IF NOT EXISTS `post` (
     `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
     PRIMARY KEY (`id`),
     KEY `idx_author_id` (`author_id`),
-    KEY `idx_category` (`category`)
+    KEY `idx_category` (`category`),
+    KEY `idx_topic_id` (`topic_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='社区帖子表';
 
 -- 话题表
@@ -236,3 +247,301 @@ CREATE TABLE IF NOT EXISTS `topic_follow` (
     UNIQUE KEY `uk_user_topic` (`user_id`, `topic_id`),
     KEY `idx_topic_id` (`topic_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='话题关注表';
+
+-- ============================================================
+-- Pet-Agent 会话与运行轨迹（v2.10 + v2.12 幂等键合并）
+-- ============================================================
+
+-- 1. 会话：一个用户在一个通道上与 Agent 的一段连续对话
+CREATE TABLE IF NOT EXISTS `agent_session` (
+    `id` BIGINT NOT NULL COMMENT '会话ID(雪花)',
+    `user_id` BIGINT NOT NULL COMMENT '所属用户ID',
+    `pet_id` BIGINT DEFAULT NULL COMMENT '对话聚焦的宠物ID(可空=未指定)',
+    `title` VARCHAR(128) NOT NULL DEFAULT '新对话' COMMENT '会话标题',
+    `channel` VARCHAR(16) NOT NULL DEFAULT 'app' COMMENT '通道: app/admin/desktop',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1=活跃 0=归档',
+    `message_count` INT NOT NULL DEFAULT 0 COMMENT '消息条数(冗余,便于列表排序)',
+    `total_tokens` BIGINT NOT NULL DEFAULT 0 COMMENT '累计token(计费口径)',
+    `last_message_time` DATETIME DEFAULT NULL COMMENT '最后一条消息时间',
+    `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除: 0=未删除 1=已删除',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_user_last` (`user_id`, `last_message_time`),
+    KEY `idx_pet` (`pet_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent会话表';
+
+-- 2. 消息：用户/助手/工具结果，业务真源
+CREATE TABLE IF NOT EXISTS `agent_message` (
+    `id` BIGINT NOT NULL COMMENT '消息ID(雪花)',
+    `session_id` BIGINT NOT NULL COMMENT '会话ID',
+    `run_id` BIGINT DEFAULT NULL COMMENT '所属运行ID(用户消息为空)',
+    `role` VARCHAR(16) NOT NULL COMMENT '角色: user/assistant/system/tool',
+    `content` MEDIUMTEXT NOT NULL COMMENT '消息正文(markdown)',
+    `content_type` VARCHAR(16) NOT NULL DEFAULT 'text' COMMENT '类型: text/markdown/card',
+    `tokens` INT NOT NULL DEFAULT 0 COMMENT '该消息消耗token',
+    `citations` JSON DEFAULT NULL COMMENT '引用: [{"kind":"doc|record","id":"...","label":"...","locator":"page=3|t=93s"}]',
+    `meta` JSON DEFAULT NULL COMMENT '扩展: route/tool_name/latency_ms 等',
+    `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_session_time` (`session_id`, `create_time`),
+    KEY `idx_run` (`run_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent消息表';
+
+-- 3. 运行：一次用户提问触发的完整执行（可回放、可计费）
+--    user_id + idempotency_key 是 v2.12 的客户端重试幂等键
+CREATE TABLE IF NOT EXISTS `agent_run` (
+    `id` BIGINT NOT NULL COMMENT '运行ID(雪花)',
+    `session_id` BIGINT NOT NULL COMMENT '会话ID',
+    `user_id` BIGINT NOT NULL DEFAULT 0 COMMENT '会话所属用户(冗余,用于幂等键)',
+    `user_message_id` BIGINT DEFAULT NULL COMMENT '触发该运行的用户消息ID',
+    `intent` VARCHAR(64) DEFAULT NULL COMMENT '识别到的意图(health/log/reminder/chat...)',
+    `route` VARCHAR(8) NOT NULL DEFAULT 'L1' COMMENT '调度层级: L1直答/L2 ReAct/L3 Plan',
+    `status` VARCHAR(16) NOT NULL DEFAULT 'running' COMMENT '状态: running/succeeded/failed/interrupted',
+    `model` VARCHAR(64) DEFAULT NULL COMMENT '使用的模型',
+    `idempotency_key` VARCHAR(64) DEFAULT NULL COMMENT '幂等键(客户端生成,同一用户内唯一)',
+    `prompt_tokens` INT NOT NULL DEFAULT 0 COMMENT '输入token',
+    `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '输出token',
+    `latency_ms` INT NOT NULL DEFAULT 0 COMMENT '端到端耗时',
+    `error` VARCHAR(512) DEFAULT NULL COMMENT '失败原因',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_session_time` (`session_id`, `create_time`),
+    UNIQUE KEY `uk_idem` (`user_id`, `idempotency_key`),
+    KEY `idx_user_time` (`user_id`, `create_time`),
+    KEY `idx_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent运行表';
+
+-- 4. 步骤：运行内部的每一次 LLM 调用 / 工具调用 / 检索
+CREATE TABLE IF NOT EXISTS `agent_step` (
+    `id` BIGINT NOT NULL COMMENT '步骤ID(雪花)',
+    `run_id` BIGINT NOT NULL COMMENT '运行ID',
+    `seq` INT NOT NULL COMMENT '步骤序号(从1开始)',
+    `kind` VARCHAR(16) NOT NULL COMMENT '类型: llm/tool/retrieve/reflect',
+    `name` VARCHAR(64) DEFAULT NULL COMMENT '名称(工具名/节点名)',
+    `input` JSON DEFAULT NULL COMMENT '入参(已脱敏)',
+    `output_digest` VARCHAR(512) DEFAULT NULL COMMENT '出参摘要(前512字符,避免大字段)',
+    `status` VARCHAR(16) NOT NULL DEFAULT 'ok' COMMENT '状态: ok/error/skipped',
+    `latency_ms` INT NOT NULL DEFAULT 0 COMMENT '耗时',
+    `error` VARCHAR(512) DEFAULT NULL COMMENT '错误信息',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_run_seq` (`run_id`, `seq`),
+    KEY `idx_kind` (`kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent步骤表';
+
+-- 5. 工具审计：谁在什么运行里调了什么工具、成没成功（只存入参摘要，不留原文）
+CREATE TABLE IF NOT EXISTS `tool_call_log` (
+    `id` BIGINT NOT NULL COMMENT '审计记录ID(雪花)',
+    `run_id` BIGINT NOT NULL COMMENT '运行ID',
+    `tool_name` VARCHAR(64) NOT NULL COMMENT '工具名',
+    `args_digest` VARCHAR(64) NOT NULL COMMENT '入参摘要(sha256 前16位,不存原文,防敏感信息落库)',
+    `ok` TINYINT NOT NULL DEFAULT 1 COMMENT '是否成功: 1=成功 0=失败',
+    `error_code` VARCHAR(64) DEFAULT NULL COMMENT '失败错误码(如 invalid_arguments/backend_error)',
+    `latency_ms` INT NOT NULL DEFAULT 0 COMMENT '工具耗时',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_run` (`run_id`),
+    KEY `idx_tool_time` (`tool_name`, `create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent工具调用审计表';
+
+-- ============================================================
+-- Pet-Agent 长期记忆（v2.11 + v2.19 情景记忆列合并）
+-- ============================================================
+
+-- 事实记忆：一条 (user_id, pet_id, fact_key) 只允许一行
+CREATE TABLE IF NOT EXISTS `memory_fact` (
+    `id` BIGINT NOT NULL COMMENT '记忆ID(雪花)',
+    `user_id` BIGINT NOT NULL COMMENT '所属用户ID',
+    `pet_id` BIGINT NOT NULL DEFAULT 0 COMMENT '宠物ID；0=未指定宠物(唯一键里不能用 NULL)',
+    `fact_key` VARCHAR(64) NOT NULL COMMENT '事实类型: pet_name/pet_age/pet_weight/allergy/food_avoid/food_like/vaccine',
+    `fact_value` VARCHAR(255) NOT NULL COMMENT '事实值(已归一化的短文本)',
+    `confidence` DECIMAL(3,2) NOT NULL DEFAULT 0.80 COMMENT '置信度 0~1，低于阈值不参与召回',
+    `source` VARCHAR(32) NOT NULL DEFAULT 'conversation' COMMENT '来源: conversation/manual/import',
+    `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除: 0=有效 1=已删除',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_pet_key` (`user_id`, `pet_id`, `fact_key`),
+    KEY `idx_user_update` (`user_id`, `pet_id`, `update_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent长期事实记忆';
+
+-- 情景记忆：一次值得记住的事件（不参与精确问答，用于"上次那件事"类回忆）
+-- kind / source_message_id 是 v2.19 补的事件类型与来源消息
+CREATE TABLE IF NOT EXISTS `memory_episode` (
+    `id` BIGINT NOT NULL COMMENT '情景ID(雪花)',
+    `user_id` BIGINT NOT NULL COMMENT '所属用户ID',
+    `pet_id` BIGINT NOT NULL DEFAULT 0 COMMENT '宠物ID；0=未指定',
+    `session_id` BIGINT DEFAULT NULL COMMENT '来源会话ID',
+    `kind` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '事件类型：bath/deworm/vaccine/...',
+    `source_message_id` BIGINT NULL COMMENT '写入这条往事的用户消息 id',
+    `summary` VARCHAR(512) NOT NULL COMMENT '一句话摘要(给模型读)',
+    `detail` JSON DEFAULT NULL COMMENT '结构化细节: {key: value}',
+    `occurred_at` DATETIME NOT NULL COMMENT '事件发生时间(不是入库时间)',
+    `embedding_id` VARCHAR(64) DEFAULT NULL COMMENT '向量库中的ID(doc_id 或 pgvector 主键)',
+    `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_source_message` (`user_id`, `source_message_id`),
+    KEY `idx_user_occurred` (`user_id`, `pet_id`, `occurred_at`),
+    KEY `idx_session` (`session_id`),
+    KEY `idx_user_kind` (`user_id`, `pet_id`, `kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Agent长期情景记忆';
+
+-- ============================================================
+-- 通知已读（v2.13）
+-- 广播（user_id = 0）不再复制，已读状态记在独立表
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS notification_read (
+    id BIGINT NOT NULL COMMENT '主键',
+    user_id BIGINT NOT NULL COMMENT '用户 id',
+    notification_id BIGINT NOT NULL COMMENT '被读的通知/广播 id',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次已读时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_notification (user_id, notification_id),
+    KEY idx_user (user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '通知已读记录';
+
+-- ============================================================
+-- 违规管理（v2.15）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS sensitive_word (
+    id BIGINT NOT NULL COMMENT '主键',
+    word VARCHAR(64) NOT NULL COMMENT '敏感词',
+    category VARCHAR(20) DEFAULT NULL COMMENT '分类：spam/fraud/violent/other',
+    level VARCHAR(20) DEFAULT NULL COMMENT '风险等级：critical/high/medium/low',
+    hit_count INT DEFAULT 0 COMMENT '命中次数',
+    status TINYINT DEFAULT 1 COMMENT '状态：1 启用，0 禁用',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    is_delete TINYINT DEFAULT 0 COMMENT '逻辑删除：0 正常，1 已删除',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_word (word)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '敏感词库';
+
+CREATE TABLE IF NOT EXISTS violation_record (
+    id BIGINT NOT NULL COMMENT '主键',
+    target_type VARCHAR(20) DEFAULT NULL COMMENT '目标类型：post/comment',
+    target_id BIGINT DEFAULT NULL COMMENT '目标 id（创建时被拦截则为空）',
+    content_snapshot VARCHAR(500) DEFAULT NULL COMMENT '违规内容快照（截断 500）',
+    author_id BIGINT DEFAULT NULL COMMENT '发布者用户 id',
+    reason VARCHAR(100) DEFAULT NULL COMMENT '违规原因',
+    word VARCHAR(64) DEFAULT NULL COMMENT '命中的敏感词',
+    status TINYINT DEFAULT 0 COMMENT '状态：0 待处理，1 已处理',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    is_delete TINYINT DEFAULT 0 COMMENT '逻辑删除：0 正常，1 已删除',
+    PRIMARY KEY (id),
+    KEY idx_status_time (status, create_time),
+    KEY idx_author (author_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '违规记录';
+
+-- 种子敏感词（INSERT IGNORE：重复执行不会报错，也不会重复插入）
+INSERT IGNORE INTO sensitive_word (id, word, category, level, hit_count, status) VALUES
+    (1, '广告引流', 'spam', 'high', 0, 1),
+    (2, '加微信', 'spam', 'high', 0, 1),
+    (3, '免费领养', 'fraud', 'medium', 0, 1),
+    (4, '低价转让', 'fraud', 'medium', 0, 1),
+    (5, '虐待', 'violent', 'critical', 0, 1),
+    (6, '毒杀', 'violent', 'critical', 0, 1);
+
+-- ============================================================
+-- 文档问答（v2.16）
+-- embedding 存 JSON 浮点数组；dim 用于识别换模型后的旧向量
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `doc_file`
+(
+    `id`          BIGINT       NOT NULL COMMENT '雪花 ID',
+    `user_id`     BIGINT       NOT NULL COMMENT '归属用户',
+    `pet_id`      BIGINT       NULL COMMENT '归属宠物（可空）',
+    `name`        VARCHAR(255) NOT NULL COMMENT '原始文件名',
+    `mime`        VARCHAR(128) NOT NULL DEFAULT '' COMMENT 'MIME',
+    `size_bytes`  INT          NOT NULL DEFAULT 0 COMMENT '字节数',
+    `sha256`      CHAR(64)     NOT NULL COMMENT '内容摘要，用于去重',
+    `storage_key` VARCHAR(512) NOT NULL DEFAULT '' COMMENT '对象存储键',
+    `status`      TINYINT      NOT NULL DEFAULT 0 COMMENT '0 queued 1 parsing 2 ready 3 failed 4 unsupported',
+    `error`       VARCHAR(512) NULL COMMENT '失败原因',
+    `chunk_count` INT          NOT NULL DEFAULT 0 COMMENT '切片数',
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_delete`   TINYINT      NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_sha` (`user_id`, `sha256`),
+    KEY `idx_user_time` (`user_id`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='用户上传的文档';
+
+CREATE TABLE IF NOT EXISTS `doc_chunk`
+(
+    `id`          BIGINT      NOT NULL COMMENT '雪花 ID',
+    `file_id`     BIGINT      NOT NULL COMMENT '所属文档',
+    `user_id`     BIGINT      NOT NULL COMMENT '冗余用户，检索强制按它过滤',
+    `pet_id`      BIGINT      NULL COMMENT '冗余宠物',
+    `chunk_index` INT         NOT NULL DEFAULT 0 COMMENT '块序号',
+    `locator`     VARCHAR(64) NOT NULL DEFAULT '' COMMENT '页码/时间戳/偏移，供引用回跳',
+    `content`     TEXT        NOT NULL COMMENT '块正文',
+    `token_hint`  INT         NOT NULL DEFAULT 0 COMMENT '字符数，粗略 token 估算',
+    `embedding`   MEDIUMTEXT  NULL COMMENT 'JSON 浮点数组',
+    `dim`         INT         NOT NULL DEFAULT 0 COMMENT '向量维度',
+    `create_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_file` (`file_id`),
+    KEY `idx_user` (`user_id`, `pet_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='文档切片与向量';
+
+-- ============================================================
+-- 宠物画像（v2.17）
+-- 追加式快照：不覆盖历史，保留最近 N 版
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `profile_snapshot` (
+  `id` BIGINT NOT NULL COMMENT '雪花 ID',
+  `user_id` BIGINT NOT NULL COMMENT '用户 ID',
+  `pet_id` BIGINT NOT NULL DEFAULT 0 COMMENT '宠物 ID，0 表示不区分宠物',
+  `version` INT NOT NULL COMMENT '同一 (user, pet) 内自增，从 1 开始',
+  `data` MEDIUMTEXT NOT NULL COMMENT '画像 JSON（basics/traits/preferences/riskFlags/careGaps/evidence）',
+  `fact_count` INT NOT NULL DEFAULT 0 COMMENT '生成本版时用到的事实条数',
+  `confidence` DECIMAL(3,2) NOT NULL DEFAULT 0.00 COMMENT '所用事实的加权均值',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '生成时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_pet_version` (`user_id`, `pet_id`, `version`),
+  KEY `idx_latest` (`user_id`, `pet_id`, `version` DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='宠物画像快照（追加式）';
+
+-- ============================================================
+-- 管理员统一模型配置（v2.18）
+-- 单行配置：id 固定为 1；api_key_cipher 只存密文
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `agent_model_config` (
+  `id` TINYINT NOT NULL COMMENT '固定为 1，单例配置',
+  `provider` VARCHAR(32) NOT NULL COMMENT '提供方标识，如 deepseek/openai',
+  `base_url` VARCHAR(255) NOT NULL COMMENT 'OpenAI 兼容接口根路径',
+  `model` VARCHAR(128) NOT NULL COMMENT '模型 ID',
+  `api_key_cipher` TEXT NOT NULL COMMENT 'API Key 密文（v1:...）',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用数据库配置',
+  `updated_by` VARCHAR(64) NULL COMMENT '最后修改的管理员 ID',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='管理员统一模型配置（单例）';
+
+-- ============================================================
+-- 提示词灰度单行配置（v2.20）
+-- 无行 = 回退环境变量；有行即生效（percent=0 表示显式关闭）
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_prompt_canary (
+    id TINYINT NOT NULL COMMENT '固定 1：全局单行配置',
+    canary_version VARCHAR(64) NOT NULL DEFAULT '' COMMENT '金丝雀提示词版本；空 = 未选择',
+    percent TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '金丝雀流量百分比 0–100',
+    updated_by VARCHAR(64) NULL COMMENT '最后修改人 user_id',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT chk_agent_prompt_canary_single_row CHECK (id = 1),
+    CONSTRAINT chk_agent_prompt_canary_percent CHECK (percent <= 100)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='提示词金丝雀单行配置（管理端热改）';

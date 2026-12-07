@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付两刀，S1.45/S1.46），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付三刀，S1.45/S1.46/S1.52），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -101,6 +101,7 @@
 | [plans/s1.50-admin-message-meta.md](plans/s1.50-admin-message-meta.md) | S1.50 管理端消息 meta：会话详情透出 assistant 实际提示词版本/金丝雀/模型/记忆注入量 + MySQL `list_messages` 补读 meta（D6 收尾） | 已完成 |
 | [plans/s1.51-e2e-config-isolation.md](plans/s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离：桩模型不再被本机模型配置顶掉 + 引用断言按文本定位（C9 收尾） | 已完成 |
 | [plans/s1.52-done-prompt-version.md](plans/s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本：live 增 `prompt_version`/`prompt_canary` + 事件日志回放保真 + from_db 仅在本 run 的 assistant 上回填（D5 第三刀） | 已完成 |
+| [plans/s1.53-init-sql-consolidation.md](plans/s1.53-init-sql-consolidation.md) | S1.53 初始化脚本合并到当前 schema：`init.sql` 14→29 表，含 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 做 tables/columns/indexes/checks 零差异验证 + 3 例静态守卫（SQL 卫生债） | 已完成 |
 
 ### REPORT
 
@@ -158,6 +159,7 @@
 | [reports/2026-12-04-s1.50-admin-message-meta.md](reports/2026-12-04-s1.50-admin-message-meta.md) | S1.50 管理端消息 meta 透出（D6 收尾） | 管理端详情透出 assistant `meta`，MySQL `list_messages` 补读并用容错解析；backend **373 passed + 3 skipped**（未开 DSN/Redis）、只开 Redis 375+1、只开 DSN 389+2、全开 **391 passed**；App 260 tests + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；Java 27 例通过；浏览器 e2e 未验收（既有 App 引用断言失败，管理端用例未执行） |
 | [reports/2026-12-05-s1.51-e2e-config-isolation.md](reports/2026-12-05-s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离（C9 收尾） | e2e `3 passed (15.3s)`，管理端用例真实执行；App 260 tests + `vue-tsc -b` 0 + build 0；backend 373 passed + 3 skipped（未开 DSN/Redis）；Java 27 例通过；Windows PowerShell 5.1 编码坑已记录 |
 | [reports/2026-12-06-s1.52-done-prompt-version.md](reports/2026-12-06-s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本（D5 第三刀） | `done` 增 `prompt_version`/`prompt_canary`；事件日志回放保真，from_db 仅在 `assistant.run_id` 匹配时回填，否则 `null`；backend **378 passed + 3 skipped**（未开 DSN/Redis）、ruff 全绿、App 260 tests + `vue-tsc -b` 0 + build 0、Java 27 例通过；真机变体与浏览器 e2e 未跑 |
+| [reports/2026-12-07-s1.53-init-sql.md](reports/2026-12-07-s1.53-init-sql.md) | S1.53 初始化脚本合并（SQL 卫生债） | 新 init 29 表单跑 = 旧 init + v2.10–v2.20 升级结果（tables/columns/indexes/checks **zero diff**）；旧 init 负控守卫 **3/3 红**；backend `mvn test` **30 例全绿（23.028s）**；真机库仍 27 表缺 2 张（未改业务库），backend-agent/App 未跑（本轮无改动） |
 
 ## 3. 新增文档怎么起头
 
