@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS `doc_file`
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_sha` (`user_id`, `sha256`),
     KEY `idx_user_time` (`user_id`, `create_time`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='用户上传的文档';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='用户上传的文档';
 
 CREATE TABLE IF NOT EXISTS `doc_chunk`
 (
@@ -41,4 +41,4 @@ CREATE TABLE IF NOT EXISTS `doc_chunk`
     PRIMARY KEY (`id`),
     KEY `idx_file` (`file_id`),
     KEY `idx_user` (`user_id`, `pet_id`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='文档切片与向量';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT ='文档切片与向量';

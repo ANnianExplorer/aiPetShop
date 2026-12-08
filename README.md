@@ -233,7 +233,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 ```bash
 cd backend
 
-# 1. 创建数据库并执行初始化脚本（全量 schema，已含 v2.10–v2.20 的表/列/索引）
+# 1. 创建数据库并执行初始化脚本（全量 schema，已含 v2.10–v2.21 的表/列/索引；v2.21 仅统一排序规则）
 mysql -u root -p < sql/init.sql
 
 # 2. (可选) 导入开发种子数据
@@ -257,7 +257,7 @@ cp application-local.yml.example application-local.yml   # 然后改成你的口
 mvn spring-boot:run
 ```
 
-> 已有库升级：不要重跑 `init.sql`（`CREATE TABLE IF NOT EXISTS` 不会补列），按版本顺序执行 `sql/v2.10-agent.sql` … `sql/v2.20-agent-prompt-canary.sql`；迁移脚本保留用于升级与历史追溯。全新库不需要再跑迁移。
+> 已有库升级：不要重跑 `init.sql`（`CREATE TABLE IF NOT EXISTS` 不会补列），按版本顺序执行 `sql/v2.10-agent.sql` … `sql/v2.21-collation-unify.sql`；迁移脚本保留用于升级与历史追溯。全新库不需要再跑迁移。`v2.21` 会把五张历史表 `CONVERT` 到 `utf8mb4_unicode_ci`（会重建表，执行前先备份）。
 
 **种子数据账号：**
 
@@ -319,7 +319,7 @@ cp .env.example .env
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 后端
-│   ├── sql/                         # 数据库脚本 (init.sql 全量 schema + seed.sql + v2.10–v2.20 增量迁移)
+│   ├── sql/                         # 数据库脚本 (init.sql 全量 schema + seed.sql + v2.10–v2.21 增量迁移)
 │   └── src/main/java/com/petlumina/backend/
 │       ├── annotation/              # 自定义注解 (@AuthCheck, @RateLimiter)
 │       ├── aop/                     # AOP 切面 (权限校验, 限流)
@@ -384,7 +384,7 @@ ai-PetShop/
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 业务真源（13 个用户端 Controller + 8 个管理端）
-│   └── sql/                         # init.sql 全量 schema / seed.sql / v2.10–v2.20 增量迁移
+│   └── sql/                         # init.sql 全量 schema / seed.sql / v2.10–v2.21 增量迁移
 │
 ├── backend-agent/                   # Python Agent 运行时
 │   ├── app/
@@ -416,7 +416,7 @@ ai-PetShop/
 │   ├── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
 │   ├── app-ci.yml                   # App：vue-tsc + vitest（260 例）+ build
 │   ├── web-ci.yml                   # 管理端：vue-tsc + build
-│   └── backend-ci.yml               # Java：mvn test（30 例）
+│   └── backend-ci.yml               # Java：mvn test（33 例）
 │
 ├── pet-lumina-app/                  # 移动端（27 路由）
 ├── pet-lumina-web/                  # 管理后台（19 路由）
@@ -452,7 +452,7 @@ cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（260 例�
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
 cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，三条 e2e（S1.51 已隔离本机模型配置）
 
-cd backend && mvn test                            # 后端单测 30 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫）
+cd backend && mvn test                            # 后端单测 33 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫 6 例）
 ```
 
 以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）；只有 e2e 仍未接入（`docs/BACKLOG.md` C9）。
@@ -501,7 +501,8 @@ cd backend && mvn test                            # 后端单测 30 例（仪表
 - 提示词灰度（S1.45，D5 第一刀）：新增 `PET_AGENT_PROMPT_CANARY_VERSION` / `PET_AGENT_PROMPT_CANARY_PERCENT`，按 `sha256(user_id) % 100` 稳定分桶——同一用户恒定看到同一版，0/100 与阈值边界明确；`prompt_version`/`prompt_canary` 进 assistant `meta` 与 `run started`/`run finished` 日志；未登记版本失败关闭回稳定版并在启动时告警，改 `PET_AGENT_PROMPT_CANARY_PERCENT=0` 即回滚；本轮不改提示词正文
 - 提示词灰度热配置（S1.46，D5 第二刀）：管理端新增「提示词灰度」页与 `GET/PUT /agent/admin/prompt-canary`——管理员可在运行时改金丝雀版本与比例，保存后本副本下一次 run 生效、多副本在 TTL（默认 5s）内收敛，无需重启；DB 行优先于 env，`percent=0` 是显式关闭，未知版本/等于稳定版/越界分别 400/400/422；存储故障保留上一次好值，不阻断对话；新增单行表 `agent_prompt_canary`（`v2.20`）
 - DONE 暴露提示词版本（S1.52，D5 第三刀）：`done` 增 `prompt_version`/`prompt_canary`；事件日志回放原样保留，`replay_mode="from_db"` 只在 assistant `run_id` 匹配本 run 时回填，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型，不做 A/B 展示；SPEC v1.24 + I53
-- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、41 份 PLAN、52 份 REPORT（见 `docs/README.md`）
+- 排序规则统一（S1.54）：v2.13–v2.16 建的五张表（`notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk`）在默认 0900 的库上会继承 `utf8mb4_0900_ai_ci`，与基础表的 `utf8mb4_unicode_ci` 混用；新增 `v2.21` 逐表 `CONVERT`（可重复执行）+ 建表显式 `COLLATE` + 3 例静态守卫（全 SQL 目录禁 0900）。本机 MySQL 临时库演练：0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（15 个非 unicode 列），跑两遍 v2.21 后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表全部显式 unicode；`mvn test` 33 例全绿
+- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、43 份 PLAN、54 份 REPORT（见 `docs/README.md`）
 - 验收：378 passed + 3 skipped（未开 DSN/Redis，本轮实测；只开 Redis 为 380 + 1、只开 MySQL DSN 为 394 + 2、全开 396，后三者按新增 5 个内存用例推算未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.51 3/3（15.3s，管理端用例已真实执行）、`ruff` 全绿
 
 ### v2.7 (2026-06-03)

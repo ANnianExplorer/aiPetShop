@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS sensitive_word (
     is_delete TINYINT DEFAULT 0 COMMENT '逻辑删除：0 正常，1 已删除',
     PRIMARY KEY (id),
     UNIQUE KEY uk_word (word)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '敏感词库';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '敏感词库';
 
 CREATE TABLE IF NOT EXISTS violation_record (
     id BIGINT NOT NULL COMMENT '主键',
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS violation_record (
     PRIMARY KEY (id),
     KEY idx_status_time (status, create_time),
     KEY idx_author (author_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '违规记录';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '违规记录';
 
 -- 种子敏感词（INSERT IGNORE：重复执行不会报错，也不会重复插入）
 INSERT IGNORE INTO sensitive_word (id, word, category, level, hit_count, status) VALUES

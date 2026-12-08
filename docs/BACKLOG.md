@@ -85,7 +85,7 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 | S1.13 | E8 仪表盘聚合、E13 数据库口令出仓库 | `docs/reports/2026-11-08-s1.13-e8-e13.md` |
 | S1.14 | E9 违规管理、E10 管理端用户增改、E11 前端类型/假数据、E12 话题归属 | `docs/reports/2026-11-08-s1.14-e9-e12.md` |
 
-遗留观察（不构成卫生债，随对应里程碑处理）：S1.53（2026-12-07）已把 v2.10–v2.20 合并进 `backend/sql/init.sql`（29 表），新库单跑 init 与旧 init+全部迁移的 `information_schema`（tables/columns/indexes/checks）零差异；旧 init 负控让守卫测试 3/3 红。剩余观察：v2.13–v2.16 新表用 `utf8mb4_0900_ai_ci`、基础表用 `utf8mb4_unicode_ci`，跨表 JOIN 若报 `Illegal mix of collations` 需单独立迁移统一；真机 `petlumina` 仍缺 v2.18/v2.20 两张表，已有库按迁移顺序补。见 `docs/reports/2026-12-07-s1.53-init-sql.md`。
+遗留观察（不构成卫生债，随对应里程碑处理）：S1.53（2026-12-07）已把 v2.10–v2.20 合并进 `backend/sql/init.sql`（29 表），新库单跑 init 与旧 init+全部迁移的 `information_schema`（tables/columns/indexes/checks）零差异；旧 init 负控让守卫测试 3/3 红。S1.54（2026-12-08）已消除 collation 混用：v2.13–v2.16 新建的五张表（`notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk`）在默认 0900 的库上会继承 `utf8mb4_0900_ai_ci`，新增 `v2.21-collation-unify.sql` 逐表 `CONVERT` 到 `utf8mb4_unicode_ci`（可重复执行），init 与三个迁移的建表改为显式 `COLLATE`，并加 3 例静态守卫（全 SQL 目录禁 0900）；临时库从 5 表混用复现到 0 表/0 列。**剩余**：真机 `petlumina` 仍缺 v2.18/v2.20 两张表，已有库按迁移顺序补；真机五表 collation 仍未执行 v2.21（需单独维护窗口，本轮只演练不改业务库）。见 `docs/reports/2026-12-07-s1.53-init-sql.md` 与 `docs/reports/2026-12-08-s1.54-collation-unify.md`。
 
 ---
 
@@ -129,4 +129,6 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 
 20. ~~**S1.50 管理端消息 meta 透出（D6 收尾）**~~ ✅ 已完成（2026-12-04）：管理端 `GET /agent/admin/sessions/{id}` 的消息新增 `meta`，会话详情页展示 assistant 实际 `prompt_version`/金丝雀/模型/注入记忆量；修复 MySQL `list_messages` 只 SELECT 六列、真库读不到 `meta` 的缺陷（NULL/坏 JSON/非对象降级 `{}`）；App 消息接口仍不返回 `meta`。backend 默认 373 passed + 3 skipped、只开 Redis 375+1、只开 DSN 389+2、全开 391 passed；App 260 tests + build 0；管理端 `vue-tsc -b` 0 + build 0；Java 27 例通过。**当时未覆盖**：管理端浏览器实点未验收（e2e 前置 App 用例失败，串行导致管理端用例未执行）；2026-12-05 S1.51 已修复配置隔离并补跑通过，见 `docs/reports/2026-12-05-s1.51-e2e-config-isolation.md`；S1.50 报告见 `docs/reports/2026-12-04-s1.50-admin-message-meta.md`。
 
-21. ~~**S1.53 初始化脚本合并（SQL 卫生债）**~~ ✅ 已完成（2026-12-07）：`backend/sql/init.sql` 14→29 表，合并 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 的 tables/columns/indexes/checks 零差异；新增 3 例静态守卫（旧 init 负控 3/3 红）；backend `mvn test` 30 例全绿（23.028s）。**剩余**：真机旧库补 v2.18/v2.20、collation 统一另立迁移。见 `docs/reports/2026-12-07-s1.53-init-sql.md`。
+21. ~~**S1.53 初始化脚本合并（SQL 卫生债）**~~ ✅ 已完成（2026-12-07）：`backend/sql/init.sql` 14→29 表，合并 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 的 tables/columns/indexes/checks 零差异；新增 3 例静态守卫（旧 init 负控 3/3 红）；backend `mvn test` 30 例全绿（23.028s）。**剩余**：真机旧库补 v2.18/v2.20；collation 混用已由 S1.54 处理。见 `docs/reports/2026-12-07-s1.53-init-sql.md`。
+
+22. ~~**S1.54 排序规则统一（SQL 卫生债）**~~ ✅ 已完成（2026-12-08）：新增 `backend/sql/v2.21-collation-unify.sql`，把 `notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk` 五表 `CONVERT` 到 `utf8mb4_unicode_ci`（可重复执行）；`init.sql` 与 v2.13/v2.15/v2.16 建表改为显式 `COLLATE=utf8mb4_unicode_ci`；`SqlSchemaConsistencyTest` 加 3 例守卫（建表必须显式 COLLATE、全目录禁 `utf8mb4_0900_ai_ci`、v2.21 恰好覆盖五表），负控 2 例红。临时库演练：0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（15 个非 unicode 列），跑两遍 v2.21 后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表全部显式 unicode。backend `mvn test` 33 例全绿（21.693s）。**剩余**：真机五表尚未执行 v2.21（需维护窗口与备份），本轮未改业务库。见 `docs/reports/2026-12-08-s1.54-collation-unify.md`。

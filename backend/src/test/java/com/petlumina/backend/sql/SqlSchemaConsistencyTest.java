@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -40,6 +42,15 @@ class SqlSchemaConsistencyTest {
             "(?is)\\bADD\\s+COLUMN\\s+`?(\\w+)`?");
     private static final Pattern ADD_INDEX = Pattern.compile(
             "(?is)\\bADD\\s+(?:UNIQUE\\s+)?(?:KEY|INDEX)\\s+`?(\\w+)`?");
+    private static final Pattern CANONICAL_COLLATION = Pattern.compile(
+            "(?i)\\bCOLLATE\\s*=\\s*utf8mb4_unicode_ci\\b");
+    private static final Pattern FORBIDDEN_COLLATION = Pattern.compile(
+            "(?i)\\butf8mb4_0900_ai_ci\\b");
+    private static final Pattern CONVERT_TABLE = Pattern.compile(
+            "(?is)^ALTER\\s+TABLE\\s+`?(\\w+)`?\\s+CONVERT\\s+TO\\s+CHARACTER\\s+SET\\s+utf8mb4\\s+"
+                    + "COLLATE\\s+utf8mb4_unicode_ci$");
+    private static final Set<String> LEGACY_MIXED_TABLES = new TreeSet<>(List.of(
+            "notification_read", "sensitive_word", "violation_record", "doc_file", "doc_chunk"));
 
     private static Path locateSqlDir() {
         Path[] candidates = {Paths.get("sql"), Paths.get("backend", "sql")};
@@ -62,6 +73,13 @@ class SqlSchemaConsistencyTest {
                     .sorted()
                     .collect(Collectors.toList());
         }
+    }
+
+    private static List<Path> allSqlFiles() throws IOException {
+        List<Path> files = new ArrayList<>();
+        files.add(SQL_DIR.resolve("init.sql"));
+        files.addAll(migrations());
+        return files;
     }
 
     private static List<String> statements(String sql) {
@@ -148,5 +166,51 @@ class SqlSchemaConsistencyTest {
     void initTableCountMatchesConsolidatedSchema() throws IOException {
         int count = parseCreateTables(read(SQL_DIR.resolve("init.sql"))).size();
         assertTrue(count == 29, "init.sql 建表数=" + count + "，期望 29；新增迁移后请同步 init.sql 与本断言");
+    }
+
+    @Test
+    @DisplayName("init.sql 与全部迁移的每个 CREATE TABLE 都显式声明 utf8mb4_unicode_ci")
+    void createTablesDeclareCanonicalCollation() throws IOException {
+        List<String> missing = new ArrayList<>();
+        for (Path file : allSqlFiles()) {
+            for (Map.Entry<String, String> entry : parseCreateTables(read(file)).entrySet()) {
+                if (!CANONICAL_COLLATION.matcher(entry.getValue()).find()) {
+                    missing.add(file.getFileName() + " -> " + entry.getKey());
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(),
+                "以下建表未显式声明 COLLATE=utf8mb4_unicode_ci（会继承库默认值）: " + missing);
+    }
+
+    @Test
+    @DisplayName("SQL 语句中不出现 utf8mb4_0900_ai_ci")
+    void noForbiddenCollationInSqlStatements() throws IOException {
+        List<String> offenders = new ArrayList<>();
+        for (Path file : allSqlFiles()) {
+            for (String statement : statements(read(file))) {
+                if (FORBIDDEN_COLLATION.matcher(statement).find()) {
+                    offenders.add(file.getFileName().toString());
+                    break;
+                }
+            }
+        }
+        assertTrue(offenders.isEmpty(), "SQL 语句仍引用 utf8mb4_0900_ai_ci: " + offenders);
+    }
+
+    @Test
+    @DisplayName("v2.21 恰好覆盖 5 张历史 collation 混用表")
+    void collationUnifyMigrationCoversLegacyTables() throws IOException {
+        Path migration = SQL_DIR.resolve("v2.21-collation-unify.sql");
+        assertTrue(Files.isRegularFile(migration), "缺少 v2.21-collation-unify.sql");
+        Set<String> converted = new TreeSet<>();
+        for (String statement : statements(read(migration))) {
+            Matcher matcher = CONVERT_TABLE.matcher(statement);
+            if (matcher.find()) {
+                converted.add(matcher.group(1));
+            }
+        }
+        assertTrue(converted.equals(LEGACY_MIXED_TABLES),
+                "v2.21 覆盖表=" + converted + "，期望=" + LEGACY_MIXED_TABLES);
     }
 }

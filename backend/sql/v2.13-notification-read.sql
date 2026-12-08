@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS notification_read (
     PRIMARY KEY (id),
     UNIQUE KEY uk_user_notification (user_id, notification_id),
     KEY idx_user (user_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '通知已读记录';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '通知已读记录';
 
 -- 把旧的"已读副本"迁移成正式已读记录，避免老用户红点回弹
 INSERT IGNORE INTO notification_read (id, user_id, notification_id, create_time)

@@ -102,6 +102,7 @@
 | [plans/s1.51-e2e-config-isolation.md](plans/s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离：桩模型不再被本机模型配置顶掉 + 引用断言按文本定位（C9 收尾） | 已完成 |
 | [plans/s1.52-done-prompt-version.md](plans/s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本：live 增 `prompt_version`/`prompt_canary` + 事件日志回放保真 + from_db 仅在本 run 的 assistant 上回填（D5 第三刀） | 已完成 |
 | [plans/s1.53-init-sql-consolidation.md](plans/s1.53-init-sql-consolidation.md) | S1.53 初始化脚本合并到当前 schema：`init.sql` 14→29 表，含 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 做 tables/columns/indexes/checks 零差异验证 + 3 例静态守卫（SQL 卫生债） | 已完成 |
+| [plans/s1.54-collation-unify.md](plans/s1.54-collation-unify.md) | S1.54 排序规则统一：五张 0900 表 `CONVERT` 到 `utf8mb4_unicode_ci` + 建表显式 `COLLATE` + 3 例静态守卫（全目录禁 0900、v2.21 覆盖五表）；临时库复现/升级/新 init/幂等四组验证 | 已完成 |
 
 ### REPORT
 
@@ -160,6 +161,7 @@
 | [reports/2026-12-05-s1.51-e2e-config-isolation.md](reports/2026-12-05-s1.51-e2e-config-isolation.md) | S1.51 浏览器 e2e 环境隔离（C9 收尾） | e2e `3 passed (15.3s)`，管理端用例真实执行；App 260 tests + `vue-tsc -b` 0 + build 0；backend 373 passed + 3 skipped（未开 DSN/Redis）；Java 27 例通过；Windows PowerShell 5.1 编码坑已记录 |
 | [reports/2026-12-06-s1.52-done-prompt-version.md](reports/2026-12-06-s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本（D5 第三刀） | `done` 增 `prompt_version`/`prompt_canary`；事件日志回放保真，from_db 仅在 `assistant.run_id` 匹配时回填，否则 `null`；backend **378 passed + 3 skipped**（未开 DSN/Redis）、ruff 全绿、App 260 tests + `vue-tsc -b` 0 + build 0、Java 27 例通过；真机变体与浏览器 e2e 未跑 |
 | [reports/2026-12-07-s1.53-init-sql.md](reports/2026-12-07-s1.53-init-sql.md) | S1.53 初始化脚本合并（SQL 卫生债） | 新 init 29 表单跑 = 旧 init + v2.10–v2.20 升级结果（tables/columns/indexes/checks **zero diff**）；旧 init 负控守卫 **3/3 红**；backend `mvn test` **30 例全绿（23.028s）**；真机库仍 27 表缺 2 张（未改业务库），backend-agent/App 未跑（本轮无改动） |
+| [reports/2026-12-08-s1.54-collation-unify.md](reports/2026-12-08-s1.54-collation-unify.md) | S1.54 排序规则统一（SQL 卫生债） | 0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（非 unicode 列 15）；v2.21 跑两次后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表 0 混用；负控 2 例红（10 处缺 COLLATE + 缺 v2.21）；`mvn test` **33 例全绿（21.693s）**；真机库未改（27 表），backend-agent/App 未跑（本轮无改动） |
 
 ## 3. 新增文档怎么起头
 
