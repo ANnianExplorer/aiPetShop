@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付三刀，S1.45/S1.46/S1.52），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付三刀，S1.45/S1.46/S1.52；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -103,6 +103,7 @@
 | [plans/s1.52-done-prompt-version.md](plans/s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本：live 增 `prompt_version`/`prompt_canary` + 事件日志回放保真 + from_db 仅在本 run 的 assistant 上回填（D5 第三刀） | 已完成 |
 | [plans/s1.53-init-sql-consolidation.md](plans/s1.53-init-sql-consolidation.md) | S1.53 初始化脚本合并到当前 schema：`init.sql` 14→29 表，含 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 做 tables/columns/indexes/checks 零差异验证 + 3 例静态守卫（SQL 卫生债） | 已完成 |
 | [plans/s1.54-collation-unify.md](plans/s1.54-collation-unify.md) | S1.54 排序规则统一：五张 0900 表 `CONVERT` 到 `utf8mb4_unicode_ci` + 建表显式 `COLLATE` + 3 例静态守卫（全目录禁 0900、v2.21 覆盖五表）；临时库复现/升级/新 init/幂等四组验证 | 已完成 |
+| [plans/s1.55-e2e-memory-model.md](plans/s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e：补 App 记忆写入/删除/刷新空态 + 管理端模型配置 env→db→禁用回退两条真实链路，并把 e2e 模型配置从 `%TEMP%` 改到仓库 `.tmp-` 文件（沙箱 `PermissionError`） | 已完成 |
 
 ### REPORT
 
@@ -162,6 +163,7 @@
 | [reports/2026-12-06-s1.52-done-prompt-version.md](reports/2026-12-06-s1.52-done-prompt-version.md) | S1.52 DONE 事件暴露提示词版本（D5 第三刀） | `done` 增 `prompt_version`/`prompt_canary`；事件日志回放保真，from_db 仅在 `assistant.run_id` 匹配时回填，否则 `null`；backend **378 passed + 3 skipped**（未开 DSN/Redis）、ruff 全绿、App 260 tests + `vue-tsc -b` 0 + build 0、Java 27 例通过；真机变体与浏览器 e2e 未跑 |
 | [reports/2026-12-07-s1.53-init-sql.md](reports/2026-12-07-s1.53-init-sql.md) | S1.53 初始化脚本合并（SQL 卫生债） | 新 init 29 表单跑 = 旧 init + v2.10–v2.20 升级结果（tables/columns/indexes/checks **zero diff**）；旧 init 负控守卫 **3/3 红**；backend `mvn test` **30 例全绿（23.028s）**；真机库仍 27 表缺 2 张（未改业务库），backend-agent/App 未跑（本轮无改动） |
 | [reports/2026-12-08-s1.54-collation-unify.md](reports/2026-12-08-s1.54-collation-unify.md) | S1.54 排序规则统一（SQL 卫生债） | 0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（非 unicode 列 15）；v2.21 跑两次后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表 0 混用；负控 2 例红（10 处缺 COLLATE + 缺 v2.21）；`mvn test` **33 例全绿（21.693s）**；真机库未改（27 表），backend-agent/App 未跑（本轮无改动） |
+| [reports/2026-12-09-s1.55-e2e-memory-model.md](reports/2026-12-09-s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e | e2e **5 passed (24.9s)**；App 260 tests + `vue-tsc -b` 0 + build 0；记忆写入/删除/刷新空态与模型配置 env→db→禁用回退真实走通；修掉模型配置写 `%TEMP%` 的 `PermissionError`；backend 未跑（无改动） |
 
 ## 3. 新增文档怎么起头
 

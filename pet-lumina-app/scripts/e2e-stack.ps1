@@ -12,6 +12,10 @@ if (-not (Test-Path $py)) { $py = 'python' }
 
 $logDir = Join-Path $env:TEMP 'petlumina-e2e'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# Python child processes cannot write %TEMP% under this DSH sandbox
+# (PermissionError), so keep model config in a repo-local .tmp- file
+# (gitignored) and delete it on exit.
+$modelConfigFile = Join-Path $root '.tmp-model-config.e2e.json'
 $procs = @()
 
 function Start-Logged {
@@ -97,11 +101,11 @@ try {
   $env:PET_AGENT_LOG_LEVEL = 'WARNING'
   # Keep e2e on the stub LLM: a persisted data/model-config.json is loaded first
   # by InMemoryModelConfigStore and would override PET_AGENT_LLM_*. Point the
-  # config at a temp path and clear it, so the agent always falls back to env.
-  # Note: keep this file ASCII - Windows PowerShell 5.1 reads BOM-less UTF-8 as
-  # ANSI, and a non-ASCII comment can swallow the following line.
-  $env:PET_AGENT_MODEL_CONFIG_FILE = (Join-Path $logDir 'model-config.e2e.json')
-  Remove-Item -Force -ErrorAction SilentlyContinue $env:PET_AGENT_MODEL_CONFIG_FILE
+  # config at a repo-local .tmp- file and clear it, so the agent always falls
+  # back to env. Note: keep this file ASCII - Windows PowerShell 5.1 reads
+  # BOM-less UTF-8 as ANSI, and a non-ASCII comment can swallow the following line.
+  $env:PET_AGENT_MODEL_CONFIG_FILE = $modelConfigFile
+  Remove-Item -Force -ErrorAction SilentlyContinue $modelConfigFile
   Write-Host '[e2e] starting agent :8099'
   Start-Logged -Name 'agent' -File $py -WorkDir $agentDir -Arguments @(
     '-u', '-m', 'uvicorn', 'app.main:app',
@@ -144,6 +148,7 @@ catch {
 }
 finally {
   $ErrorActionPreference = 'Continue'
+  Remove-Item -Force -ErrorAction SilentlyContinue $modelConfigFile
   foreach ($p in $procs) {
     if ($p) {
       & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null

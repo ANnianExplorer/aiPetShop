@@ -53,6 +53,32 @@ test('App：登录 → 对话 → 引用 → 回跳记录', async ({ page }) => 
   await expect(page).toHaveURL(/#\/log\/7001/, { timeout: 15_000 })
 })
 
+test('App：对话写入记忆 → 我的记忆删除 → 刷新仍为空', async ({ page }) => {
+  // 限流按用户计；用新手机号，避免和首条用例抢每分钟 1 次配额。
+  await loginApp(page, '13800001003')
+  await page.goto(`${APP_URL}/#/chat`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('chat-input')).toBeVisible()
+
+  await sendChat(page, '我家豆豆对鸡肉过敏')
+  await expect(page.getByTestId('chat-assistant').last()).toContainText('我在呢', { timeout: 45_000 })
+
+  // 记忆在 DONE 前由 Runner._observe 内联写入，页面打开时应已可读。
+  await page.goto(`${APP_URL}/#/my-memory`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('我的记忆', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 条记忆')).toBeVisible({ timeout: 15_000 })
+
+  const row = page.locator('article').filter({ hasText: '鸡肉' })
+  await expect(row).toHaveCount(1)
+  await row.getByRole('button', { name: '删除这条记忆' }).click()
+  await expect(page.getByRole('heading', { name: '删除记忆' })).toBeVisible()
+  await page.getByRole('button', { name: '删除', exact: true }).click()
+  await expect(page.getByText('这里还没有记忆')).toBeVisible({ timeout: 15_000 })
+
+  // 删除必须落到 Agent 记忆存储，而不是只移除当前页面状态。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('这里还没有记忆')).toBeVisible({ timeout: 15_000 })
+})
+
 test.describe('管理端', () => {
   test.use({ baseURL: ADMIN_URL, viewport: { width: 1440, height: 900 } })
 
@@ -66,9 +92,13 @@ test.describe('管理端', () => {
     await page.goto('/#/agent/sessions', { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('admin-session-table')).toBeVisible()
 
-    const open = page.getByTestId('admin-session-open').first()
-    await expect(open).toBeVisible({ timeout: 30_000 })
-    await open.click()
+    // 前面的记忆用例也会创建会话；按首条用户消息选中疫苗会话，别依赖列表顺序。
+    const sessionRow = page
+      .getByTestId('admin-session-table')
+      .locator('tr')
+      .filter({ hasText: '帮我看看疫苗记录' })
+    await expect(sessionRow).toHaveCount(1)
+    await sessionRow.getByTestId('admin-session-open').click()
     await expect(page).toHaveURL(/#\/agent\/sessions\/\d+/, { timeout: 15_000 })
 
     const detail = page.getByTestId('admin-session-detail')
@@ -78,6 +108,36 @@ test.describe('管理端', () => {
     await expect(detail.getByText(/9月1日打过疫苗/)).toBeVisible()
     await expect(detail.getByText(/引用.*疫苗记录/).first()).toBeVisible()
     await expect(detail.getByText('运行轨迹')).toBeVisible()
+  })
+
+  test('管理员：模型配置 → 测试连接 → 保存 → 禁用回退', async ({ page }) => {
+    // 每个 Playwright test 是独立上下文，管理端登录态不跨用例复用。
+    await page.goto('/#/login', { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('admin-login-phone').fill('13900000000')
+    await page.getByTestId('admin-login-password').fill('admin123')
+    await page.getByTestId('admin-login-submit').click()
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 })
+
+    await page.goto('/#/agent/model', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('model-config-page')).toBeVisible()
+    await expect(page.getByText('环境变量兜底').first()).toBeVisible()
+
+    // 环境变量兜底时没有已保存的 DB Key；测试/保存都要求先填 Key。
+    await page.getByPlaceholder('sk-...（启用时必须填写）').fill('stub-key')
+    await page.getByTestId('model-config-test').click()
+    await expect(page.getByText(/连接成功：stub，\d+ ms/)).toBeVisible({ timeout: 15_000 })
+
+    await page.getByTestId('model-config-save').click()
+    await expect(page.getByText('配置已保存并热应用')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('数据库配置', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('stub（数据库）')).toBeVisible()
+
+    // 关闭开关再保存：运行时回退环境变量，页脚出现禁用提示。
+    // Element Plus 的 switch 输入框不可见，点击外层可见控件。
+    await page.locator('.el-switch').click()
+    await page.getByTestId('model-config-save').click()
+    await expect(page.getByText('已禁用数据库配置，运行时回退环境变量')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('数据库配置已禁用，当前使用环境变量兜底')).toBeVisible()
   })
 })
 
