@@ -477,6 +477,43 @@ meta        { factWatermark, builtAt }
 
 迁移：`backend/sql/v2.20-agent-prompt-canary.sql`。
 
+## 6.12 通用功能开关（S1.56 / BACKLOG D5 第四刀）
+
+面向产品放量的轻量开关：每个 key 一条配置，含总开关、稳定百分比、渠道/地域/设备允许清单。开关只用于功能放量/体验降级，**不是权限或安全边界**；定向上下文由调用方提供，服务端不据此鉴权。
+
+### 6.12.1 接口
+
+| 接口 | 鉴权 | 参数 | 200 返回 |
+| --- | --- | --- | --- |
+| `GET /agent/features` | 登录用户 | query `channel`/`region`/`device`，各 ≤32 字符，可空 | `{flags: {<key>: bool}, source}` |
+| `GET /agent/admin/feature-flags` | 管理员 | — | `{flags: [<flag>...], source, cache_ttl_s, error}` |
+| `PUT /agent/admin/feature-flags/{flag_key}` | 管理员 | body 见 6.12.3（`extra=forbid`） | `<flag>` |
+| `DELETE /agent/admin/feature-flags/{flag_key}` | 管理员 | — | `{key, deleted: true}`；不存在 404 |
+
+`<flag>` 字段：`key`、`enabled`、`percent`、`channels`、`regions`、`devices`、`description`、`updated_by`、`update_time`。客户端接口只返回求值结果与 `source`，不返回 `description`/`updated_by`/`update_time`，避免把运营备注暴露给 App。
+
+### 6.12.2 求值语义
+
+1. `enabled=false` → false；未定义的 key 同样 false，且不出现在 `flags` 里。
+2. 允许清单非空时，调用方对应上下文必须命中（大小写不敏感，写入时已归一化为小写）；上下文缺失或为空 → false。清单为空 = 不限制。
+3. `percent`：0 → false；100 → true；否则 `sha256("{key}:{user_id}")` 前 4 字节按大端取模 100，`bucket < percent` 为 true。同一用户在同一 key 上跨请求、跨副本、重启都稳定。
+4. 求值顺序固定 `enabled → channels → regions → devices → percent`，任一步失败即 false。
+
+### 6.12.3 配置与校验
+
+- key：`^[a-z][a-z0-9_.-]{0,63}$`，路径参数同规则；非法返回 400。
+- `channels`/`regions`/`devices`：每项 `^[a-z0-9][a-z0-9_.:-]{0,31}$`，大小写不敏感、去重、最多 16 项，列表总长 ≤255；非法字符/超限返回 400 或 422（schema 层）。
+- `description` ≤200；`percent` 0–100（越界 422）。
+- PUT 对不存在的 key 创建、对已有 key 整体覆盖（不是部分更新）；`updated_by` 取管理员 `user_id`，`update_time` 由存储写入。
+
+### 6.12.4 存储、生效与失败模式
+
+- 存储后端跟随 `PET_AGENT_REPO_BACKEND`：`memory`（默认）写 `data/feature-flags.json`（`{"flags":[...]}`，临时文件 + 原子替换）；`mysql` 写表 `agent_feature_flag`（迁移 `backend/sql/v2.22-agent-feature-flag.sql`）。
+- 保存成功立即更新本副本缓存；其他副本最迟 `PET_AGENT_FEATURE_FLAG_CACHE_TTL_S`（默认 5 秒；0 = 每次读存储）后收敛。
+- 存储读取失败：保留上一次好值并打 WARNING；进程启动后从未读到过 → 全部 key 视为 false、`source="unavailable"`，不阻断对话。坏配置文件不阻断启动。
+- 保存失败返回 400 且不更新内存；DELETE 不存在的 key 返回 404。
+- 审计：管理端 GET `admin.access`（`scope=feature_flags.read`）；PUT `admin.feature_flag.update`；DELETE `admin.feature_flag.delete`。
+
 ## 7. 不变量（必须永远成立）
 
 | 编号 | 断言 | 验证 |
@@ -535,6 +572,7 @@ meta        { factWatermark, builtAt }
 | I51 | `CIRCUIT_BACKEND=redis` 时熔断状态跨副本共享：A 跳闸后 B 立即快速失败；冷却后全集群只放一个探测；Redis 不可读时 fail-open 且 `/readyz` 显示 `unknown` 不摘流量 | `test_circuit_shared.py::test_shared_state_trips_across_replicas`、`test_readyz_sees_other_replicas_open_circuit`（真 Redis 变体） |
 | I52 | 管理端会话详情的消息带 `meta`：assistant 的 `prompt_version`/`prompt_canary` 与实际 system 一致，用户/历史消息为 `{}`；App 消息回读仍不返回 `meta` | `test_admin.py::test_admin_detail_has_messages_and_steps`、`test_repository_contract.py::test_message_meta_roundtrip`、`test_api.py::test_session_messages_roundtrip` |
 | I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶 | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
+| I54 | 功能开关求值确定且失败关闭：同一 `(key,user_id,channel,region,device)` 恒定；未知 key/未启用/`percent=0` 为 false；清单非空而上下文缺失为 false；存储从未读到过时全 false，配置错误不阻断启动与对话 | `test_feature_flags.py`（`stable_bucket` 确定性、`evaluate_*` 顺序、冷启动 `unavailable`） |
 
 ## 8. 验收用例（可执行）
 
@@ -543,7 +581,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 381 项：两者都不开 378 passed + 3 skipped（本轮实测）；只开 Redis 380 + 1、只开 DSN 394 + 2、全开 396（按新增 5 个内存用例推算，未在本机复跑）
+.\.venv\Scripts\python -m pytest              # 395 项：本轮（2026-12-10，未开 DSN/Redis）392 passed + 3 skipped；开启外部依赖的变体未在本轮复跑
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -586,3 +624,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.22 | 2026-12-02 | 6.10 多副本表熔断状态 ❌ → ✅：新增 `RedisCircuitBreaker`（`CIRCUIT_BACKEND=redis`，默认 `memory`），`fail/open/tripped/probe/trips` 键共享、冷却期由 `open` TTL 驱动、跨副本唯一探测、Redis 不可读 fail-open；熔断器接口统一 async；增 6.10 配置表与 I51；验收 372 passed + 3 skipped（未开 DSN/Redis）、开 Redis 374 + 1、ruff 全绿（BACKLOG B2 收尾 / S1.48） |
 | v1.23 | 2026-12-04 | **管理端新增响应字段**：6.3 会话详情的 message 增 `meta`（assistant 的 route/intent/reason/model/prompt_version/prompt_canary/memory_facts/memory_episodes；用户/历史消息为 `{}`）；App 消息接口仍不返回 meta；MySQL `list_messages` 补读 `meta`，NULL/坏 JSON/非对象降级 `{}`；增 I52；验收 373 passed + 3 skipped（未开 DSN/Redis）、只开 Redis 375 + 1、只开 DSN 389 + 2、全开 391 passed、ruff 全绿（BACKLOG D6 收尾 / S1.50） |
 | v1.24 | 2026-12-06 | **done 新增字段**：`prompt_version`/`prompt_canary` 暴露本次 run 实际 system 版本与金丝雀命中；事件日志回放原样保留；from_db 回放改用 run 自身 session，只在 assistant `run_id` 匹配时回填 `message_id`/版本，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型、不做展示；增 I53；验收 378 passed + 3 skipped（未开 DSN/Redis，本轮实测）、ruff 全绿、App 37 files / 260 tests + build 0（BACKLOG D5 第三刀 / S1.52） |
+| v1.25 | 2026-12-10 | 增 6.12 通用功能开关：`GET /agent/features` 与管理员 `GET/PUT/DELETE /agent/admin/feature-flags`；按 key 的总开关、稳定百分比、渠道/地域/设备允许清单；文件/MySQL 双存储、保存即生效、TTL 收敛、读失败保留最后好值/冷启动失败关闭；新增表 `agent_feature_flag`（`v2.22`）；增 I54；验收 392 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 33 例、ruff 全绿（BACKLOG D5 第四刀 / S1.56） |

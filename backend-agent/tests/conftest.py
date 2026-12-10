@@ -83,6 +83,7 @@ def make_settings(**overrides: Any) -> Settings:
         "doc_storage_dir": case_dir,
         # 管理端热改会落盘：必须隔离，否则测试会互相污染、也会弄脏工作区
         "prompt_canary_file": str(Path(case_dir) / "prompt-canary.json"),
+        "feature_flag_file": str(Path(case_dir) / "feature-flags.json"),
     }
     base.update(overrides)
     return Settings(**base)

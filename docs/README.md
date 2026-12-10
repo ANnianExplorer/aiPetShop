@@ -104,6 +104,7 @@
 | [plans/s1.53-init-sql-consolidation.md](plans/s1.53-init-sql-consolidation.md) | S1.53 初始化脚本合并到当前 schema：`init.sql` 14→29 表，含 v2.10–v2.20 全部表/列/索引；临时库 A/B/C 对 `information_schema` 做 tables/columns/indexes/checks 零差异验证 + 3 例静态守卫（SQL 卫生债） | 已完成 |
 | [plans/s1.54-collation-unify.md](plans/s1.54-collation-unify.md) | S1.54 排序规则统一：五张 0900 表 `CONVERT` 到 `utf8mb4_unicode_ci` + 建表显式 `COLLATE` + 3 例静态守卫（全目录禁 0900、v2.21 覆盖五表）；临时库复现/升级/新 init/幂等四组验证 | 已完成 |
 | [plans/s1.55-e2e-memory-model.md](plans/s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e：补 App 记忆写入/删除/刷新空态 + 管理端模型配置 env→db→禁用回退两条真实链路，并把 e2e 模型配置从 `%TEMP%` 改到仓库 `.tmp-` 文件（沙箱 `PermissionError`） | 已完成 |
+| [plans/s1.56-feature-flags.md](plans/s1.56-feature-flags.md) | S1.56 通用功能开关：按 key 的总开关/稳定百分比/渠道·地域·设备清单 + 文件/MySQL 双存储 + 管理端热配置 + 客户端只读求值（D5 第四刀） | 已完成 |
 
 ### REPORT
 
@@ -164,6 +165,7 @@
 | [reports/2026-12-07-s1.53-init-sql.md](reports/2026-12-07-s1.53-init-sql.md) | S1.53 初始化脚本合并（SQL 卫生债） | 新 init 29 表单跑 = 旧 init + v2.10–v2.20 升级结果（tables/columns/indexes/checks **zero diff**）；旧 init 负控守卫 **3/3 红**；backend `mvn test` **30 例全绿（23.028s）**；真机库仍 27 表缺 2 张（未改业务库），backend-agent/App 未跑（本轮无改动） |
 | [reports/2026-12-08-s1.54-collation-unify.md](reports/2026-12-08-s1.54-collation-unify.md) | S1.54 排序规则统一（SQL 卫生债） | 0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（非 unicode 列 15）；v2.21 跑两次后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表 0 混用；负控 2 例红（10 处缺 COLLATE + 缺 v2.21）；`mvn test` **33 例全绿（21.693s）**；真机库未改（27 表），backend-agent/App 未跑（本轮无改动） |
 | [reports/2026-12-09-s1.55-e2e-memory-model.md](reports/2026-12-09-s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e | e2e **5 passed (24.9s)**；App 260 tests + `vue-tsc -b` 0 + build 0；记忆写入/删除/刷新空态与模型配置 env→db→禁用回退真实走通；修掉模型配置写 `%TEMP%` 的 `PermissionError`；backend 未跑（无改动） |
+| [reports/2026-12-10-s1.56-feature-flags.md](reports/2026-12-10-s1.56-feature-flags.md) | S1.56 通用功能开关（D5 第四刀） | 4 个接口 + 文件/MySQL 双存储 + 管理端 CRUD；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**、ruff 全绿；App 未改未跑；MySQL 真机路径未验证 |
 
 ## 3. 新增文档怎么起头
 

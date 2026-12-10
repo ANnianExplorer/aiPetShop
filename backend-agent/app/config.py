@@ -141,6 +141,12 @@ class Settings(BaseSettings):
     prompt_canary_file: str = "data/prompt-canary.json"
     prompt_canary_cache_ttl_s: float = Field(default=5.0, ge=0)
 
+    # ---- 通用功能开关（S1.56 D5 第四刀）----
+    # 每个 key 一行：enabled + percent + 渠道/地域/设备允许清单（空 = 不限）。
+    # memory 模式落文件；mysql 模式落 `agent_feature_flag`。未知 key 一律关闭。
+    feature_flag_file: str = "data/feature-flags.json"
+    feature_flag_cache_ttl_s: float = Field(default=5.0, ge=0)
+
     # ---- 通道策略 ----
     allowed_channels: tuple[str, ...] = ("app", "web", "internal")
     cors_origins: tuple[str, ...] = ("*",)

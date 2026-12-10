@@ -1,12 +1,12 @@
 -- ============================================================
--- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.20）
+-- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.22）
 -- 用法: mysql -u root -p < backend/sql/init.sql
 --
 -- 约定：
---   1. 本文件 = 全新环境的完整 schema，跑完即得当前版本（29 张表）。
+--   1. 本文件 = 全新环境的完整 schema，跑完即得当前版本（30 张表）。
 --   2. 已有库不要用本文件做升级：CREATE TABLE IF NOT EXISTS 不会补列。
 --      升级请按版本顺序执行 backend/sql/v2.*.sql。
---   3. v2.10–v2.20 迁移脚本保留，用于已有环境升级与历史追溯。
+--   3. v2.10–v2.22 迁移脚本保留，用于已有环境升级与历史追溯。
 --   4. 种子敏感词随表写入（INSERT IGNORE），重复执行不会重复插入。
 -- ============================================================
 
@@ -545,3 +545,23 @@ CREATE TABLE IF NOT EXISTS agent_prompt_canary (
     CONSTRAINT chk_agent_prompt_canary_percent CHECK (percent <= 100)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='提示词金丝雀单行配置（管理端热改）';
+
+-- ============================================================
+-- 通用功能开关（v2.22）
+-- 一 key 一行；无行 = 未定义（失败关闭）；空清单 = 该维度不限
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS `agent_feature_flag` (
+  `flag_key` VARCHAR(64) NOT NULL COMMENT '开关 key，小写字母开头，可含 ._-',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '总开关：0=关闭 1=放行',
+  `percent` TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '命中百分比 0–100',
+  `channels` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '渠道白名单 CSV，空=不限',
+  `regions` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '地域白名单 CSV，空=不限',
+  `devices` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '设备白名单 CSV，空=不限',
+  `description` VARCHAR(200) NOT NULL DEFAULT '' COMMENT '用途说明',
+  `updated_by` VARCHAR(64) NULL COMMENT '最后修改的管理员 user_id',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
+  PRIMARY KEY (`flag_key`),
+  CONSTRAINT `chk_agent_feature_flag_percent` CHECK (`percent` <= 100)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='通用功能开关（渠道/地域/设备 + 确定性百分比）';

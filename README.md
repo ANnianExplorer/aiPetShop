@@ -144,6 +144,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | **可观测** | 单行 JSON 日志 + `x-request-id` + `/readyz` 四检 + `/metrics`（HTTP/run/工具/token/队列深度/死信深度 8 组指标） | 一条请求从 `run started` 到 `run finished` 能串起来；死信越阈值可直接在 `/metrics` 告警 |
 | **契约** | SSE 五事件（route/tool/delta/done/error）+ `id:` 游标续传 | 断网重连不重放已计费内容 |
 | **文档问答（RAG）** | `doc_file`/`doc_chunk` + 解析（文本/PDF/OCR/视频抽帧）+ 切分/嵌入 + `search_docs` 工具 | 上传疫苗本/体检报告后，回答带 `citation.kind=doc` 可回跳；缺 OCR/ffmpeg 时明确降级并给原因 |
+| **功能开关** | 按 key 的总开关 + 稳定百分比 + 渠道/地域/设备清单（文件/MySQL 双存储，管理端热配置） | 运营可按渠道/地域/设备定向放量；未知 key、缺上下文、存储读不到一律关闭，客户端只读布尔 map |
 | **宠物画像** | `profile_snapshot` 版本化快照 + 确定性 builder（只读 `confidence≥0.7` 的事实） | 每次事实更新后重算新版本，可 diff；`stale` 显式提示，不静默展示旧值 |
 | **桌宠（H5）** | `derivePetMood` 纯函数（健康分/步数/喂食进度/未读提醒）+ 内联 SVG | 首页右下常驻，可关闭、尊重 `prefers-reduced-motion`；不编造亲密度 |
 | **多副本** | 队列/事件/限流/幂等/熔断共享 MySQL+Redis（熔断需 `CIRCUIT_BACKEND=redis`） | 双副本 `multi_replica_smoke` 8/8；跨副本熔断另见 `test_circuit_shared.py`（真 Redis） |
@@ -216,7 +217,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | aiomysql | 0.3 | 会话 / 消息 / 运行 / 记忆落库 |
 | redis-py | 8.1（RESP2） | 事件存储、限流、旁路任务队列 |
 | ruff | 0.17 | lint 门禁 |
-| pytest + pytest-asyncio | 9.2 / 1.4 | 381 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 378 通过 + 3 跳过） |
+| pytest + pytest-asyncio | 9.2 / 1.4 | 395 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 392 通过 + 3 跳过） |
 
 ## 快速开始
 
@@ -398,7 +399,7 @@ ai-PetShop/
 │   │   ├── llm/                     # ChatModel 协议 / OpenAI 兼容实现 / 脚本化桩
 │   │   ├── core/                    # 错误模型 / ID 生成 / 日志 / 熔断 / 限流 / Redis 客户端
 │   │   └── domain/                  # 领域模型 / 事件 / 意图路由
-│   ├── tests/                       # 381 项契约级测试 + 本地桩（Java / LLM）
+│   ├── tests/                       # 395 项契约级测试 + 本地桩（Java / LLM）
 │   ├── evals/                       # 69 条评测用例（routing 15 / safety 6 / memory 48）+ 三套阈值门禁
 │   ├── scripts/                     # 9 个真进程冒烟脚本（含多副本）
 │   ├── Dockerfile                   # 多阶段构建 + 非 root
@@ -433,7 +434,7 @@ cd backend-agent
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 # 可选：设置 Redis 后 tests/test_circuit_shared.py 会额外跑跨副本熔断真机用例（用 DB 15）
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
-.venv\Scripts\python -m pytest            # 两者都不设：378 passed + 3 skipped（本轮实测）；只开 Redis：380 + 1；只开 DSN：394 + 2；全开：396（后三者按新增 5 个内存用例推算，未复跑）
+.venv\Scripts\python -m pytest            # 两者都不设：392 passed + 3 skipped（本轮实测）；开启 DSN/Redis 的变体本轮未复跑
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -502,8 +503,8 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 - 提示词灰度热配置（S1.46，D5 第二刀）：管理端新增「提示词灰度」页与 `GET/PUT /agent/admin/prompt-canary`——管理员可在运行时改金丝雀版本与比例，保存后本副本下一次 run 生效、多副本在 TTL（默认 5s）内收敛，无需重启；DB 行优先于 env，`percent=0` 是显式关闭，未知版本/等于稳定版/越界分别 400/400/422；存储故障保留上一次好值，不阻断对话；新增单行表 `agent_prompt_canary`（`v2.20`）
 - DONE 暴露提示词版本（S1.52，D5 第三刀）：`done` 增 `prompt_version`/`prompt_canary`；事件日志回放原样保留，`replay_mode="from_db"` 只在 assistant `run_id` 匹配本 run 时回填，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型，不做 A/B 展示；SPEC v1.24 + I53
 - 排序规则统一（S1.54）：v2.13–v2.16 建的五张表（`notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk`）在默认 0900 的库上会继承 `utf8mb4_0900_ai_ci`，与基础表的 `utf8mb4_unicode_ci` 混用；新增 `v2.21` 逐表 `CONVERT`（可重复执行）+ 建表显式 `COLLATE` + 3 例静态守卫（全 SQL 目录禁 0900）。本机 MySQL 临时库演练：0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（15 个非 unicode 列），跑两遍 v2.21 后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表全部显式 unicode；`mvn test` 33 例全绿
-- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、44 份 PLAN、55 份 REPORT（见 `docs/README.md`）
-- 验收：378 passed + 3 skipped（未开 DSN/Redis，本轮实测；只开 Redis 为 380 + 1、只开 MySQL DSN 为 394 + 2、全开 396，后三者按新增 5 个内存用例推算未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.55 5/5（24.9s，管理端两条用例均真实执行）、`ruff` 全绿
+- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、45 份 PLAN、56 份 REPORT（见 `docs/README.md`）
+- 验收：392 passed + 3 skipped（未开 DSN/Redis，本轮实测；开启外部依赖的变体本轮未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.55 5/5（24.9s，管理端两条用例均真实执行）、`ruff` 全绿、`mvn test` 33 例
 
 ### v2.7 (2026-06-03)
 

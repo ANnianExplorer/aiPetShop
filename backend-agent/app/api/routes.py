@@ -17,6 +17,7 @@ from ..core.logging import log_event
 from ..core.metrics import DLQ_DEPTH, QUEUE_DEPTH, metrics
 from ..core.pricing import estimate_cost_usd
 from ..core.ratelimit import RateLimiter
+from ..feature_flags import FeatureFlagService
 from ..memory import label_of, label_of_kind
 from ..model_config import ModelConfigService
 from ..prompt_canary import PromptCanaryService
@@ -44,6 +45,11 @@ from .schemas import (
     ChatRequest,
     DocumentListOut,
     DocumentOut,
+    FeatureFlagDeleteOut,
+    FeatureFlagIn,
+    FeatureFlagListOut,
+    FeatureFlagOut,
+    FeatureFlagsOut,
     GraphEdgeOut,
     GraphNodeOut,
     HealthOut,
@@ -574,6 +580,13 @@ def _prompt_canary(request: Request) -> PromptCanaryService:
     return service
 
 
+def _feature_flags(request: Request) -> FeatureFlagService:
+    service = getattr(request.app.state, "feature_flags", None)
+    if service is None:
+        raise InvalidRequest("功能开关服务未启用")
+    return service
+
+
 @router.get("/agent/admin/model-config", response_model=ModelConfigOut)
 async def admin_get_model_config(request: Request) -> ModelConfigOut:
     admin = await _admin_identity(request)
@@ -657,6 +670,76 @@ async def admin_save_prompt_canary(
         source=view["source"],
     )
     return PromptCanaryOut(**view)
+
+
+@router.get("/agent/features", response_model=FeatureFlagsOut)
+async def my_feature_flags(
+    request: Request,
+    channel: str = Query(default="", max_length=32),
+    region: str = Query(default="", max_length=32),
+    device: str = Query(default="", max_length=32),
+) -> FeatureFlagsOut:
+    """当前用户的开关求值结果；未定义的 key 不出现，客户端按关闭处理。"""
+    identity = await _identity(request)
+    flags, source = await _feature_flags(request).evaluate_all(
+        user_id=identity.user_id, channel=channel, region=region, device=device
+    )
+    return FeatureFlagsOut(flags=flags, source=source)
+
+
+@router.get("/agent/admin/feature-flags", response_model=FeatureFlagListOut)
+async def admin_list_feature_flags(request: Request) -> FeatureFlagListOut:
+    admin = await _admin_identity(request)
+    view = await _feature_flags(request).describe()
+    log_event(admin_log, logging.INFO, "admin.access", admin_id=admin.user_id,
+              scope="feature_flags.read", source=view["source"])
+    return FeatureFlagListOut(**view)
+
+
+@router.put("/agent/admin/feature-flags/{flag_key}", response_model=FeatureFlagOut)
+async def admin_save_feature_flag(
+    flag_key: str, payload: FeatureFlagIn, request: Request
+) -> FeatureFlagOut:
+    """保存并立即生效；其他副本在 feature_flag_cache_ttl_s 内收敛。"""
+    admin = await _admin_identity(request)
+    view = await _feature_flags(request).save(
+        flag_key,
+        enabled=payload.enabled,
+        percent=payload.percent,
+        channels=payload.channels,
+        regions=payload.regions,
+        devices=payload.devices,
+        description=payload.description,
+        updated_by=admin.user_id,
+    )
+    log_event(
+        admin_log,
+        logging.INFO,
+        "admin.feature_flag.update",
+        admin_id=admin.user_id,
+        flag_key=view["key"],
+        enabled=view["enabled"],
+        percent=view["percent"],
+    )
+    return FeatureFlagOut(**view)
+
+
+@router.delete(
+    "/agent/admin/feature-flags/{flag_key}", response_model=FeatureFlagDeleteOut
+)
+async def admin_delete_feature_flag(
+    flag_key: str, request: Request
+) -> FeatureFlagDeleteOut:
+    admin = await _admin_identity(request)
+    view = await _feature_flags(request).delete(flag_key)
+    log_event(
+        admin_log,
+        logging.INFO,
+        "admin.feature_flag.delete",
+        admin_id=admin.user_id,
+        flag_key=view["key"],
+    )
+    return FeatureFlagDeleteOut(**view)
 
 
 @router.get("/agent/admin/sessions", response_model=AdminSessionList)

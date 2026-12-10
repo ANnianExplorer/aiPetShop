@@ -25,6 +25,7 @@ from ..core.circuit import CircuitBreakerLike, create_breaker
 from ..core.errors import AgentError, CircuitOpen, RateLimited
 from ..core.logging import configure_logging, log_event
 from ..core.ratelimit import RateLimiter, create_rate_limiter
+from ..feature_flags import FeatureFlagService, create_feature_flag_store
 from ..graph import build_graph
 from ..graph.prompt_rollout import canary_config_warning
 from ..llm import ChatModel, build_model
@@ -193,6 +194,10 @@ def create_app(
     supervisor = RunSupervisor()
     # 灰度配置始终装配：管理端热改是运行时能力，不依赖是否注入了 model。
     prompt_canary_service = PromptCanaryService(settings, create_canary_store(settings))
+    # 通用功能开关同理：即使当前没有业务消费者，管理端也应能在运行时写入。
+    feature_flag_service = FeatureFlagService(
+        settings, create_feature_flag_store(settings)
+    )
     runner = AgentRunner(
         settings=settings,
         repo=repository,
@@ -298,6 +303,7 @@ def create_app(
             if backend_breaker_owned:
                 await backend_breaker.aclose()
             await prompt_canary_service.aclose()
+            await feature_flag_service.aclose()
             if model_config_service is not None:
                 await model_config_service.aclose()
             elif model is not None and model_owned:
@@ -337,6 +343,7 @@ def create_app(
     app.state.profiles = profile_service
     app.state.model_config = model_config_service
     app.state.prompt_canary = prompt_canary_service
+    app.state.feature_flags = feature_flag_service
     app.state.model_name = model.name if model is not None else None
     app.state.model_source = (
         "injected" if model is not None and not model_owned

@@ -162,10 +162,10 @@ class SqlSchemaConsistencyTest {
     }
 
     @Test
-    @DisplayName("init.sql 的建表数量与合并后的 schema 一致（29 张）")
+    @DisplayName("init.sql 的建表数量与合并后的 schema 一致（30 张）")
     void initTableCountMatchesConsolidatedSchema() throws IOException {
         int count = parseCreateTables(read(SQL_DIR.resolve("init.sql"))).size();
-        assertTrue(count == 29, "init.sql 建表数=" + count + "，期望 29；新增迁移后请同步 init.sql 与本断言");
+        assertTrue(count == 30, "init.sql 建表数=" + count + "，期望 30；新增迁移后请同步 init.sql 与本断言");
     }
 
     @Test

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -124,6 +125,68 @@ class PromptCanaryOut(BaseModel):
     warning: str | None = None
     cache_ttl_s: float
     error: str | None = None
+
+
+_SELECTOR_RE = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,31}$", re.IGNORECASE)
+
+
+class FeatureFlagIn(BaseModel):
+    """管理端写入形状；默认关闭，必须显式打开，避免漏传参数导致误放量。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    percent: int = Field(default=0, ge=0, le=100)
+    channels: list[str] = Field(default_factory=list, max_length=16)
+    regions: list[str] = Field(default_factory=list, max_length=16)
+    devices: list[str] = Field(default_factory=list, max_length=16)
+    description: str = Field(default="", max_length=200)
+
+    @field_validator("channels", "regions", "devices")
+    @classmethod
+    def _check_selectors(cls, values: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in values:
+            value = raw.strip().lower()
+            if not value:
+                continue
+            if not _SELECTOR_RE.fullmatch(value):
+                raise ValueError(
+                    f"选择器取值非法：{raw!r}（仅 a-z0-9_.:-，最长 32）"
+                )
+            cleaned.append(value)
+        return cleaned
+
+
+class FeatureFlagOut(BaseModel):
+    key: str
+    enabled: bool
+    percent: int
+    channels: list[str]
+    regions: list[str]
+    devices: list[str]
+    description: str
+    updated_by: str | None = None
+    update_time: str | None = None
+
+
+class FeatureFlagListOut(BaseModel):
+    flags: list[FeatureFlagOut]
+    source: str
+    cache_ttl_s: float
+    error: str | None = None
+
+
+class FeatureFlagsOut(BaseModel):
+    """普通用户只读求值：只暴露 key → bool 与来源，不泄露管理端元数据。"""
+
+    flags: dict[str, bool]
+    source: str
+
+
+class FeatureFlagDeleteOut(BaseModel):
+    key: str
+    deleted: bool
 
 
 class UsageOut(BaseModel):
