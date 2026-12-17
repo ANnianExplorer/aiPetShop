@@ -48,21 +48,29 @@ def build_handlers(
         session_id = payload.get("session_id")
         message_id = payload.get("message_id")
         run_id = payload.get("run_id")
-        facts = await memory.observe(user_id, slot, text)
-        episode = await memory.record_episode(
-            user_id,
-            slot,
-            text,
-            session_id=str(session_id) if session_id else None,
-            message_id=str(message_id) if message_id else None,
-            run_id=str(run_id) if run_id else None,
+        # S1.58：服务端开关随任务载荷出队；旧载荷缺字段按 true 处理（向后兼容）。
+        facts_on = payload.get("facts", True) is not False
+        episodes_on = payload.get("episodes", True) is not False
+        facts = await memory.observe(user_id, slot, text) if facts_on else []
+        episode = (
+            await memory.record_episode(
+                user_id,
+                slot,
+                text,
+                session_id=str(session_id) if session_id else None,
+                message_id=str(message_id) if message_id else None,
+                run_id=str(run_id) if run_id else None,
+            )
+            if episodes_on
+            else None
         )
         log_event(task_log, logging.INFO, "task memory observed",
                   key=message.key, facts=len(facts),
-                  episode_id=episode.id if episode else None)
+                  episode_id=episode.id if episode else None,
+                  facts_enabled=facts_on, episodes_enabled=episodes_on)
         # 画像必须在事实写完之后重算：放在同一个消费者里，因果顺序天然成立；
-        # 去抖交给 ProfileService（默认 5 分钟内不重复写版本）。
-        if profiles is not None and profiles.should_refresh(user_id, slot):
+        # 去抖交给 ProfileService（默认 5 分钟内不重复写版本）。事实开关关掉时不重算。
+        if facts_on and profiles is not None and profiles.should_refresh(user_id, slot):
             snapshot = await profiles.rebuild(user_id, slot)
             log_event(task_log, logging.INFO, "task profile rebuilt",
                       key=message.key, version=snapshot.version, facts=snapshot.fact_count)

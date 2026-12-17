@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付五刀，S1.45/S1.46/S1.52/S1.56/S1.57；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.26 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭）的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.27 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭/服务端消费 `decide` 与记忆三开关分流）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -106,6 +106,7 @@
 | [plans/s1.55-e2e-memory-model.md](plans/s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e：补 App 记忆写入/删除/刷新空态 + 管理端模型配置 env→db→禁用回退两条真实链路，并把 e2e 模型配置从 `%TEMP%` 改到仓库 `.tmp-` 文件（沙箱 `PermissionError`） | 已完成 |
 | [plans/s1.56-feature-flags.md](plans/s1.56-feature-flags.md) | S1.56 通用功能开关：按 key 的总开关/稳定百分比/渠道·地域·设备清单 + 文件/MySQL 双存储 + 管理端热配置 + 客户端只读求值（D5 第四刀） | 已完成 |
 | [plans/s1.57-feature-flag-ui.md](plans/s1.57-feature-flag-ui.md) | S1.57 功能开关消费端：管理端配置页 CRUD + App 读取 `/agent/features` 门控「我的记忆」入口与路由（D5 第五刀） | 已完成 |
+| [plans/s1.58-server-flag-consumption.md](plans/s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费：`decide()`（未配置走消费点默认、配置后严格求值）+ 记忆三开关分流召回/写入/画像 + 旁路任务载荷；真机库 v2.18→v2.22 迁移（D5 第六刀） | 已完成 |
 
 ### REPORT
 
@@ -168,6 +169,7 @@
 | [reports/2026-12-09-s1.55-e2e-memory-model.md](reports/2026-12-09-s1.55-e2e-memory-model.md) | S1.55 我的记忆与模型配置浏览器 e2e | e2e **5 passed (24.9s)**；App 260 tests + `vue-tsc -b` 0 + build 0；记忆写入/删除/刷新空态与模型配置 env→db→禁用回退真实走通；修掉模型配置写 `%TEMP%` 的 `PermissionError`；backend 未跑（无改动） |
 | [reports/2026-12-10-s1.56-feature-flags.md](reports/2026-12-10-s1.56-feature-flags.md) | S1.56 通用功能开关（D5 第四刀） | 4 个接口 + 文件/MySQL 双存储 + 管理端 CRUD；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**、ruff 全绿；App 未改未跑；MySQL 真机路径未验证 |
 | [reports/2026-12-17-s1.57-feature-flag-ui.md](reports/2026-12-17-s1.57-feature-flag-ui.md) | S1.57 功能开关消费端（D5 第五刀） | App 消费 `/agent/features` 门控「我的记忆」入口与 `/my-memory` 路由 + 管理端开关配置页 CRUD；App **40 files / 272 tests** + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；e2e **7 passed (1.3m)**；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**；真机库 `v2.22` 未执行 |
+| [reports/2026-12-17-s1.58-server-flag-consumption.md](reports/2026-12-17-s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费（D5 第六刀） | `decide()` + 18 例新测试；backend **410 passed + 3 skipped**（未开 DSN/Redis）、只开 MySQL DSN（临时库）**426 passed + 2 skipped**、`ruff` 全绿、`mvn test` **33 例**；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验一致）；App/管理端未改未跑 |
 
 ## 3. 新增文档怎么起头
 

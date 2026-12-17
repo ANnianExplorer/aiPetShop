@@ -144,7 +144,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | **可观测** | 单行 JSON 日志 + `x-request-id` + `/readyz` 四检 + `/metrics`（HTTP/run/工具/token/队列深度/死信深度 8 组指标） | 一条请求从 `run started` 到 `run finished` 能串起来；死信越阈值可直接在 `/metrics` 告警 |
 | **契约** | SSE 五事件（route/tool/delta/done/error）+ `id:` 游标续传 | 断网重连不重放已计费内容 |
 | **文档问答（RAG）** | `doc_file`/`doc_chunk` + 解析（文本/PDF/OCR/视频抽帧）+ 切分/嵌入 + `search_docs` 工具 | 上传疫苗本/体检报告后，回答带 `citation.kind=doc` 可回跳；缺 OCR/ffmpeg 时明确降级并给原因 |
-| **功能开关** | 按 key 的总开关 + 稳定百分比 + 渠道/地域/设备清单（文件/MySQL 双存储，管理端配置页；App 消费端门控「我的记忆」入口与路由） | 运营可按渠道/地域/设备定向放量；未知 key、缺上下文、存储读不到、拉取失败一律关闭，客户端只读布尔 map |
+| **功能开关** | 按 key 的总开关 + 稳定百分比 + 渠道/地域/设备清单（文件/MySQL 双存储，管理端配置页；App 消费端门控「我的记忆」入口与路由；服务端 `decide()` 按开关分流记忆召回/写入/画像） | 运营可按渠道/地域/设备定向放量；未配置的服务端 key 用消费点默认值（记忆三开关默认开），配置后严格求值；App 未知 key、缺上下文、存储读不到、拉取失败一律关闭，客户端只读布尔 map |
 | **宠物画像** | `profile_snapshot` 版本化快照 + 确定性 builder（只读 `confidence≥0.7` 的事实） | 每次事实更新后重算新版本，可 diff；`stale` 显式提示，不静默展示旧值 |
 | **桌宠（H5）** | `derivePetMood` 纯函数（健康分/步数/喂食进度/未读提醒）+ 内联 SVG | 首页右下常驻，可关闭、尊重 `prefers-reduced-motion`；不编造亲密度 |
 | **多副本** | 队列/事件/限流/幂等/熔断共享 MySQL+Redis（熔断需 `CIRCUIT_BACKEND=redis`） | 双副本 `multi_replica_smoke` 8/8；跨副本熔断另见 `test_circuit_shared.py`（真 Redis） |
@@ -217,7 +217,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | aiomysql | 0.3 | 会话 / 消息 / 运行 / 记忆落库 |
 | redis-py | 8.1（RESP2） | 事件存储、限流、旁路任务队列 |
 | ruff | 0.17 | lint 门禁 |
-| pytest + pytest-asyncio | 9.2 / 1.4 | 395 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 392 通过 + 3 跳过） |
+| pytest + pytest-asyncio | 9.2 / 1.4 | 413 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 410 通过 + 3 跳过；只开 MySQL DSN 为 426 通过 + 2 跳过） |
 
 ## 快速开始
 
@@ -234,7 +234,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 ```bash
 cd backend
 
-# 1. 创建数据库并执行初始化脚本（全量 schema，已含 v2.10–v2.21 的表/列/索引；v2.21 仅统一排序规则）
+# 1. 创建数据库并执行初始化脚本（全量 schema，已含 v2.10–v2.22 的表/列/索引，30 表；v2.21 仅统一排序规则）
 mysql -u root -p < sql/init.sql
 
 # 2. (可选) 导入开发种子数据
@@ -258,7 +258,7 @@ cp application-local.yml.example application-local.yml   # 然后改成你的口
 mvn spring-boot:run
 ```
 
-> 已有库升级：不要重跑 `init.sql`（`CREATE TABLE IF NOT EXISTS` 不会补列），按版本顺序执行 `sql/v2.10-agent.sql` … `sql/v2.21-collation-unify.sql`；迁移脚本保留用于升级与历史追溯。全新库不需要再跑迁移。`v2.21` 会把五张历史表 `CONVERT` 到 `utf8mb4_unicode_ci`（会重建表，执行前先备份）。
+> 已有库升级：不要重跑 `init.sql`（`CREATE TABLE IF NOT EXISTS` 不会补列），按版本顺序执行 `sql/v2.10-agent.sql` … `sql/v2.22-agent-feature-flag.sql`；迁移脚本保留用于升级与历史追溯。全新库不需要再跑迁移。`v2.21` 会把五张历史表 `CONVERT` 到 `utf8mb4_unicode_ci`（会重建表，执行前先备份）。真机 `petlumina` 已于 2026-12-17（S1.58）完成 v2.18→v2.22 迁移：27→30 表、0 混用 collation（备份与校验见 `docs/reports/2026-12-17-s1.58-server-flag-consumption.md`）。
 
 **种子数据账号：**
 
@@ -320,7 +320,7 @@ cp .env.example .env
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 后端
-│   ├── sql/                         # 数据库脚本 (init.sql 全量 schema + seed.sql + v2.10–v2.21 增量迁移)
+│   ├── sql/                         # 数据库脚本 (init.sql 全量 schema + seed.sql + v2.10–v2.22 增量迁移)
 │   └── src/main/java/com/petlumina/backend/
 │       ├── annotation/              # 自定义注解 (@AuthCheck, @RateLimiter)
 │       ├── aop/                     # AOP 切面 (权限校验, 限流)
@@ -385,7 +385,7 @@ ai-PetShop/
 ```text
 ai-PetShop/
 ├── backend/                         # Spring Boot 业务真源（13 个用户端 Controller + 8 个管理端）
-│   └── sql/                         # init.sql 全量 schema / seed.sql / v2.10–v2.21 增量迁移
+│   └── sql/                         # init.sql 全量 schema / seed.sql / v2.10–v2.22 增量迁移
 │
 ├── backend-agent/                   # Python Agent 运行时
 │   ├── app/
@@ -399,7 +399,7 @@ ai-PetShop/
 │   │   ├── llm/                     # ChatModel 协议 / OpenAI 兼容实现 / 脚本化桩
 │   │   ├── core/                    # 错误模型 / ID 生成 / 日志 / 熔断 / 限流 / Redis 客户端
 │   │   └── domain/                  # 领域模型 / 事件 / 意图路由
-│   ├── tests/                       # 395 项契约级测试 + 本地桩（Java / LLM）
+│   ├── tests/                       # 413 项契约级测试 + 本地桩（Java / LLM）
 │   ├── evals/                       # 69 条评测用例（routing 15 / safety 6 / memory 48）+ 三套阈值门禁
 │   ├── scripts/                     # 9 个真进程冒烟脚本（含多副本）
 │   ├── Dockerfile                   # 多阶段构建 + 非 root
@@ -415,7 +415,7 @@ ai-PetShop/
 ├── .github/workflows/
 │   ├── deploy.yml                   # App 构建 → GitHub Pages
 │   ├── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
-│   ├── app-ci.yml                   # App：vue-tsc + vitest（260 例）+ build
+│   ├── app-ci.yml                   # App：vue-tsc + vitest（272 例）+ build
 │   ├── web-ci.yml                   # 管理端：vue-tsc + build
 │   └── backend-ci.yml               # Java：mvn test（33 例）
 │
@@ -434,7 +434,7 @@ cd backend-agent
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 # 可选：设置 Redis 后 tests/test_circuit_shared.py 会额外跑跨副本熔断真机用例（用 DB 15）
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
-.venv\Scripts\python -m pytest            # 两者都不设：392 passed + 3 skipped（本轮实测）；开启 DSN/Redis 的变体本轮未复跑
+.venv\Scripts\python -m pytest            # 两者都不设：410 passed + 3 skipped（本轮实测）；只开 MySQL DSN（临时库）：426 passed + 2 skipped；Redis 变体未复跑
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -460,7 +460,7 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 
 文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引），
 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md)，
-**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条，剩 6 条；卫生债 E1–E13 已清零）。
+**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10，剩 6 条：B1、C5、D1、D2、D3、D10；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾）。
 
 ## 更新日志
 
@@ -504,8 +504,9 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 - DONE 暴露提示词版本（S1.52，D5 第三刀）：`done` 增 `prompt_version`/`prompt_canary`；事件日志回放原样保留，`replay_mode="from_db"` 只在 assistant `run_id` 匹配本 run 时回填，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型，不做 A/B 展示；SPEC v1.24 + I53
 - 排序规则统一（S1.54）：v2.13–v2.16 建的五张表（`notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk`）在默认 0900 的库上会继承 `utf8mb4_0900_ai_ci`，与基础表的 `utf8mb4_unicode_ci` 混用；新增 `v2.21` 逐表 `CONVERT`（可重复执行）+ 建表显式 `COLLATE` + 3 例静态守卫（全 SQL 目录禁 0900）。本机 MySQL 临时库演练：0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（15 个非 unicode 列），跑两遍 v2.21 后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表全部显式 unicode；`mvn test` 33 例全绿
 - 功能开关消费端（S1.57，D5 第五刀）：管理端新增功能开关配置页（列表/新建/编辑/删除 + 前端校验）；App 读取 `/agent/features` 并缓存到 Pinia（上下文 `channel=app`、region=浏览器语言小写、device 粗指针 mobile/desktop；失败关闭、并发去重、登出 reset + 代次防在途回填）；`app.memory_entry` 控制个人中心「我的记忆」入口与 `/my-memory` 路由，关闭/失败时直达 URL 重定向 `/profile`；SPEC v1.26
-- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、46 份 PLAN、57 份 REPORT（见 `docs/README.md`）
-- 验收：392 passed + 3 skipped（未开 DSN/Redis，本轮实测；开启外部依赖的变体本轮未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 40 files / 272 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.57 7/7（1.3m，管理端开关 CRUD 与 App 隐藏/重定向真实执行）、`ruff` 全绿、`mvn test` 33 例
+- 功能开关服务端消费与真机库迁移（S1.58，D5 第六刀/收尾）：新增 `FeatureFlagService.decide()`（未配置走消费点默认值、配置后严格按 6.12.2 求值）与 `SERVER_FLAGS` 记忆三开关（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile` 默认 true）；run 开始求值一次并固定（在途 run 用启动快照、下一次 run 见热改、DELETE 回默认、异常/未注入回默认不阻断）；关 facts 跳事实召回/写入/画像重算，关 episodes 跳情景召回/写入，关 profile 只跳画像注入；旁路 `agent.memory.observe` 载荷带 `facts`/`episodes`（旧载荷缺字段按 true 兼容），`run started` 日志带 `flags`；SPEC v1.27 + 6.12.6 + I55；真机 `petlumina` 完成 v2.18→v2.22（27→30 表、5 表 collation 统一、备份 sha256 `2C95C69C…C9ED95` + 行数/CHECKSUM 一致 + `s158.smoke` 冒烟）
+- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、48 份 PLAN、58 份 REPORT（见 `docs/README.md`）
+- 验收：410 passed + 3 skipped（未开 DSN/Redis，本轮实测）、只开 MySQL DSN（临时库）426 passed + 2 skipped（共 413 项）、69 条评测与 9 个真进程冒烟/真实模型冒烟为 S1.57 历史数据本轮未重跑、App 40 files / 272 tests 与 管理端 build 与 e2e 7/7 为 S1.57 结果本轮未改未跑、`ruff` 全绿、`mvn test` 33 例、真机库迁移 27→30 表且 0 混用 collation
 
 ### v2.7 (2026-06-03)
 

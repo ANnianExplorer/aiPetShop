@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.26
+# 规格：Agent Runtime HTTP/SSE 契约 v1.27
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-17（v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-17（v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -523,6 +523,26 @@ meta        { factWatermark, builtAt }
 5. **非权限边界**：开关只控制入口与页面可见性，不保护数据；`/agent/memory/me` 仍按登录用户鉴权。
 6. **管理端页面**：`/agent/feature-flags` 通过 6.12.1 的三个管理接口做列表/新建/编辑/删除，前端校验与 6.12.3 一致；保存即生效（本副本立即，其他副本按 TTL 收敛）。
 
+### 6.12.6 服务端消费约定（S1.58）
+
+服务端业务在 run 内直接消费开关，不经过 `GET /agent/features`（那是给客户端的，未知 key 一律 false）。规则：
+
+1. **消费点与默认值**：服务端消费的 key 登记在 `app/feature_flags/consumption.py` 的 `SERVER_FLAGS`（`ServerFlag(key, default, description)`），只做声明，不自动落库、不创建配置。初始三项都是记忆能力且默认 `true`（存量能力默认开；将来新增服务端消费点默认 `false`）：
+   - `agent.memory.facts`（默认 `true`）：长期事实召回、写入，以及事实写入后触发画像重建；
+   - `agent.memory.episodes`（默认 `true`）：情景往事召回与写入；
+   - `agent.memory.profile`（默认 `true`）：画像（风险/待办）上下文注入。
+2. **求值**：每次 run 在分类/读历史前用 `FeatureFlagService.decide(flag_key, *, user_id, channel, region="", device="", default=...)` 把全部 `SERVER_FLAGS` 求值一次得到快照。`user_id` 为登录用户，`channel` 取 `ChatRequest.channel`（`app|web|internal`，默认 `app`），`region`/`device` 传空（服务端无这两个上下文；若配置了对应允许清单，按 6.12.2 未命中关闭）。`decide` 返回 `FlagDecision(key, enabled, default, configured, source)`：key 不在快照中 → `enabled=default`、`configured=false`；在快照中 → 严格按 6.12.2 求值，`configured=true`，`default` 不参与（例如配置了 `enabled=false`、`percent=0` 或渠道不匹配，即使默认 `true` 也关闭）。
+3. **何时生效**：快照在 run 开始时求值一次并随 run 固定；在途 run 不受管理端热改影响，下一次新 run 看到最新配置（其他副本按 6.12.4 的 TTL 收敛）。DELETE 配置后该 key 回到未配置状态，重新走消费点默认值。
+4. **失败模式**：`FeatureFlagService` 未注入或 `decide` 抛异常 → 该 key 回落到消费点默认值并打 WARNING `feature flag decision failed`（`flag_key`、`error`），不阻断对话；存储读失败沿用 6.12.4（保留最后好值；冷启动未读到过按未配置 → 默认值）。
+5. **开关关闭时的行为**：
+   - `agent.memory.facts=false`：本轮不召回长期事实（`memory_lines=[]`）、不写入新事实、旁路消费者也不重算画像；不删除存量事实与画像快照。
+   - `agent.memory.episodes=false`：本轮不召回情景往事（`episode_lines=[]`）、不写入新情景。
+   - `agent.memory.profile=false`：本轮不注入画像上下文（`profile_lines=[]`）；只关注入，不关画像生成本身（事实写入后的画像重建仍由 `agent.memory.facts` 控制）。
+   - 三者都关：对话照常完成（路由、历史、提示词、模型调用、消息落库不受影响），只是不读不写任何记忆。
+6. **旁路任务载荷**：`agent.memory.observe` 任务 payload 在原有字段外带 `facts`/`episodes` 布尔快照。消费者缺字段按 `true` 处理（旧载荷/旧生产者向后兼容），再按值分别执行 `observe`、`record_episode`；`facts=false` 时不触发 `profiles.rebuild`，`episodes=false` 时不写情景。inline 回退路径同样按这两个值分别执行；两者都关时不入队、不写入。
+7. **观测**：`run started` 日志带 `flags`（`{key: bool}`，本轮三项的最终结果）；任务日志 `task memory observed` 带 `facts_enabled`/`episodes_enabled`。
+8. **非权限边界**：开关只控制记忆的读取与写入路径，不是鉴权/数据访问边界；`/agent/memory/me` 等接口的登录用户隔离与管理员审计不变。管理端功能开关页无需新增字段。
+
 ## 7. 不变量（必须永远成立）
 
 | 编号 | 断言 | 验证 |
@@ -582,6 +602,7 @@ meta        { factWatermark, builtAt }
 | I52 | 管理端会话详情的消息带 `meta`：assistant 的 `prompt_version`/`prompt_canary` 与实际 system 一致，用户/历史消息为 `{}`；App 消息回读仍不返回 `meta` | `test_admin.py::test_admin_detail_has_messages_and_steps`、`test_repository_contract.py::test_message_meta_roundtrip`、`test_api.py::test_session_messages_roundtrip` |
 | I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶 | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
 | I54 | 功能开关求值确定且失败关闭：同一 `(key,user_id,channel,region,device)` 恒定；未知 key/未启用/`percent=0` 为 false；清单非空而上下文缺失为 false；存储从未读到过时全 false，配置错误不阻断启动与对话 | `test_feature_flags.py`（`stable_bucket` 确定性、`evaluate_*` 顺序、冷启动 `unavailable`） |
+| I55 | 服务端开关消费：未配置的 key 用消费点默认值（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile` 默认 true），配置后严格按 6.12.2 求值且默认值不参与；每个 run 只求值一次、在途 run 用启动快照、下一次 run 见热改；`decide` 异常/服务未注入回默认值不阻断对话；关 facts/episodes/profile 各自只跳对应召回与写入（facts 关时不重算画像）；旁路任务载荷带 `facts`/`episodes`，旧载荷缺字段按 true 兼容 | `test_server_flag_consumption.py`（`test_decide_*`、`test_facts_flag_off_*`、`test_episodes_flag_off_*`、`test_profile_flag_off_*`、`test_all_memory_flags_off_*`、`test_channel_targeting_*`、`test_hot_change_*`、`test_inflight_run_*`、`test_consumer_*`、`test_task_payload_*`） |
 
 ## 8. 验收用例（可执行）
 
@@ -590,7 +611,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 395 项：本轮（2026-12-10，未开 DSN/Redis）392 passed + 3 skipped；开启外部依赖的变体未在本轮复跑
+.\.venv\Scripts\python -m pytest              # 413 项：本轮（2026-12-17，未开 DSN/Redis）410 passed + 3 skipped；只开 MySQL DSN（临时库）426 passed + 2 skipped；Redis 变体未复跑
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -635,3 +656,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.24 | 2026-12-06 | **done 新增字段**：`prompt_version`/`prompt_canary` 暴露本次 run 实际 system 版本与金丝雀命中；事件日志回放原样保留；from_db 回放改用 run 自身 session，只在 assistant `run_id` 匹配时回填 `message_id`/版本，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型、不做展示；增 I53；验收 378 passed + 3 skipped（未开 DSN/Redis，本轮实测）、ruff 全绿、App 37 files / 260 tests + build 0（BACKLOG D5 第三刀 / S1.52） |
 | v1.25 | 2026-12-10 | 增 6.12 通用功能开关：`GET /agent/features` 与管理员 `GET/PUT/DELETE /agent/admin/feature-flags`；按 key 的总开关、稳定百分比、渠道/地域/设备允许清单；文件/MySQL 双存储、保存即生效、TTL 收敛、读失败保留最后好值/冷启动失败关闭；新增表 `agent_feature_flag`（`v2.22`）；增 I54；验收 392 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 33 例、ruff 全绿（BACKLOG D5 第四刀 / S1.56） |
 | v1.26 | 2026-12-17 | **无接口形状变更**：增 6.12.5 客户端消费约定——App 上下文口径、响应校验、失败关闭、`app.memory_entry` 入口与路由门控、非权限边界、管理端配置页；验收 App 40 files / 272 tests + `vue-tsc -b` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、backend 392 passed + 3 skipped（未开 DSN/Redis）、`mvn test` 33 例、e2e 7 passed（BACKLOG D5 第五刀 / S1.57） |
+| v1.27 | 2026-12-17 | **无接口形状变更**：增 6.12.6 服务端消费约定——`FeatureFlagService.decide()`（未配置走消费点默认、配置后严格 6.12.2）、`SERVER_FLAGS` 登记记忆三开关（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile`，存量默认 true）、每 run 一次快照、异常回默认、召回/写入/画像注入与旁路任务载荷按开关分流（旧载荷缺字段按 true）、`run started` 日志带 `flags`；增 I55；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验）；验收 backend-agent 410 passed + 3 skipped（未开 DSN/Redis，本轮实测）、只开 MySQL DSN（临时库）426 passed + 2 skipped、共 413 项、`mvn test` 33 例、`ruff` 全绿（BACKLOG D5 第六刀 / S1.58） |

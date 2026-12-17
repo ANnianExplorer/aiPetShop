@@ -25,6 +25,13 @@ from ..core.metrics import RUNS, TOKENS, metrics
 from ..domain.events import Event, EventType
 from ..domain.models import Message, Role, Run, RunStatus, StepKind, Usage, dedupe_citations
 from ..domain.router import classify
+from ..feature_flags.consumption import (
+    FLAG_MEMORY_EPISODES,
+    FLAG_MEMORY_FACTS,
+    FLAG_MEMORY_PROFILE,
+    SERVER_FLAGS,
+)
+from ..feature_flags.service import FeatureFlagService
 from ..graph.prompt_rollout import choose_prompt
 from ..llm.base import ChatModel
 from ..memory import MemoryService
@@ -89,6 +96,7 @@ class AgentRunner:
         profiles: ProfileService | None = None,
         supervisor: RunSupervisor | None = None,
         prompt_canary: PromptCanaryService | None = None,
+        feature_flags: FeatureFlagService | None = None,
     ) -> None:
         self._settings = settings
         self._repo = repo
@@ -101,6 +109,7 @@ class AgentRunner:
         self._profiles = profiles
         self._supervisor = supervisor or RunSupervisor()
         self._prompt_canary = prompt_canary
+        self._feature_flags = feature_flags
 
     def reconfigure(self, *, model: ChatModel | None, graph: Any) -> None:
         """管理端切换模型后热替换。
@@ -203,6 +212,12 @@ class AgentRunner:
 
         started = time.perf_counter()
         user_id_var.set(caller.user_id)
+        # S1.58：本轮的记忆开关只在这里求值一次；在途 run 用启动时的快照，
+        # 管理端热改只影响之后的新 run。求值异常 / 未注入一律回落到消费点默认值。
+        flags = await self._server_flags(caller.user_id, cmd.channel)
+        memory_facts_on = flags[FLAG_MEMORY_FACTS]
+        memory_episodes_on = flags[FLAG_MEMORY_EPISODES]
+        memory_profile_on = flags[FLAG_MEMORY_PROFILE]
         decision = classify(cmd.message)
         run_id: str | None = None
         terminal = False
@@ -234,9 +249,13 @@ class AgentRunner:
                     return
 
             history = await self._repo.history(session.id, self._settings.history_limit)
-            memory_lines = await self._recall(caller.user_id, cmd.pet_id)
-            episode_lines = await self._episode_recall(
-                caller.user_id, cmd.pet_id, cmd.message
+            memory_lines = (
+                await self._recall(caller.user_id, cmd.pet_id) if memory_facts_on else []
+            )
+            episode_lines = (
+                await self._episode_recall(caller.user_id, cmd.pet_id, cmd.message)
+                if memory_episodes_on
+                else []
             )
             user_message = await self._repo.add_message(
                 Message(id="", session_id=session.id, role=Role.USER, content=cmd.message)
@@ -287,6 +306,7 @@ class AgentRunner:
                 prompt_version=prompt.version,
                 prompt_canary=prompt.canary,
                 prompt_bucket=prompt.bucket,
+                flags=flags,
             )
 
             yield await self._record(
@@ -303,6 +323,11 @@ class AgentRunner:
                 ),
             )
 
+            profile_lines = (
+                await self._profile_context(caller.user_id, cmd.pet_id)
+                if memory_profile_on
+                else []
+            )
             state: dict[str, Any] = {
                 "question": cmd.message,
                 "channel": cmd.channel,
@@ -313,7 +338,7 @@ class AgentRunner:
                 "history": history,
                 "memory_lines": memory_lines,
                 "episode_lines": episode_lines,
-                "profile_lines": await self._profile_context(caller.user_id, cmd.pet_id),
+                "profile_lines": profile_lines,
                 "system_prompt": prompt.text,
                 "prompt_version": prompt.version,
                 "citations": [],
@@ -425,6 +450,8 @@ class AgentRunner:
                 session_id=session.id,
                 message_id=user_message.id,
                 run_id=run_id,
+                facts=memory_facts_on,
+                episodes=memory_episodes_on,
             )
 
             yield await self._record(
@@ -542,6 +569,33 @@ class AgentRunner:
         )
 
     # ------------------------------------------------------------------ 记忆
+    async def _server_flags(self, user_id: str, channel: str) -> dict[str, bool]:
+        """服务端消费的开关快照（S1.58）：每个 run 只求值一次，失败绝不阻断对话。"""
+        flags: dict[str, bool] = {}
+        for spec in SERVER_FLAGS:
+            if self._feature_flags is None:
+                flags[spec.key] = spec.default
+                continue
+            try:
+                decision = await self._feature_flags.decide(
+                    spec.key,
+                    user_id=user_id,
+                    channel=channel,
+                    default=spec.default,
+                )
+            except Exception as exc:  # 开关是增强项：求值异常走默认值
+                log_event(
+                    run_log,
+                    logging.WARNING,
+                    "feature flag decision failed",
+                    flag_key=spec.key,
+                    error=type(exc).__name__,
+                )
+                flags[spec.key] = spec.default
+                continue
+            flags[spec.key] = decision.enabled
+        return flags
+
     async def _recall(self, user_id: str, pet_id: str | None) -> list[str]:
         if self._memory is None:
             return []
@@ -576,9 +630,11 @@ class AgentRunner:
         session_id: str | None = None,
         message_id: str | None = None,
         run_id: str | None = None,
+        facts: bool = True,
+        episodes: bool = True,
     ) -> None:
         """记忆写入走旁路队列：不占响应时间；队列不可用时退回同步，绝不丢。"""
-        if self._memory is None:
+        if self._memory is None or (not facts and not episodes):
             return
         if self._tasks is not None:
             try:
@@ -592,22 +648,26 @@ class AgentRunner:
                         "session_id": session_id,
                         "message_id": message_id,
                         "run_id": run_id,
+                        "facts": facts,
+                        "episodes": episodes,
                     },
                 )
                 return
             except TaskQueueFull:
                 log_event(memory_log, logging.WARNING, "task queue full, memory inline")
         with contextlib.suppress(Exception):
-            await self._memory.observe(user_id, pet_id, text)
-        with contextlib.suppress(Exception):
-            await self._memory.record_episode(
-                user_id,
-                pet_id,
-                text,
-                session_id=session_id,
-                message_id=message_id,
-                run_id=run_id,
-            )
+            if facts:
+                await self._memory.observe(user_id, pet_id, text)
+        if episodes:
+            with contextlib.suppress(Exception):
+                await self._memory.record_episode(
+                    user_id,
+                    pet_id,
+                    text,
+                    session_id=session_id,
+                    message_id=message_id,
+                    run_id=run_id,
+                )
 
     async def _profile_context(self, user_id: str, pet_id: str | None) -> list[str]:
         """画像只贡献「风险 / 待办」两行；没有画像或读失败都不影响对话。"""

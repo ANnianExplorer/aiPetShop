@@ -37,6 +37,21 @@ class FeatureFlag:
     update_time: str | None = None
 
 
+@dataclass(frozen=True)
+class FlagDecision:
+    """服务端消费一次开关求值的结果（S1.58 D5 第六刀）。
+
+    - `configured=false`：快照里没有这个 key，走了消费点声明的 `default`；
+    - `configured=true`：严格按 6.12.2 求值，未命中即 `enabled=false`（`default` 不参与）。
+    """
+
+    key: str
+    enabled: bool
+    default: bool
+    configured: bool
+    source: str
+
+
 def normalize_key(value: str) -> str:
     key = value.strip().lower()
     if not _KEY_RE.fullmatch(key):

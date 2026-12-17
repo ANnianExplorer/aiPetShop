@@ -21,6 +21,7 @@ from ..core.errors import InvalidRequest, NotFound
 from .evaluation import evaluate_flag
 from .models import (
     FeatureFlag,
+    FlagDecision,
     normalize_description,
     normalize_key,
     normalize_selectors,
@@ -76,6 +77,43 @@ class FeatureFlagService:
         if flag is None:
             return False
         return evaluate_flag(flag, user_id=user_id, channel=channel, region=region, device=device)
+
+    async def decide(
+        self,
+        flag_key: str,
+        *,
+        user_id: str,
+        channel: str = "",
+        region: str = "",
+        device: str = "",
+        default: bool = False,
+    ) -> FlagDecision:
+        """服务端业务消费（S1.58）：未配置走消费点默认值，配置了严格按 6.12.2 求值。
+
+        与 `evaluate()` 的差别只在「key 不在快照里」：`evaluate()` 一律 false（客户端
+        失败关闭），`decide()` 返回调用方声明的 `default`（存量能力默认开、新能力默认关）。
+        存储读失败时 `snapshot()` 已兜底（保留上一次好值 / 冷启动空集合→default）。
+        """
+        key = normalize_key(flag_key)
+        flags, source = await self.snapshot()
+        flag = flags.get(key)
+        if flag is None:
+            return FlagDecision(
+                key=key,
+                enabled=bool(default),
+                default=bool(default),
+                configured=False,
+                source=source,
+            )
+        return FlagDecision(
+            key=key,
+            enabled=evaluate_flag(
+                flag, user_id=user_id, channel=channel, region=region, device=device
+            ),
+            default=bool(default),
+            configured=True,
+            source=source,
+        )
 
     async def evaluate_all(
         self,

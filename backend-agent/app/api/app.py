@@ -210,6 +210,7 @@ def create_app(
         profiles=profile_service,
         supervisor=supervisor,
         prompt_canary=prompt_canary_service,
+        feature_flags=feature_flag_service,
     )
     rate_limiter = limiter or create_rate_limiter(settings)
 
