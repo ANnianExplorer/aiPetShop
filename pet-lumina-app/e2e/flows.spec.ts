@@ -139,6 +139,88 @@ test.describe('管理端', () => {
     await expect(page.getByText('已禁用数据库配置，运行时回退环境变量')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('数据库配置已禁用，当前使用环境变量兜底')).toBeVisible()
   })
+
+  test('管理员：功能开关 → 新建 → 编辑 → 删除', async ({ page }) => {
+    await page.goto('/#/login', { waitUntil: 'domcontentloaded' })
+    await page.getByTestId('admin-login-phone').fill('13900000000')
+    await page.getByTestId('admin-login-password').fill('admin123')
+    await page.getByTestId('admin-login-submit').click()
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 })
+
+    await page.goto('/#/agent/feature-flags', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('feature-flags-page')).toBeVisible()
+    const table = page.getByTestId('feature-flag-table')
+    const rows = table.locator('tr.feature-flag-row')
+
+    // e2e 栈预置 app.memory_entry 打开，供前面的记忆用例使用。
+    const preset = rows.filter({ hasText: 'app.memory_entry' })
+    await expect(preset).toHaveCount(1)
+    await expect(preset).toContainText('启用')
+    await expect(preset).toContainText('100%')
+
+    await page.getByRole('textbox', { name: '开关 key' }).fill('e2e.smoke')
+    // Element Plus 的 switch 原生 input 不可见，点击外层可见控件。
+    await page.locator('.el-switch').click()
+    await page.getByRole('spinbutton', { name: '放量比例（%）' }).fill('100')
+    await page.getByRole('textbox', { name: '渠道清单（channels）' }).fill('app, web')
+    await page.getByRole('textbox', { name: '说明' }).fill('e2e 新建开关')
+    await page.getByTestId('feature-flag-save').click()
+    await expect(page.getByText('已创建功能开关「e2e.smoke」')).toBeVisible({ timeout: 15_000 })
+
+    const created = rows.filter({ hasText: 'e2e.smoke' })
+    await expect(created).toHaveCount(1)
+    await expect(created).toContainText('启用')
+    await expect(created).toContainText('app, web')
+    await expect(created).toContainText('e2e 新建开关')
+
+    await created.getByTestId('feature-flag-edit').click()
+    await expect(page.getByText('编辑开关 · e2e.smoke')).toBeVisible()
+    await page.locator('.el-switch').click()
+    await page.getByRole('textbox', { name: '说明' }).fill('e2e 已停用')
+    await page.getByTestId('feature-flag-save').click()
+    await expect(page.getByText('已更新功能开关「e2e.smoke」')).toBeVisible({ timeout: 15_000 })
+
+    const edited = rows.filter({ hasText: 'e2e.smoke' })
+    await expect(edited).toHaveCount(1)
+    await expect(edited).toContainText('停用')
+    await expect(edited).toContainText('e2e 已停用')
+
+    await edited.getByTestId('feature-flag-delete').click()
+    await page.locator('.el-message-box').getByRole('button', { name: '删除' }).click()
+    await expect(page.getByText('已删除功能开关「e2e.smoke」')).toBeVisible({ timeout: 15_000 })
+    await expect(rows.filter({ hasText: 'e2e.smoke' })).toHaveCount(0)
+  })
+})
+
+test('App：功能开关删除后隐藏「我的记忆」入口并拦截直达路由', async ({ page }) => {
+  // 先由管理员删除 app.memory_entry，验证 App 端 fail-closed。
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${ADMIN_URL}/#/login`, { waitUntil: 'domcontentloaded' })
+  await page.getByTestId('admin-login-phone').fill('13900000000')
+  await page.getByTestId('admin-login-password').fill('admin123')
+  await page.getByTestId('admin-login-submit').click()
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 })
+  await page.goto(`${ADMIN_URL}/#/agent/feature-flags`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('feature-flags-page')).toBeVisible()
+
+  const rows = page.getByTestId('feature-flag-table').locator('tr.feature-flag-row')
+  const preset = rows.filter({ hasText: 'app.memory_entry' })
+  await expect(preset).toHaveCount(1)
+  await preset.getByTestId('feature-flag-delete').click()
+  await page.locator('.el-message-box').getByRole('button', { name: '删除' }).click()
+  await expect(page.getByText('已删除功能开关「app.memory_entry」')).toBeVisible({ timeout: 15_000 })
+  await expect(rows.filter({ hasText: 'app.memory_entry' })).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginApp(page, '13800001003')
+  await page.goto(`${APP_URL}/#/profile`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('系统设置', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '我的记忆' })).toHaveCount(0)
+
+  // 直达 URL 也由路由守卫重定向回个人中心。
+  await page.goto(`${APP_URL}/#/my-memory`, { waitUntil: 'domcontentloaded' })
+  await expect(page).toHaveURL(/#\/profile/, { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: '我的记忆' })).toHaveCount(0)
 })
 
 test('App：429 → 提示「请求太频繁」+ 重试按钮', async ({ page }) => {

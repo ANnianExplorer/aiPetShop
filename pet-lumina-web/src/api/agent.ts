@@ -267,6 +267,54 @@ export function saveAdminPromptCanary(
   return agent.put('/agent/admin/prompt-canary', payload)
 }
 
+export interface AdminFeatureFlag {
+  key: string
+  enabled: boolean
+  percent: number
+  channels: string[]
+  regions: string[]
+  devices: string[]
+  description: string
+  updated_by: string | null
+  update_time: string | null
+}
+
+export interface AdminFeatureFlagList {
+  flags: AdminFeatureFlag[]
+  source: string
+  cache_ttl_s: number
+  error: string | null
+}
+
+export interface AdminFeatureFlagPayload {
+  enabled: boolean
+  percent: number
+  channels: string[]
+  regions: string[]
+  devices: string[]
+  description: string
+}
+
+export interface AdminFeatureFlagDeleteResult {
+  key: string
+  deleted: boolean
+}
+
+export function getAdminFeatureFlags(): Promise<AdminFeatureFlagList> {
+  return agent.get('/agent/admin/feature-flags')
+}
+
+export function saveAdminFeatureFlag(
+  flagKey: string,
+  payload: AdminFeatureFlagPayload,
+): Promise<AdminFeatureFlag> {
+  return agent.put(`/agent/admin/feature-flags/${encodeURIComponent(flagKey)}`, payload)
+}
+
+export function deleteAdminFeatureFlag(flagKey: string): Promise<AdminFeatureFlagDeleteResult> {
+  return agent.delete(`/agent/admin/feature-flags/${encodeURIComponent(flagKey)}`)
+}
+
 export function listAdminSessions(params: {
   page: number
   page_size: number

@@ -146,6 +146,12 @@ const routes = [
         meta: { title: '提示词灰度' },
       },
       {
+        path: 'agent/feature-flags',
+        name: 'agentFeatureFlags',
+        component: () => import('@/views/agent/FeatureFlags.vue'),
+        meta: { title: '功能开关' },
+      },
+      {
         path: 'agent/memory',
         name: 'agentMemory',
         component: () => import('@/views/agent/Memory.vue'),

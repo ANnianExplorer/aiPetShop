@@ -144,7 +144,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | **可观测** | 单行 JSON 日志 + `x-request-id` + `/readyz` 四检 + `/metrics`（HTTP/run/工具/token/队列深度/死信深度 8 组指标） | 一条请求从 `run started` 到 `run finished` 能串起来；死信越阈值可直接在 `/metrics` 告警 |
 | **契约** | SSE 五事件（route/tool/delta/done/error）+ `id:` 游标续传 | 断网重连不重放已计费内容 |
 | **文档问答（RAG）** | `doc_file`/`doc_chunk` + 解析（文本/PDF/OCR/视频抽帧）+ 切分/嵌入 + `search_docs` 工具 | 上传疫苗本/体检报告后，回答带 `citation.kind=doc` 可回跳；缺 OCR/ffmpeg 时明确降级并给原因 |
-| **功能开关** | 按 key 的总开关 + 稳定百分比 + 渠道/地域/设备清单（文件/MySQL 双存储，管理端热配置） | 运营可按渠道/地域/设备定向放量；未知 key、缺上下文、存储读不到一律关闭，客户端只读布尔 map |
+| **功能开关** | 按 key 的总开关 + 稳定百分比 + 渠道/地域/设备清单（文件/MySQL 双存储，管理端配置页；App 消费端门控「我的记忆」入口与路由） | 运营可按渠道/地域/设备定向放量；未知 key、缺上下文、存储读不到、拉取失败一律关闭，客户端只读布尔 map |
 | **宠物画像** | `profile_snapshot` 版本化快照 + 确定性 builder（只读 `confidence≥0.7` 的事实） | 每次事实更新后重算新版本，可 diff；`stale` 显式提示，不静默展示旧值 |
 | **桌宠（H5）** | `derivePetMood` 纯函数（健康分/步数/喂食进度/未读提醒）+ 内联 SVG | 首页右下常驻，可关闭、尊重 `prefers-reduced-motion`；不编造亲密度 |
 | **多副本** | 队列/事件/限流/幂等/熔断共享 MySQL+Redis（熔断需 `CIRCUIT_BACKEND=redis`） | 双副本 `multi_replica_smoke` 8/8；跨副本熔断另见 `test_circuit_shared.py`（真 Redis） |
@@ -449,9 +449,9 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
 前端：
 
 ```bash
-cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（260 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化 / 全站亮色与暗色对比度审计）
+cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（272 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 功能开关与入口门控 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化 / 全站亮色与暗色对比度审计）
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
-cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，五条 e2e（S1.55 补记忆与模型配置）
+cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，七条 e2e（S1.57 补功能开关 CRUD 与 App 入口/路由门控）
 
 cd backend && mvn test                            # 后端单测 33 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫 6 例）
 ```
@@ -485,7 +485,7 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 - 提示词版本化（S1.28）：`SYSTEM_PROMPT` 从 `nodes.py` 的字面量搬到 `app/graph/prompts.py` 的版本登记表（当前 `2026-11-15.1`，270 字）+ 手写冻结 sha256——原地改正文会让单测红；每轮 run 的 assistant `meta` 与 `run finished` 日志都带 `prompt_version`，回答风格变了能对上是哪一版
 - 记忆入口（S1.30）：App 个人中心 →「我的记忆」（`/my-memory`），把「通用 + 每只宠物」的事实并发拉取后合并展示，支持范围筛选、单条删除（二次确认）与聚合导出 JSON——B7 的后端能力终于有了用户入口
 - 容量上限（S1.31）：单实例 30–150 并发分级压测（每档 300 请求），140 并发首 token P95 2994ms 达标、150 并发两次 3100/3202ms 超限（错误率 0%）；顺带修掉 `--requests < 最大档位` 时并发被封顶的压测协议缺陷
-- 浏览器 e2e（S1.32）：Playwright + 系统 Edge + 固定桩，`scripts/e2e-stack.ps1` 一条命令起停五个进程；五条真实链路（App 登录→对话→引用回跳、我的记忆写入/删除、管理员会话详情、管理员模型配置测试/保存/禁用回退、429 提示+重试）5/5 通过，24.9s；S1.51 修掉本机模型配置污染，S1.55 补两条页面链路并把 e2e 模型配置改到仓库 `.tmp-` 文件（Python 子进程在沙箱下写 `%TEMP%` 被拒）
+- 浏览器 e2e（S1.32）：Playwright + 系统 Edge + 固定桩，`scripts/e2e-stack.ps1` 一条命令起停五个进程；五条真实链路（App 登录→对话→引用回跳、我的记忆写入/删除、管理员会话详情、管理员模型配置测试/保存/禁用回退、429 提示+重试）5/5 通过，24.9s；S1.51 修掉本机模型配置污染，S1.55 补两条页面链路并把 e2e 模型配置改到仓库 `.tmp-` 文件（Python 子进程在沙箱下写 `%TEMP%` 被拒）；S1.57 再补管理端功能开关 CRUD 与 App 开关隐藏/路由重定向，7/7 通过（1.3m）
 - 情景记忆（S1.34）：`memory_episode` 从「只建表」变为可用——对话规则抽取 10 类事件（洗澡/驱虫/疫苗/体检/就医/绝育/美容/剪指甲/呕吐/腹泻），按 `(user_id, source_message_id)` 幂等；召回用类型命中 + 字符重叠 + 新鲜度（阈值 0.50，最多 3 条）注入 system；新增往事列表/删除接口，导出升 v2；「上周给豆豆洗澡了」→「上次洗澡是什么时候」有集成用例
 - 对话页无障碍（S1.35）：回复开始/完成走独立 `role="status"` 播报（不逐片念 delta）、消息区带名称与 `aria-busy`、错误条 `role="alert"`、标题改 `h1`、输入框由免责说明描述；历史面板 `aria-modal` + `Tab` 圈定 + `Esc` 关闭 + 焦点归还触发按钮；新增 6 条 DOM 层验收用例
 - 错误码三语化（S1.36）：Agent 的稳定 `error.code` 不再被丢弃——`rate_limited`/`circuit_open` 等 14 个 code 与 HTTP 401/403/404/408/429/5xx 统一映射到 `agentError.*`，`retry_after_s` 显示「N 秒后再试」（向上取整）；未知 code 才回退服务端 message，空 message 有兜底；对话页上传/发送/SSE 与「我的记忆」删除共用同一套文案
@@ -503,8 +503,9 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 - 提示词灰度热配置（S1.46，D5 第二刀）：管理端新增「提示词灰度」页与 `GET/PUT /agent/admin/prompt-canary`——管理员可在运行时改金丝雀版本与比例，保存后本副本下一次 run 生效、多副本在 TTL（默认 5s）内收敛，无需重启；DB 行优先于 env，`percent=0` 是显式关闭，未知版本/等于稳定版/越界分别 400/400/422；存储故障保留上一次好值，不阻断对话；新增单行表 `agent_prompt_canary`（`v2.20`）
 - DONE 暴露提示词版本（S1.52，D5 第三刀）：`done` 增 `prompt_version`/`prompt_canary`；事件日志回放原样保留，`replay_mode="from_db"` 只在 assistant `run_id` 匹配本 run 时回填，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型，不做 A/B 展示；SPEC v1.24 + I53
 - 排序规则统一（S1.54）：v2.13–v2.16 建的五张表（`notification_read`/`sensitive_word`/`violation_record`/`doc_file`/`doc_chunk`）在默认 0900 的库上会继承 `utf8mb4_0900_ai_ci`，与基础表的 `utf8mb4_unicode_ci` 混用；新增 `v2.21` 逐表 `CONVERT`（可重复执行）+ 建表显式 `COLLATE` + 3 例静态守卫（全 SQL 目录禁 0900）。本机 MySQL 临时库演练：0900 默认库 + 旧 init + HEAD 迁移复现 5 表混用（15 个非 unicode 列），跑两遍 v2.21 后 0 表/0 列、敏感词 6 条不变；新 init 在 0900 库上 29 表全部显式 unicode；`mvn test` 33 例全绿
-- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、45 份 PLAN、56 份 REPORT（见 `docs/README.md`）
-- 验收：392 passed + 3 skipped（未开 DSN/Redis，本轮实测；开启外部依赖的变体本轮未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 260 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.55 5/5（24.9s，管理端两条用例均真实执行）、`ruff` 全绿、`mvn test` 33 例
+- 功能开关消费端（S1.57，D5 第五刀）：管理端新增功能开关配置页（列表/新建/编辑/删除 + 前端校验）；App 读取 `/agent/features` 并缓存到 Pinia（上下文 `channel=app`、region=浏览器语言小写、device 粗指针 mobile/desktop；失败关闭、并发去重、登出 reset + 代次防在途回填）；`app.memory_entry` 控制个人中心「我的记忆」入口与 `/my-memory` 路由，关闭/失败时直达 URL 重定向 `/profile`；SPEC v1.26
+- 文档体系：10 条 ADR、2 份 SPEC、1 份 SDD、46 份 PLAN、57 份 REPORT（见 `docs/README.md`）
+- 验收：392 passed + 3 skipped（未开 DSN/Redis，本轮实测；开启外部依赖的变体本轮未复跑）、69 条评测（routing 15 / safety 6 / memory 48）、9 个真进程冒烟（10/9/6/8/8/10/11/8 + `reconnect_smoke` 5/5）+ 真实模型冒烟 13/13（L1 P50 929 ms / P95 1064 ms，历史数据本轮未重跑）、App 40 files / 272 tests + `vue-tsc` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、浏览器 e2e S1.57 7/7（1.3m，管理端开关 CRUD 与 App 隐藏/重定向真实执行）、`ruff` 全绿、`mvn test` 33 例
 
 ### v2.7 (2026-06-03)
 

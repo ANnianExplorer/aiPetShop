@@ -16,6 +16,9 @@ New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 # (PermissionError), so keep model config in a repo-local .tmp- file
 # (gitignored) and delete it on exit.
 $modelConfigFile = Join-Path $root '.tmp-model-config.e2e.json'
+# Feature flag file: enable App My Memory entry by default for the existing
+# memory e2e flow; the feature flag e2e test deletes it and verifies fail-closed.
+$featureFlagFile = Join-Path $root '.tmp-feature-flags.e2e.json'
 $procs = @()
 
 function Start-Logged {
@@ -106,6 +109,9 @@ try {
   # BOM-less UTF-8 as ANSI, and a non-ASCII comment can swallow the following line.
   $env:PET_AGENT_MODEL_CONFIG_FILE = $modelConfigFile
   Remove-Item -Force -ErrorAction SilentlyContinue $modelConfigFile
+  $env:PET_AGENT_FEATURE_FLAG_FILE = $featureFlagFile
+  Remove-Item -Force -ErrorAction SilentlyContinue $featureFlagFile
+  Set-Content -Path $featureFlagFile -Encoding Ascii -Value '{"flags":[{"key":"app.memory_entry","enabled":true,"percent":100,"channels":["app"],"regions":[],"devices":[],"description":"e2e enable memory entry","updated_by":"e2e","update_time":"2026-12-17 00:00:00"}]}'
   Write-Host '[e2e] starting agent :8099'
   Start-Logged -Name 'agent' -File $py -WorkDir $agentDir -Arguments @(
     '-u', '-m', 'uvicorn', 'app.main:app',
@@ -149,6 +155,7 @@ catch {
 finally {
   $ErrorActionPreference = 'Continue'
   Remove-Item -Force -ErrorAction SilentlyContinue $modelConfigFile
+  Remove-Item -Force -ErrorAction SilentlyContinue $featureFlagFile
   foreach ($p in $procs) {
     if ($p) {
       & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null

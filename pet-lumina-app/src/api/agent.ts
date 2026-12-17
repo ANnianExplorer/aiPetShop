@@ -10,6 +10,8 @@
 import { SseDecoder, type SseMessage } from './sse'
 import type {
   AgentDocument,
+  AgentFeatureContext,
+  AgentFeatures,
   AgentMemoryExport,
   AgentMemoryFact,
   AgentMessage,
@@ -276,6 +278,44 @@ export async function exportMemory(petId: string | null = null): Promise<AgentMe
   })
   await assertOk(response)
   return (await response.json()) as AgentMemoryExport
+}
+
+// ---- 通用功能开关（D5：只读求值） ----
+
+/**
+ * 当前用户的功能开关求值结果。
+ *
+ * 契约见 `docs/spec/agent-runtime-api.md` 6.12：
+ * - 未定义的 key 不出现；非布尔值视为无效并被丢弃（调用方按关闭处理）；
+ * - 响应形态异常抛 `AgentRequestError('invalid_response')`，由 store 统一失败关闭。
+ */
+export async function fetchFeatures(context: AgentFeatureContext = {}): Promise<AgentFeatures> {
+  const query = new URLSearchParams()
+  if (context.channel) query.set('channel', context.channel)
+  if (context.region) query.set('region', context.region)
+  if (context.device) query.set('device', context.device)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  const response = await fetch(`${agentBaseUrl()}/agent/features${suffix}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  await assertOk(response)
+  const payload: unknown = await response.json()
+  if (typeof payload !== 'object' || payload === null) {
+    throw new AgentRequestError('功能开关响应格式异常', 'invalid_response', false)
+  }
+  const record = payload as Record<string, unknown>
+  const rawFlags = record.flags
+  if (typeof rawFlags !== 'object' || rawFlags === null || Array.isArray(rawFlags)) {
+    throw new AgentRequestError('功能开关 flags 格式异常', 'invalid_response', false)
+  }
+  const flags: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(rawFlags as Record<string, unknown>)) {
+    if (typeof value === 'boolean') flags[key] = value
+  }
+  return {
+    flags,
+    source: typeof record.source === 'string' ? record.source : 'unknown',
+  }
 }
 
 // ---- 事件载荷收窄：保持 UI 层不写宽泛断言 ----

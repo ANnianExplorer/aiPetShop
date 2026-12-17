@@ -133,6 +133,19 @@ export interface AgentMemoryExport {
   facts: AgentMemoryFact[]
 }
 
+/** 功能开关求值上下文（GET /agent/features 的查询参数，均不超过 32 字符） */
+export interface AgentFeatureContext {
+  channel?: string
+  region?: string
+  device?: string
+}
+
+/** 当前用户的功能开关求值结果；未定义的 key 不会出现，客户端按关闭处理 */
+export interface AgentFeatures {
+  flags: Record<string, boolean>
+  source: string
+}
+
 /** 聊天面板里的一条气泡（比后端 Message 多了流式状态） */
 export interface ChatBubble {
   id: string

@@ -3,6 +3,7 @@ import MainLayout from '@/layout/MainLayout.vue'
 import i18n from '@/i18n'
 import { installDocumentTitle } from '@/utils/pageTitle'
 import { useUserStore } from '@/stores/user'
+import { FEATURE_MEMORY_ENTRY, useFeatureFlagsStore } from '@/stores/features'
 
 // 公开路径（不需要登录）
 const publicPaths = ['/login', '/sign-up', '/reset-password']
@@ -162,7 +163,8 @@ const router = createRouter({
         {
           path: '/my-memory',
           name: 'myMemory',
-          component: () => import('@/views/profile/MyMemory.vue')
+          component: () => import('@/views/profile/MyMemory.vue'),
+          meta: { featureKey: FEATURE_MEMORY_ENTRY }
         },
         {
           path: '/account-security',
@@ -213,6 +215,16 @@ router.beforeEach(async (to, _from, next) => {
         localStorage.removeItem('satoken')
         storeInitialized = false
         next('/login')
+        return
+      }
+    }
+    // 功能开关门控：关闭/未知/拉取失败时直达 URL 也重定向回个人中心（fail-closed）
+    const featureKey = to.meta.featureKey
+    if (token && typeof featureKey === 'string') {
+      const featureFlags = useFeatureFlagsStore()
+      await featureFlags.load()
+      if (!featureFlags.isEnabled(featureKey)) {
+        next('/profile')
         return
       }
     }

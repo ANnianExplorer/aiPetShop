@@ -6,8 +6,10 @@ import { petApi } from '@/api/pet'
 import { reminderApi } from '@/api/reminder'
 import { healthApi } from '@/api/health'
 import { notificationApi } from '@/api/notification'
+import { useFeatureFlagsStore } from '@/stores/features'
 
 export const useUserStore = defineStore('user', () => {
+  const featureFlags = useFeatureFlagsStore()
   const currentUser = ref<User | null>(null)
   const currentPet = ref<Pet | null>(null)
   const pets = ref<Pet[]>([])
@@ -101,7 +103,8 @@ export const useUserStore = defineStore('user', () => {
   const init = async () => {
     loading.value = true
     try {
-      await fetchCurrentUser()
+      // 开关失败关闭且不抛错：与用户信息并行加载，不拖慢/阻塞登录初始化
+      await Promise.all([fetchCurrentUser(), featureFlags.load()])
       await fetchPets()
       fetchUnreadNotifications()
       if (currentPet.value) {
@@ -182,6 +185,7 @@ export const useUserStore = defineStore('user', () => {
     pets.value = []
     tasks.value = []
     petHealthData.value = {}
+    featureFlags.reset()
   }
 
   return {

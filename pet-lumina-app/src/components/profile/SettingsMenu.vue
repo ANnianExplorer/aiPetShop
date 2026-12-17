@@ -1,18 +1,33 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { FEATURE_MEMORY_ENTRY, useFeatureFlagsStore } from '@/stores/features'
 
 const router = useRouter()
 const { t } = useI18n()
+const featureFlags = useFeatureFlagsStore()
 
-const menuItems = [
+interface MenuItem {
+  icon: string
+  labelKey: string
+  route: string
+  featureKey?: string
+}
+
+const allMenuItems: MenuItem[] = [
   { icon: 'person_edit', labelKey: 'profile.editProfile', route: 'editProfile' },
   { icon: 'pets', labelKey: 'profile.petStudio', route: 'petStudio' },
-  { icon: 'psychology', labelKey: 'profile.myMemory', route: 'myMemory' },
+  { icon: 'psychology', labelKey: 'profile.myMemory', route: 'myMemory', featureKey: FEATURE_MEMORY_ENTRY },
   { icon: 'shield_lock', labelKey: 'profile.accountSecurity', route: 'accountSecurity' },
   { icon: 'settings', labelKey: 'profile.generalSettings', route: 'generalSettings' },
   { icon: 'help_center', labelKey: 'profile.helpFeedback', route: 'helpFeedback' },
 ]
+
+// 未配置/拉取失败/关闭时 isEnabled 一律为 false，入口默认隐藏（fail-closed）
+const menuItems = computed(() =>
+  allMenuItems.filter(item => !item.featureKey || featureFlags.isEnabled(item.featureKey)),
+)
 
 const handleNavigation = (route: string) => {
   router.push({ name: route })

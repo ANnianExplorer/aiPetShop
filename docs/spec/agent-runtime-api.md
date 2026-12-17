@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.24
+# 规格：Agent Runtime HTTP/SSE 契约 v1.26
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-06（v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-17（v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -514,6 +514,15 @@ meta        { factWatermark, builtAt }
 - 保存失败返回 400 且不更新内存；DELETE 不存在的 key 返回 404。
 - 审计：管理端 GET `admin.access`（`scope=feature_flags.read`）；PUT `admin.feature_flag.update`；DELETE `admin.feature_flag.delete`。
 
+### 6.12.5 客户端消费约定（S1.57）
+
+1. **App 请求上下文**：`GET /agent/features` 固定 `channel=app`；`region` 取 `navigator.language` 小写、`_` 转 `-`、剔除选择器字符集外字符、最长 32 且首字符必须是 `[a-z0-9]`，不合规则传空串；`device` 按 `(pointer: coarse)` 取 `mobile` / `desktop`。请求带 `satoken` 与 `Accept: application/json`。
+2. **响应校验**：响应不是对象或 `flags` 不是对象 → 视为 `invalid_response`；`flags` 内非布尔值丢弃，只保留布尔值。
+3. **失败关闭**：App 在登录初始化（`init`）或进入带 `meta.featureKey` 的路由时拉取；网络错误、HTTP 错误、响应异常一律按空 flags 处理且不阻塞登录初始化，未知 key、`false`、拉取失败均视为关闭。登出时清空开关并让在途响应失效。App 不轮询，管理端改开关后需重新登录或刷新页面生效。
+4. **`app.memory_entry`**：App 个人中心「我的记忆」入口仅在求值为 `true` 时显示；`/my-memory` 路由声明 `meta.featureKey='app.memory_entry'`，关闭时重定向 `/profile`（直达 URL 同样拦截）。
+5. **非权限边界**：开关只控制入口与页面可见性，不保护数据；`/agent/memory/me` 仍按登录用户鉴权。
+6. **管理端页面**：`/agent/feature-flags` 通过 6.12.1 的三个管理接口做列表/新建/编辑/删除，前端校验与 6.12.3 一致；保存即生效（本副本立即，其他副本按 TTL 收敛）。
+
 ## 7. 不变量（必须永远成立）
 
 | 编号 | 断言 | 验证 |
@@ -625,3 +634,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.23 | 2026-12-04 | **管理端新增响应字段**：6.3 会话详情的 message 增 `meta`（assistant 的 route/intent/reason/model/prompt_version/prompt_canary/memory_facts/memory_episodes；用户/历史消息为 `{}`）；App 消息接口仍不返回 meta；MySQL `list_messages` 补读 `meta`，NULL/坏 JSON/非对象降级 `{}`；增 I52；验收 373 passed + 3 skipped（未开 DSN/Redis）、只开 Redis 375 + 1、只开 DSN 389 + 2、全开 391 passed、ruff 全绿（BACKLOG D6 收尾 / S1.50） |
 | v1.24 | 2026-12-06 | **done 新增字段**：`prompt_version`/`prompt_canary` 暴露本次 run 实际 system 版本与金丝雀命中；事件日志回放原样保留；from_db 回放改用 run 自身 session，只在 assistant `run_id` 匹配时回填 `message_id`/版本，否则为 `null`，不重新分桶；App `DoneEvent` 只同步可选类型、不做展示；增 I53；验收 378 passed + 3 skipped（未开 DSN/Redis，本轮实测）、ruff 全绿、App 37 files / 260 tests + build 0（BACKLOG D5 第三刀 / S1.52） |
 | v1.25 | 2026-12-10 | 增 6.12 通用功能开关：`GET /agent/features` 与管理员 `GET/PUT/DELETE /agent/admin/feature-flags`；按 key 的总开关、稳定百分比、渠道/地域/设备允许清单；文件/MySQL 双存储、保存即生效、TTL 收敛、读失败保留最后好值/冷启动失败关闭；新增表 `agent_feature_flag`（`v2.22`）；增 I54；验收 392 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 33 例、ruff 全绿（BACKLOG D5 第四刀 / S1.56） |
+| v1.26 | 2026-12-17 | **无接口形状变更**：增 6.12.5 客户端消费约定——App 上下文口径、响应校验、失败关闭、`app.memory_entry` 入口与路由门控、非权限边界、管理端配置页；验收 App 40 files / 272 tests + `vue-tsc -b` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、backend 392 passed + 3 skipped（未开 DSN/Redis）、`mvn test` 33 例、e2e 7 passed（BACKLOG D5 第五刀 / S1.57） |
