@@ -100,6 +100,7 @@ const goToLogin = () => {
       <img
         src="https://lh3.googleusercontent.com/aida-public/AB6AXuC4tKRCQtXUHxvAU4jCMAatjrjEDhlY4SQc6AIQXFy_z_sHvwyK9RJDeF3TXsvnVW2NsQ0JjRqnH7Oyn4F-duH9k499_ofjNrys2WaA9DevC9v8lOKM6-g9nGIxPAqaq5GZGVYC4fWEEWCTe1cxW8rSDQ61bZoa4GDV-lj5hR-GJq5ZdWR9oMRqZ2ExZKjE0dGIUAXP8rqAdXKLht2fsKL94MeK7w0_JvIIx6WDR8JTaZzCh-wTRcSnYuUUMdoN_5Tg8MuSu77UbqzL"
         class="w-full h-full object-cover scale-105 blur-sm"
+        alt=""
       />
       <div class="absolute inset-0 bg-white/20"></div>
     </div>
@@ -113,7 +114,7 @@ const goToLogin = () => {
       <!-- Brand Identity -->
       <header class="text-center mb-lg">
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-white/40 backdrop-blur-xl mb-sm shadow-sm">
-          <span class="material-symbols-outlined text-primary text-[28px]">pets</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary text-[28px]">pets</span>
         </div>
         <h1 class="font-display-lg text-display-lg text-primary tracking-tighter mb-xs">PetLumina</h1>
         <p class="font-body-md text-body-md text-primary">{{ t('auth.startJourney') }}</p>
@@ -127,7 +128,7 @@ const goToLogin = () => {
           <!-- Mobile / Email Field -->
           <div class="relative">
             <div class="absolute inset-y-0 left-md flex items-center pointer-events-none text-primary">
-              <span class="material-symbols-outlined">person</span>
+              <span aria-hidden="true" class="material-symbols-outlined">person</span>
             </div>
             <input
               ref="phoneInput"
@@ -148,7 +149,7 @@ const goToLogin = () => {
           <div class="flex gap-sm">
             <div class="relative flex-1">
               <div class="absolute inset-y-0 left-md flex items-center pointer-events-none text-primary">
-                <span class="material-symbols-outlined">verified_user</span>
+                <span aria-hidden="true" class="material-symbols-outlined">verified_user</span>
               </div>
               <input
                 ref="codeInput"
@@ -177,7 +178,7 @@ const goToLogin = () => {
           <!-- Password Field -->
           <div class="relative">
             <div class="absolute inset-y-0 left-md flex items-center pointer-events-none text-primary">
-              <span class="material-symbols-outlined">lock</span>
+              <span aria-hidden="true" class="material-symbols-outlined">lock</span>
             </div>
             <input
               ref="passwordInput"
@@ -232,10 +233,10 @@ const goToLogin = () => {
 
         <div class="mt-lg flex items-center justify-center gap-xl opacity-60">
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center">
-            <span class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
           </div>
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center">
-            <span class="material-symbols-outlined text-primary text-[20px]">smartphone</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary text-[20px]">smartphone</span>
           </div>
         </div>
       </footer>

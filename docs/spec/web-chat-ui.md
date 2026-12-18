@@ -1,7 +1,7 @@
-# 规格：App 对话页（Web）v1.1
+# 规格：App 对话页（Web）v1.2
 
-- 状态：Frozen（v1.1 为无障碍增补）
-- 日期：2026-11-07（v1.1：2026-11-20）
+- 状态：Frozen（v1.2 为错误码三语化）
+- 日期：2026-11-07（v1.1：2026-11-20；v1.2：2026-11-21）
 - 实现：`pet-lumina-app/src/views/chat/ChatView.vue` + `src/{api/sse.ts,api/agent.ts,utils/chatStream.ts}`
 - 关联：[运行时 SPEC](agent-runtime-api.md) · [ADR-0006](../adr/0006-web-sse-client.md)
 

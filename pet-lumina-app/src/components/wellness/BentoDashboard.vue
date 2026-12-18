@@ -51,7 +51,7 @@ function formatDay(date?: string) {
     <div class="glass-card p-6 rounded-2xl flex flex-col justify-between h-48 ripple-card anim-float">
       <div class="flex justify-between items-start">
         <div class="bg-primary-fixed p-3 rounded-full">
-          <span class="material-symbols-outlined text-primary glow-icon anim-icon-pulse">monitor_weight</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary glow-icon anim-icon-pulse">monitor_weight</span>
         </div>
         <span v-if="weightChange" class="text-emerald-700 dark:text-emerald-300 font-label-bold text-xs">{{ weightChange }}</span>
       </div>
@@ -109,7 +109,7 @@ function formatDay(date?: string) {
                   </div>
 
                   <div v-if="item.met" class="absolute -top-5 left-1/2 -translate-x-1/2 animate-bounce">
-                    <span class="material-symbols-outlined text-emerald-600 text-sm">check_circle</span>
+                    <span aria-hidden="true" class="material-symbols-outlined text-emerald-600 text-sm">check_circle</span>
                   </div>
                 </div>
               </div>
@@ -134,7 +134,7 @@ function formatDay(date?: string) {
       </template>
 
       <div v-else class="flex flex-col items-center justify-center h-24">
-        <span class="material-symbols-outlined text-3xl text-on-surface-variant opacity-30">bar_chart</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-3xl text-on-surface-variant opacity-30">bar_chart</span>
         <p class="mt-2 text-xs text-on-surface-variant">本周还没有活动记录</p>
       </div>
     </div>

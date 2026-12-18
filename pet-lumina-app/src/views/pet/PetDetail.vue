@@ -127,8 +127,8 @@ const editTypeOptions = computed(() => [
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
       <!-- Header -->
       <div class="flex items-center justify-between py-md mb-lg animate-float-up">
-        <button @click="goBack" class="icon-btn p-2 rounded-full">
-          <span class="material-symbols-outlined text-primary">arrow_back</span>
+        <button :aria-label="t('common.back')" @click="goBack" class="icon-btn p-2 rounded-full">
+          <span aria-hidden="true" class="material-symbols-outlined text-primary">arrow_back</span>
         </button>
         <span class="font-title-sm text-on-surface">{{ t('pet.petDetail') }}</span>
         <button v-if="pet" @click="startEdit" class="text-primary font-label-bold text-label-bold active:opacity-50">{{ t('common.edit') }}</button>
@@ -143,7 +143,7 @@ const editTypeOptions = computed(() => [
 
       <!-- Error -->
       <div v-else-if="errorMsg" class="flex flex-col items-center justify-center py-20 animate-fade-in">
-        <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
         <p class="mt-4 text-on-surface-variant">{{ errorMsg }}</p>
         <button @click="loadPet" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full text-sm btn-jelly">{{ t('common.confirm') }}</button>
       </div>
@@ -153,13 +153,13 @@ const editTypeOptions = computed(() => [
         <!-- Hero Card -->
         <div class="glass-card rounded-2xl overflow-hidden mb-lg animate-float-up stagger-1">
           <div class="h-48 relative overflow-hidden" data-contrast-ignore>
-            <img v-if="pet.avatar" :src="pet.avatar" class="w-full h-full object-cover" />
+            <img v-if="pet.avatar" :src="pet.avatar" class="w-full h-full object-cover" alt="" />
             <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
-              <span class="material-symbols-outlined text-white/30" style="font-size: 80px">pets</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-white/30" style="font-size: 80px">pets</span>
             </div>
             <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
             <div class="absolute bottom-4 left-4 text-white">
-              <h2 class="font-display-lg text-display-lg drop-shadow-lg">{{ pet.name }}</h2>
+              <h1 class="font-display-lg text-display-lg drop-shadow-lg">{{ pet.name }}</h1>
               <p class="text-white/80 text-sm">{{ pet.breed }} · {{ typeLabel(pet.type) }}</p>
             </div>
             <span class="absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-label-bold" :class="[healthLevel.color, healthLevel.bg]">
@@ -190,7 +190,7 @@ const editTypeOptions = computed(() => [
 
         <!-- Basic Info -->
         <section class="mb-lg animate-float-up stagger-3">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('pet.basicInfo') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('pet.basicInfo') }}</h2>
           <div class="glass-card rounded-xl p-4 space-y-3">
             <div class="flex justify-between"><span class="text-sm text-on-surface-variant">{{ t('pet.petType') }}</span><span class="text-sm font-label-bold text-on-surface">{{ typeLabel(pet.type) }}</span></div>
             <div class="flex justify-between"><span class="text-sm text-on-surface-variant">{{ t('pet.breed') }}</span><span class="text-sm font-label-bold text-on-surface">{{ pet.breed }}</span></div>
@@ -201,7 +201,7 @@ const editTypeOptions = computed(() => [
 
         <!-- Feeding Record -->
         <section class="mb-lg animate-float-up stagger-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('pet.feedingRecord') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('pet.feedingRecord') }}</h2>
           <div class="glass-card rounded-xl p-4 flex justify-between items-center">
             <div>
               <p class="text-sm font-label-bold text-on-surface">{{ t('pet.fedToday', { count: pet.feedingCount ?? 0 }) }}</p>
@@ -214,13 +214,13 @@ const editTypeOptions = computed(() => [
         <!-- Health Records -->
         <section class="mb-lg animate-float-up stagger-5">
           <div class="flex justify-between items-center mb-3">
-            <h3 class="font-label-bold text-label-bold text-on-surface">{{ t('pet.healthRecord') }}</h3>
+            <h2 class="font-label-bold text-label-bold text-on-surface">{{ t('pet.healthRecord') }}</h2>
             <span @click="router.push({ path: '/wellness' })" class="text-primary text-xs font-label-bold active:opacity-50">{{ t('pet.viewAll') }}</span>
           </div>
           <div v-if="healthRecords.length > 0" class="space-y-2">
             <div v-for="record in healthRecords" :key="record.id" class="glass-card rounded-xl p-4 flex items-center gap-3">
               <div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
-                <span class="material-symbols-outlined text-primary text-lg">monitor_heart</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">monitor_heart</span>
               </div>
               <div class="flex-1 min-w-0">
                 <p class="text-sm font-label-bold text-on-surface">{{ record.date || '-' }}</p>
@@ -230,7 +230,7 @@ const editTypeOptions = computed(() => [
             </div>
           </div>
           <div v-else class="glass-card rounded-xl p-6 text-center">
-            <span class="material-symbols-outlined text-3xl text-on-surface-variant opacity-30">medical_services</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-3xl text-on-surface-variant opacity-30">medical_services</span>
             <p class="text-xs text-tertiary mt-2">{{ t('pet.noHealthRecords') }}</p>
           </div>
         </section>
@@ -249,9 +249,9 @@ const editTypeOptions = computed(() => [
                 </div>
 
                 <div class="flex justify-between items-center mb-6">
-                  <h3 class="font-title-sm text-title-sm text-on-surface">{{ t('pet.editPetInfo') }}</h3>
-                  <button @click="cancelEdit" class="p-2 rounded-full active:bg-surface-container-high transition-colors">
-                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                  <h2 class="font-title-sm text-title-sm text-on-surface">{{ t('pet.editPetInfo') }}</h2>
+                  <button :aria-label="t('common.close')" @click="cancelEdit" class="p-2 rounded-full active:bg-surface-container-high transition-colors">
+                    <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">close</span>
                   </button>
                 </div>
 
@@ -259,10 +259,10 @@ const editTypeOptions = computed(() => [
                   <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="handleFileChange" />
                   <div class="relative cursor-pointer" @click="handleAvatarClick">
                     <div class="w-24 h-24 rounded-full border-4 border-white shadow-xl overflow-hidden">
-                      <img class="w-full h-full object-cover" :src="editForm.avatar || pet?.avatar" />
+                      <img class="w-full h-full object-cover" :src="editForm.avatar || pet?.avatar" alt="" />
                     </div>
                     <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-on-primary shadow-md">
-                      <span class="material-symbols-outlined text-[16px]">{{ avatarUploading ? 'hourglass_top' : 'edit' }}</span>
+                      <span aria-hidden="true" class="material-symbols-outlined text-[16px]">{{ avatarUploading ? 'hourglass_top' : 'edit' }}</span>
                     </div>
                   </div>
                 </div>

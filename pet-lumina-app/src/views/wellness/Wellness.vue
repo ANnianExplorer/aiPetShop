@@ -53,7 +53,7 @@ const switchPet = (petId: string) => {
       <div class="flex justify-between items-center py-md mb-md animate-float-up">
         <div class="flex items-center gap-3">
           <div @click="showPetSelector = !showPetSelector" class="w-10 h-10 rounded-full overflow-hidden glass-panel ring-2 ring-primary/10 cursor-pointer relative active:scale-90 transition-all duration-300">
-            <img class="w-full h-full object-cover" :src="currentPet?.avatar" />
+            <img class="w-full h-full object-cover" :src="currentPet?.avatar" alt="" />
             <div class="absolute bottom-0 right-0 w-3 h-3 bg-primary rounded-full border-2 border-white shadow-sm"></div>
           </div>
           <div @click="showPetSelector = !showPetSelector" class="cursor-pointer">
@@ -62,8 +62,8 @@ const switchPet = (petId: string) => {
           </div>
         </div>
         <div class="flex items-center gap-4">
-          <button @click="goToNotifications" class="icon-btn p-2 rounded-full">
-            <span class="material-symbols-outlined text-primary">notifications</span>
+          <button aria-label="通知" @click="goToNotifications" class="icon-btn p-2 rounded-full">
+            <span aria-hidden="true" class="material-symbols-outlined text-primary">notifications</span>
           </button>
         </div>
       </div>
@@ -79,13 +79,13 @@ const switchPet = (petId: string) => {
             :class="{ 'bg-primary/10': currentPet?.id === pet.id }"
           >
             <div class="w-10 h-10 rounded-full overflow-hidden shadow-sm">
-              <img class="w-full h-full object-cover" :src="pet.avatar" />
+              <img class="w-full h-full object-cover" :src="pet.avatar" alt="" />
             </div>
             <div class="flex-1">
               <p class="font-label-bold text-label-bold text-on-surface">{{ pet.name }}</p>
               <p class="text-xs text-tertiary">{{ pet.breed }}</p>
             </div>
-            <span v-if="currentPet?.id === pet.id" class="material-symbols-outlined text-primary glow-icon">check_circle</span>
+            <span aria-hidden="true" v-if="currentPet?.id === pet.id" class="material-symbols-outlined text-primary glow-icon">check_circle</span>
           </div>
         </div>
       </Transition>
@@ -98,11 +98,11 @@ const switchPet = (petId: string) => {
         </div>
         <div class="flex gap-2">
           <button @click="router.push({ name: 'recordHealthData' })" class="bg-secondary text-on-secondary px-4 py-2 rounded-full flex items-center gap-2 font-label-bold text-label-bold btn-jelly shadow-md shadow-secondary/20">
-            <span class="material-symbols-outlined text-[18px]">monitor_heart</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px]">monitor_heart</span>
             录入数据
           </button>
           <button @click="router.push({ name: 'addPlan' })" class="bg-primary text-on-primary px-4 py-2 rounded-full flex items-center gap-2 font-label-bold text-label-bold btn-jelly shadow-md shadow-primary/20">
-            <span class="material-symbols-outlined text-[18px]">add</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px]">add</span>
             新增计划
           </button>
         </div>
@@ -110,7 +110,7 @@ const switchPet = (petId: string) => {
 
       <!-- Empty state when no pet -->
       <div v-if="!currentPet" class="flex flex-col items-center justify-center py-16 animate-float-up stagger-2">
-        <span class="material-symbols-outlined text-6xl text-tertiary mb-4">pets</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-tertiary mb-4">pets</span>
         <p class="text-tertiary text-lg mb-4">还没有添加宠物哦</p>
         <button @click="router.push('/add-pet')" class="bg-primary text-on-primary px-6 py-3 rounded-full font-label-bold btn-jelly shadow-md">
           添加宠物
@@ -148,12 +148,12 @@ const switchPet = (petId: string) => {
     </main>
 
     <!-- Contextual FAB -->
-    <button
+    <button aria-label="新增计划"
       @click="router.push({ name: 'addPlan' })"
       class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-full shadow-[0_8px_24px_rgba(75,100,85,0.3)] flex items-center justify-center z-40 btn-jelly animate-scale-in"
       style="animation-delay: 0.5s"
     >
-      <span class="material-symbols-outlined text-[28px]">edit_square</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-[28px]">edit_square</span>
     </button>
   </div>
 </template>

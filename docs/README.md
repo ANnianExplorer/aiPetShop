@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 9 条 / 原项目卫生债 0 条（E1–E8、E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 10 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -55,6 +55,7 @@
 | [ADR-0007](adr/0007-observability-baseline.md) | 可观测基线：JSON 日志 + request_id + `/readyz`，不引入 APM | Accepted |
 | [ADR-0008](adr/0008-dependency-lock-and-ci.md) | 依赖精确锁定 + CI 门禁 + 非 root 容器 | Accepted |
 | [ADR-0009](adr/0009-event-stream-vs-task-queue.md) | 事件回放用 Redis Stream、旁路任务用 TaskQueue（RocketMQ 可选） | Accepted |
+| [ADR-0010](adr/0010-shared-circuit-breaker.md) | 熔断状态跨副本共享：Redis + fail-open，默认仍为内存 | Accepted |
 
 ### PLAN
 
@@ -107,6 +108,9 @@
 | [plans/s1.56-feature-flags.md](plans/s1.56-feature-flags.md) | S1.56 通用功能开关：按 key 的总开关/稳定百分比/渠道·地域·设备清单 + 文件/MySQL 双存储 + 管理端热配置 + 客户端只读求值（D5 第四刀） | 已完成 |
 | [plans/s1.57-feature-flag-ui.md](plans/s1.57-feature-flag-ui.md) | S1.57 功能开关消费端：管理端配置页 CRUD + App 读取 `/agent/features` 门控「我的记忆」入口与路由（D5 第五刀） | 已完成 |
 | [plans/s1.58-server-flag-consumption.md](plans/s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费：`decide()`（未配置走消费点默认、配置后严格求值）+ 记忆三开关分流召回/写入/画像 + 旁路任务载荷；真机库 v2.18→v2.22 迁移（D5 第六刀） | 已完成 |
+| [plans/2026-12-18-s1.59-a11y-semantics.md](plans/2026-12-18-s1.59-a11y-semantics.md) | S1.59 D10 第六刀：可访问性语义树 e2e 审计（匿名 3 + 已登录 22 + 我的记忆，CDP AX 树）+ 全站语义修复 | 已完成 |
+| [plans/2026-12-18-s1.60-e2e-ci.md](plans/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾）：windows-latest + msedge，复用 e2e-stack.ps1 | 已完成（Actions 未验证，待推送后首跑确认） |
+| [plans/s1.61-docs-consistency.md](plans/s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点：links / index / metadata / citations / backlog / readme-summary / root-readme-summary 7 组 | 已完成 |
 
 ### REPORT
 
@@ -170,6 +174,9 @@
 | [reports/2026-12-10-s1.56-feature-flags.md](reports/2026-12-10-s1.56-feature-flags.md) | S1.56 通用功能开关（D5 第四刀） | 4 个接口 + 文件/MySQL 双存储 + 管理端 CRUD；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**、ruff 全绿；App 未改未跑；MySQL 真机路径未验证 |
 | [reports/2026-12-17-s1.57-feature-flag-ui.md](reports/2026-12-17-s1.57-feature-flag-ui.md) | S1.57 功能开关消费端（D5 第五刀） | App 消费 `/agent/features` 门控「我的记忆」入口与 `/my-memory` 路由 + 管理端开关配置页 CRUD；App **40 files / 272 tests** + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；e2e **7 passed (1.3m)**；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**；真机库 `v2.22` 未执行 |
 | [reports/2026-12-17-s1.58-server-flag-consumption.md](reports/2026-12-17-s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费（D5 第六刀） | `decide()` + 18 例新测试；backend **410 passed + 3 skipped**（未开 DSN/Redis）、只开 MySQL DSN（临时库）**426 passed + 2 skipped**、`ruff` 全绿、`mvn test` **33 例**；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验一致）；App/管理端未改未跑 |
+| [reports/2026-12-18-s1.59-a11y-semantics.md](reports/2026-12-18-s1.59-a11y-semantics.md) | S1.59 D10 第六刀：可访问性语义树 e2e 审计 + 全站语义修复 | a11y e2e 3 例 + 48 文件修复；全量 e2e 10 passed (4.2m)、App 40 files / 272 tests、vue-tsc 0、build 0；负控 2 次红并还原；真机 7 图；backend 未改未跑 |
+| [reports/2026-12-18-s1.60-e2e-ci.md](reports/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾） | 新增 e2e-ci.yml（windows-latest + msedge + e2e-stack.ps1）；本地 YAML/预检/路径过滤/退出码透传校验通过；Actions 未验证（外网不通，待首跑） |
+| [reports/2026-12-18-s1.61-docs-consistency.md](reports/2026-12-18-s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点 | 7 组守卫 + 35 例 pytest（真实仓库 8 + 负控 27）；首轮 9 条不一致清点并闭合；最终 0 issue、35 passed、ruff 全绿 |
 
 ## 3. 新增文档怎么起头
 

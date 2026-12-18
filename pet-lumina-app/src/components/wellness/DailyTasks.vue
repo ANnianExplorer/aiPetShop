@@ -87,7 +87,7 @@ const getStandardLabel = (standard: string) => {
         @click="showStandards = !showStandards"
         class="text-xs text-primary font-label-bold flex items-center gap-1"
       >
-        <span class="material-symbols-outlined text-sm">{{ showStandards ? 'visibility_off' : 'visibility' }}</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-sm">{{ showStandards ? 'visibility_off' : 'visibility' }}</span>
         {{ showStandards ? '隐藏标准' : '完成标准' }}
       </button>
     </div>
@@ -100,21 +100,21 @@ const getStandardLabel = (standard: string) => {
       >
         <div class="flex items-center gap-4">
           <div class="w-12 h-12 flex items-center justify-center rounded-xl" :class="getIconConfig(task.type).bg">
-            <span class="material-symbols-outlined" :class="getIconConfig(task.type).text">{{ task.isActive ? 'check_circle' : getIconConfig(task.type).icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined" :class="getIconConfig(task.type).text">{{ task.isActive ? 'check_circle' : getIconConfig(task.type).icon }}</span>
           </div>
           <div>
             <div class="flex items-center gap-2">
               <p class="font-title-sm text-[16px]" :class="{ 'line-through': task.isActive }">{{ task.title }}</p>
               <div class="flex items-center gap-1 bg-surface-container rounded-full px-2 py-0.5">
                 <div class="w-4 h-4 rounded-full overflow-hidden">
-                  <img class="w-full h-full object-cover" :src="getPetAvatar(task.petId)" />
+                  <img class="w-full h-full object-cover" :src="getPetAvatar(task.petId)" alt="" />
                 </div>
                 <span class="text-xs text-tertiary">{{ getPetName(task.petId) }}</span>
               </div>
             </div>
             <p class="text-tertiary font-caption-sm text-caption-sm">{{ task.time || '待定' }}{{ task.notes ? ' · ' + task.notes : '' }}</p>
             <div v-if="showStandards && task.standard" class="flex items-center gap-1 mt-1">
-              <span class="material-symbols-outlined text-xs" :class="getStandardColor(task.standard).split(' ')[1]">
+              <span aria-hidden="true" class="material-symbols-outlined text-xs" :class="getStandardColor(task.standard).split(' ')[1]">
                 {{ getStandardIcon(task.standard) }}
               </span>
               <span class="text-xs px-2 py-0.5 rounded-full" :class="getStandardColor(task.standard)">
@@ -123,12 +123,12 @@ const getStandardLabel = (standard: string) => {
             </div>
           </div>
         </div>
-        <button 
+        <button aria-label="切换打卡状态"
           @click.stop="toggleTask(task)"
           class="w-8 h-8 rounded-full border-2 transition-colors flex items-center justify-center"
           :class="task.isActive ? 'bg-primary border-primary' : 'border-primary/20 group-hover:border-primary'"
         >
-          <span 
+          <span aria-hidden="true"
             class="material-symbols-outlined transition-transform"
             :class="task.isActive ? 'text-on-primary scale-100' : 'text-primary scale-0 group-hover:scale-100'"
           >

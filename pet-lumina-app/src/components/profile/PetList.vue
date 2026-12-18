@@ -22,7 +22,7 @@ const goToPetDetail = (petId: number | string) => {
     <div class="flex justify-between items-center mb-4">
       <h2 class="font-headline-md text-headline-md text-on-surface">我的宠物</h2>
       <button @click="goToAddPet" class="text-primary text-label-bold font-label-bold flex items-center gap-1 hover:opacity-80">
-        添加 <span class="material-symbols-outlined text-sm">add_circle</span>
+        添加 <span aria-hidden="true" class="material-symbols-outlined text-sm">add_circle</span>
       </button>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-card-gutter">
@@ -33,7 +33,7 @@ const goToPetDetail = (petId: number | string) => {
         class="bg-white rounded-xl p-3 shadow-[0_4px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.15)] border border-white/50 dark:border-surface-variant/30 hover:scale-[1.02] transition-transform cursor-pointer"
       >
         <div class="aspect-square rounded-lg overflow-hidden bg-surface-container mb-3">
-          <img class="w-full h-full object-cover" :src="pet.avatar" />
+          <img class="w-full h-full object-cover" :src="pet.avatar" alt="" />
         </div>
         <div class="text-center">
           <h3 class="font-title-sm text-[14px] text-on-surface">{{ pet.name }}</h3>

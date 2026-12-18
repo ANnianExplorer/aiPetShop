@@ -380,11 +380,11 @@ onBeforeUnmount(() => {
           :aria-label="t('common.back')"
           @click="router.back()"
         >
-          <span class="material-symbols-outlined">arrow_back</span>
+          <span aria-hidden="true" class="material-symbols-outlined">arrow_back</span>
         </button>
         <div class="flex flex-1 items-center gap-3">
           <div class="relative flex h-11 w-11 items-center justify-center rounded-full bg-primary/10">
-            <span class="material-symbols-outlined text-2xl text-primary">pets</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-2xl text-primary">pets</span>
             <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-background bg-emerald-500" />
           </div>
           <div class="leading-tight">
@@ -400,14 +400,14 @@ onBeforeUnmount(() => {
           :aria-label="t('chat.history')"
           @click="openHistory"
         >
-          <span class="material-symbols-outlined">history</span>
+          <span aria-hidden="true" class="material-symbols-outlined">history</span>
         </button>
         <button
           class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant"
           :aria-label="t('chat.newChat')"
           @click="startNewChat"
         >
-          <span class="material-symbols-outlined">edit_square</span>
+          <span aria-hidden="true" class="material-symbols-outlined">edit_square</span>
         </button>
       </div>
     </header>
@@ -421,7 +421,6 @@ onBeforeUnmount(() => {
     <main
       ref="scroller"
       class="flex-1 space-y-4 overflow-y-auto px-4 pb-40 no-scrollbar"
-      role="region"
       :aria-label="t('chat.a11y.logLabel')"
       :aria-busy="streaming"
       tabindex="0"
@@ -468,7 +467,7 @@ onBeforeUnmount(() => {
                   :key="`${tool.name}-${index}`"
                   class="inline-flex items-center gap-1 rounded-full bg-surface-container-low px-2 py-1 text-[11px] text-on-surface-variant"
                 >
-                  <span class="material-symbols-outlined text-[13px]">travel_explore</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-[13px]">travel_explore</span>
                   {{ t(`chat.tool.${tool.name}`, tool.name) }}
                 </span>
               </div>
@@ -481,7 +480,7 @@ onBeforeUnmount(() => {
                   class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] text-primary active:scale-95"
                   @click="openCitation(citation)"
                 >
-                  <span class="material-symbols-outlined text-[13px]">link</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-[13px]">link</span>
                   {{ citation.label }}
                 </button>
               </div>
@@ -495,7 +494,7 @@ onBeforeUnmount(() => {
         class="flex items-center gap-2 rounded-2xl bg-secondary-container/60 px-4 py-3 text-sm text-on-secondary-container"
         role="status"
       >
-        <span class="material-symbols-outlined animate-spin text-base">progress_activity</span>
+        <span aria-hidden="true" class="material-symbols-outlined animate-spin text-base">progress_activity</span>
         <p>{{ t('chat.reconnecting', { n: retryAttempt }) }}</p>
       </div>
 
@@ -514,7 +513,7 @@ onBeforeUnmount(() => {
           :aria-label="t('chat.upload')"
           @click="pickDocument"
         >
-          <span class="material-symbols-outlined">{{ uploading ? 'progress_activity' : 'attach_file' }}</span>
+          <span aria-hidden="true" class="material-symbols-outlined">{{ uploading ? 'progress_activity' : 'attach_file' }}</span>
         </button>
         <input
           ref="fileInput"
@@ -542,7 +541,7 @@ onBeforeUnmount(() => {
           :aria-label="t('chat.send')"
           @click="send()"
         >
-          <span class="material-symbols-outlined">{{ streaming ? 'more_horiz' : 'send' }}</span>
+          <span aria-hidden="true" class="material-symbols-outlined">{{ streaming ? 'more_horiz' : 'send' }}</span>
         </button>
       </div>
       <p id="chat-disclaimer" class="pb-2 pt-1.5 text-center text-[10px] text-on-surface-variant">
@@ -582,7 +581,7 @@ onBeforeUnmount(() => {
                 :aria-label="t('common.back')"
                 @click="closeHistory"
               >
-                <span class="material-symbols-outlined text-lg">close</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-lg">close</span>
               </button>
             </div>
 
@@ -603,7 +602,7 @@ onBeforeUnmount(() => {
                 :class="item.id === sessionId ? 'bg-primary/10' : ''"
                 @click="openSession(item.id)"
               >
-                <span class="material-symbols-outlined mt-0.5 text-xl text-primary/70">forum</span>
+                <span aria-hidden="true" class="material-symbols-outlined mt-0.5 text-xl text-primary/70">forum</span>
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm text-on-surface">{{ item.title || t('chat.newChat') }}</span>
                   <span class="mt-0.5 block text-[11px] text-on-surface-variant">

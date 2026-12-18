@@ -32,18 +32,18 @@ const goToPost = (postId: string) => {
         :style="{ animationDelay: `${index * -1.2}s` }"
       >
         <div class="h-48 overflow-hidden relative">
-          <img v-if="post.imageList && post.imageList.length > 0" class="w-full h-full object-cover group-active:scale-110 transition-transform duration-500" :src="post.imageList[0]" />
+          <img v-if="post.imageList && post.imageList.length > 0" class="w-full h-full object-cover group-active:scale-110 transition-transform duration-500" :src="post.imageList[0]" alt="" />
           <!-- Shimmer overlay -->
           <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full animate-[shimmerSweep_5s_ease-in-out_infinite]" :style="{ animationDelay: `${index * -2}s` }"></div>
         </div>
         <div class="p-md relative z-10">
           <div class="flex items-center gap-2 mb-2">
             <div class="w-6 h-6 rounded-full bg-surface-variant overflow-hidden shadow-sm">
-              <img class="w-full h-full object-cover" :src="post.user?.avatar" />
+              <img class="w-full h-full object-cover" :src="post.user?.avatar" alt="" />
             </div>
             <span class="font-label-bold text-caption-sm opacity-60">由 {{ post.user?.nickname }} 分享</span>
           </div>
-          <h4 class="font-title-sm text-title-sm mb-1">{{ post.content.split('，')[0] }}</h4>
+          <h3 class="font-title-sm text-title-sm mb-1">{{ post.content.split('，')[0] }}</h3>
           <p class="font-body-md text-sm text-on-surface-variant line-clamp-2">{{ post.content }}</p>
         </div>
       </div>

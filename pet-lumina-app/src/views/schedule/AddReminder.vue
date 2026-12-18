@@ -92,7 +92,7 @@ const submitForm = async () => {
         <button type="button" @click="goBack" :aria-label="t('common.back')" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
           <span class="material-symbols-outlined text-emerald-700" aria-hidden="true">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('reminder.addReminder') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('reminder.addReminder') }}</h1>
         <button type="button" @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-on-primary rounded-full font-label-bold text-label-bold disabled:opacity-50">
           {{ loading ? t('pet.saving') : t('common.save') }}
         </button>

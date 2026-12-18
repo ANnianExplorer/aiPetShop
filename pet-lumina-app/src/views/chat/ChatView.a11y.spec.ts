@@ -110,13 +110,13 @@ afterEach(() => {
 })
 
 describe('ChatView 无障碍基线', () => {
-  it('消息区是带名称的 region，流式期间 aria-busy 为 true，done 后回到 false', async () => {
+  it('消息区是带名称的 main landmark，流式期间 aria-busy 为 true，done 后回到 false', async () => {
     const stream = controlStream()
     const wrapper = mountView()
     await flushPromises()
 
     const main = wrapper.get('main')
-    expect(main.attributes('role')).toBe('region')
+    expect(main.attributes('role')).toBeUndefined()
     expect(main.attributes('aria-label')).toBe('对话消息')
     expect(main.attributes('aria-busy')).toBe('false')
 

@@ -67,14 +67,14 @@ const toggleLike = async (comment: CommentItem) => {
           <div class="p-4 pb-6">
             <div class="flex justify-between items-center mb-4">
               <h3 class="font-title-sm text-title-sm text-on-surface">评论 ({{ comments.length }})</h3>
-              <button @click="emit('close')" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
-                <span class="material-symbols-outlined text-on-surface-variant">close</span>
+              <button aria-label="关闭" @click="emit('close')" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
+                <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">close</span>
               </button>
             </div>
 
             <div class="space-y-md max-h-64 overflow-y-auto no-scrollbar mb-4">
               <div v-for="comment in comments" :key="comment.id" class="flex gap-sm">
-                <img class="w-8 h-8 rounded-full object-cover flex-shrink-0" :src="comment.avatar" />
+                <img class="w-8 h-8 rounded-full object-cover flex-shrink-0" :src="comment.avatar" alt="" />
                 <div class="flex-1">
                   <div class="bg-surface-container rounded-xl p-sm">
                     <p class="font-label-bold text-label-bold text-on-surface">{{ comment.author }}</p>
@@ -84,7 +84,7 @@ const toggleLike = async (comment: CommentItem) => {
                     <span class="text-xs text-on-surface-variant">{{ comment.createdAt }}</span>
                     <button @click="toggleLike(comment)" class="text-xs flex items-center gap-1 transition-colors"
                       :class="comment.isLiked === 1 ? 'text-rose-500' : 'text-on-surface-variant hover:text-primary'">
-                      <span class="material-symbols-outlined text-sm">{{ comment.isLiked === 1 ? 'favorite' : 'favorite_border' }}</span>
+                      <span aria-hidden="true" class="material-symbols-outlined text-sm">{{ comment.isLiked === 1 ? 'favorite' : 'favorite_border' }}</span>
                       {{ comment.likes }}
                     </button>
                   </div>
@@ -101,12 +101,12 @@ const toggleLike = async (comment: CommentItem) => {
                   placeholder="写下你的评论..."
                   class="flex-1 bg-transparent font-body-sm text-on-surface focus:outline-none"
                 />
-                <button @click="toggleEmojiPicker" class="ml-2 text-on-surface-variant hover:text-primary transition-colors active:scale-90">
-                  <span class="material-symbols-outlined text-xl">mood</span>
+                <button aria-label="打开表情选择" @click="toggleEmojiPicker" class="ml-2 text-on-surface-variant hover:text-primary transition-colors active:scale-90">
+                  <span aria-hidden="true" class="material-symbols-outlined text-xl">mood</span>
                 </button>
               </div>
-              <button @click="handleSubmit" class="w-10 h-10 bg-primary text-on-primary rounded-full flex items-center justify-center active:scale-95 transition-transform" :class="{ 'opacity-50': !commentText.trim() }">
-                <span class="material-symbols-outlined">send</span>
+              <button aria-label="发送评论" @click="handleSubmit" class="w-10 h-10 bg-primary text-on-primary rounded-full flex items-center justify-center active:scale-95 transition-transform" :class="{ 'opacity-50': !commentText.trim() }">
+                <span aria-hidden="true" class="material-symbols-outlined">send</span>
               </button>
             </div>
           </div>

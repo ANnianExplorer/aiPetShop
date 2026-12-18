@@ -67,7 +67,7 @@ const handleSubmit = async () => {
         <button type="button" @click="goBack" :aria-label="t('common.back')" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
           <span class="material-symbols-outlined text-emerald-700" aria-hidden="true">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('profile.editProfile') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('profile.editProfile') }}</h1>
         <div class="w-10"></div>
       </div>
 

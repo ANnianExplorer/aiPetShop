@@ -93,24 +93,24 @@ const handleChangePassword = async () => {
         <button type="button" @click="goBack" :aria-label="t('common.back')" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
           <span class="material-symbols-outlined text-emerald-700" aria-hidden="true">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('profile.accountSecurity') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('profile.accountSecurity') }}</h1>
         <div class="w-10"></div>
       </div>
 
       <section class="space-y-4 mb-lg">
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.bindingInfo') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.bindingInfo') }}</h2>
           <div class="space-y-3">
             <div class="flex justify-between items-center">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-on-surface-variant">phone</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">phone</span>
                 <span class="text-sm text-on-surface">{{ t('profile.phone') }}</span>
               </div>
               <span class="text-sm text-on-surface-variant">{{ currentUser?.phone || t('profile.unbound') }}</span>
             </div>
             <div class="flex justify-between items-center">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-on-surface-variant">mail</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">mail</span>
                 <span class="text-sm text-on-surface">{{ t('profile.email') }}</span>
               </div>
               <span class="text-sm text-on-surface-variant">{{ currentUser?.email || t('profile.unbound') }}</span>
@@ -119,7 +119,7 @@ const handleChangePassword = async () => {
         </div>
 
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.changePassword') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.changePassword') }}</h2>
           <div class="space-y-3">
             <div>
               <label for="security-old-password" class="font-label-bold text-label-bold text-on-surface mb-2 block">{{ t('profile.oldPassword') }}</label>
@@ -176,10 +176,10 @@ const handleChangePassword = async () => {
         </div>
 
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.loginDevices') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.loginDevices') }}</h2>
           <div class="flex items-center justify-between py-2">
             <div class="flex items-center gap-3">
-              <span class="material-symbols-outlined text-on-surface-variant">phone_iphone</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">phone_iphone</span>
               <div>
                 <p class="text-sm text-on-surface">{{ t('profile.currentDevice') }}</p>
                 <p class="text-xs text-tertiary">iPhone 15 Pro</p>

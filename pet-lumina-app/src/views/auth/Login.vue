@@ -66,6 +66,7 @@ const goToResetPassword = () => {
       <img
         src="https://lh3.googleusercontent.com/aida-public/AB6AXuC4tKRCQtXUHxvAU4jCMAatjrjEDhlY4SQc6AIQXFy_z_sHvwyK9RJDeF3TXsvnVW2NsQ0JjRqnH7Oyn4F-duH9k499_ofjNrys2WaA9DevC9v8lOKM6-g9nGIxPAqaq5GZGVYC4fWEEWCTe1cxW8rSDQ61bZoa4GDV-lj5hR-GJq5ZdWR9oMRqZ2ExZKjE0dGIUAXP8rqAdXKLht2fsKL94MeK7w0_JvIIx6WDR8JTaZzCh-wTRcSnYuUUMdoN_5Tg8MuSu77UbqzL"
         class="w-full h-full object-cover scale-105 blur-sm"
+        alt=""
       />
       <div class="absolute inset-0 bg-white/20"></div>
     </div>
@@ -79,7 +80,7 @@ const goToResetPassword = () => {
       <!-- Brand Identity -->
       <header class="text-center mb-lg animate-float-up">
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-full glass-panel-deep mb-sm shadow-md">
-          <span class="material-symbols-outlined text-primary text-[28px] glow-icon">pets</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary text-[28px] glow-icon">pets</span>
         </div>
         <h1 class="font-display-lg text-display-lg text-primary tracking-tighter mb-xs">PetLumina</h1>
         <p class="font-body-md text-body-md text-primary">{{ t('auth.tagline') }}</p>
@@ -182,10 +183,10 @@ const goToResetPassword = () => {
 
         <div class="mt-lg flex items-center justify-center gap-xl opacity-60">
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center icon-btn">
-            <span class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-green-600 text-[20px]">chat</span>
           </div>
           <div class="w-10 h-10 rounded-full glass-panel flex items-center justify-center icon-btn">
-            <span class="material-symbols-outlined text-primary text-[20px]">smartphone</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary text-[20px]">smartphone</span>
           </div>
         </div>
       </footer>

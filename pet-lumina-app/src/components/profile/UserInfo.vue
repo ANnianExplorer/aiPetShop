@@ -49,10 +49,10 @@ const handleFileChange = async (event: Event) => {
   <section class="mt-8 flex flex-col items-center text-center">
     <div class="relative group cursor-pointer" @click="handleAvatarClick">
       <div class="w-24 h-24 rounded-full border-4 border-white dark:border-surface-container shadow-xl overflow-hidden">
-        <img class="w-full h-full object-cover" :src="user.avatar" />
+        <img class="w-full h-full object-cover" :src="user.avatar" alt="" />
       </div>
       <div class="absolute bottom-0 right-0 bg-primary p-1.5 rounded-full text-on-primary shadow-md transition-transform group-active:scale-90">
-        <span class="material-symbols-outlined text-[16px]">{{ uploading ? 'hourglass_top' : 'edit' }}</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-[16px]">{{ uploading ? 'hourglass_top' : 'edit' }}</span>
       </div>
     </div>
     <input

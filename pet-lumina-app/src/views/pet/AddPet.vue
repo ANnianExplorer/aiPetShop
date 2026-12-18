@@ -98,7 +98,7 @@ const handleSubmit = async () => {
         <button type="button" @click="goBack" :aria-label="t('common.back')" class="icon-btn p-2 rounded-full">
           <span class="material-symbols-outlined text-primary" aria-hidden="true">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('petForm.addPet') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('petForm.addPet') }}</h1>
         <div class="w-10"></div>
       </div>
 
@@ -107,11 +107,11 @@ const handleSubmit = async () => {
         <div class="h-36 relative overflow-hidden" data-contrast-ignore>
           <img v-if="petAvatar" :src="petAvatar" class="w-full h-full object-cover" alt="" />
           <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
-            <span class="material-symbols-outlined text-white/30" style="font-size: 60px">pets</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-white/30" style="font-size: 60px">pets</span>
           </div>
           <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
           <div class="absolute bottom-3 left-4 text-white">
-            <h3 class="font-display-lg text-lg drop-shadow-lg">{{ petName || t('petForm.petName') }}</h3>
+            <h2 class="font-display-lg text-lg drop-shadow-lg">{{ petName || t('petForm.petName') }}</h2>
             <p class="text-white/80 text-xs">{{ petBreed || t('petForm.breed') }} · {{ typeLabel }}</p>
           </div>
         </div>
@@ -156,7 +156,7 @@ const handleSubmit = async () => {
             :aria-pressed="petType === type.id"
             class="flex flex-col items-center gap-2 p-4 rounded-2xl transition-all btn-jelly"
             :class="petType === type.id ? 'bg-primary text-on-primary shadow-md' : 'glass-card text-on-surface-variant'">
-            <span class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
             <span class="text-xs font-label-bold">{{ type.name }}</span>
           </button>
         </div>
@@ -165,7 +165,7 @@ const handleSubmit = async () => {
       <!-- Basic Info -->
       <section class="mb-lg animate-float-up stagger-4">
         <div class="flex items-center gap-2 mb-3">
-          <span class="material-symbols-outlined text-primary text-lg">pets</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">pets</span>
           <label class="font-label-bold text-label-bold text-on-surface">{{ t('petForm.basicInfo') }}</label>
         </div>
         <div class="space-y-4">
@@ -203,7 +203,7 @@ const handleSubmit = async () => {
       <!-- Health Notes -->
       <section class="mb-lg animate-float-up stagger-5">
         <div class="flex items-center gap-2 mb-3">
-          <span class="material-symbols-outlined text-primary text-lg">medical_information</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">medical_information</span>
           <label for="add-pet-notes" class="font-label-bold text-label-bold text-on-surface">{{ t('petForm.healthProfile') }}</label>
         </div>
         <textarea id="add-pet-notes" v-model="petNotes" :placeholder="t('petForm.healthNotesPlaceholder')" rows="3"

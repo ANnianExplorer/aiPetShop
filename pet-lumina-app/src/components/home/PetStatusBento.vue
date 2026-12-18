@@ -31,11 +31,11 @@ const showDetail = (type: string) => {
             <div class="bg-on-primary-container h-full rounded-full transition-all duration-1000" :style="{ width: `${stepPercentage}%` }"></div>
           </div>
         </div>
-        <span class="material-symbols-outlined absolute -bottom-4 -right-4 text-[120px] opacity-10 anim-icon-pulse" style="animation-delay: -1s">pets</span>
+        <span aria-hidden="true" class="material-symbols-outlined absolute -bottom-4 -right-4 text-[120px] opacity-10 anim-icon-pulse" style="animation-delay: -1s">pets</span>
       </div>
 
       <div @click="showDetail('喂食进度')" class="glass-card p-container-padding rounded-2xl flex flex-col justify-between h-40 cursor-pointer ripple-card anim-float" style="animation-delay: -0.5s">
-        <span class="material-symbols-outlined text-primary text-3xl glow-icon anim-icon-pulse">restaurant</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-primary text-3xl glow-icon anim-icon-pulse">restaurant</span>
         <div>
           <p class="font-label-bold text-label-bold">喂食进度</p>
           <p class="font-title-sm text-title-sm mt-1">{{ pet.feedingCount }}/{{ pet.feedingTotal }} 次</p>
@@ -43,7 +43,7 @@ const showDetail = (type: string) => {
       </div>
 
       <div @click="showDetail('健康评分')" class="bg-secondary-container text-on-secondary-container p-container-padding rounded-2xl flex flex-col justify-between h-40 cursor-pointer card-lift ripple-card anim-shadow-breathe" style="animation-delay: -1s">
-        <span class="material-symbols-outlined text-on-secondary-container text-3xl anim-icon-pulse" style="animation-delay: -1.5s">monitor_heart</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-on-secondary-container text-3xl anim-icon-pulse" style="animation-delay: -1.5s">monitor_heart</span>
         <div>
           <p class="font-label-bold text-label-bold">健康评分</p>
           <p class="font-title-sm text-title-sm mt-1">{{ pet.healthScore }} 卓越</p>

@@ -68,6 +68,7 @@ onMounted(async () => {
 <template>
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto space-y-lg">
+      <h1 class="sr-only">{{ t('pageTitle.community') }}</h1>
       <!-- Header -->
       <div class="flex justify-between items-center py-md mb-md animate-float-up">
         <div class="flex items-center gap-3">
@@ -113,18 +114,18 @@ onMounted(async () => {
       </div>
 
       <div v-if="filteredPosts.length === 0" class="flex flex-col items-center justify-center py-20 animate-fade-in">
-        <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">groups</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">groups</span>
         <p class="mt-4 font-title-md text-on-surface-variant">{{ t('community.noPosts') }}</p>
       </div>
     </main>
 
     <!-- Floating Action Button -->
-    <button
+    <button :aria-label="t('community.createTopic')"
       @click="goToNewTopic"
       class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-full shadow-[0_8px_24px_rgba(75,100,85,0.3)] flex items-center justify-center z-40 btn-jelly animate-scale-in"
       style="animation-delay: 0.5s"
     >
-      <span class="material-symbols-outlined text-[32px]">add</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-[32px]">add</span>
     </button>
   </div>
 </template>

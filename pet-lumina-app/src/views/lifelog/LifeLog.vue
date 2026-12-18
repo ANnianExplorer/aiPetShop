@@ -73,12 +73,13 @@ onMounted(() => {
 <template>
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
+      <h1 class="sr-only">{{ t('pageTitle.lifeLog') }}</h1>
       <div class="flex justify-between items-center py-md mb-md">
         <div class="flex items-center gap-3">
           <div class="w-8 h-8 rounded-full bg-primary-fixed overflow-hidden border border-primary/10">
             <img :src="currentPet?.avatar" class="w-full h-full object-cover" alt="" />
           </div>
-          <h1 class="text-xl font-bold tracking-tighter text-emerald-800 dark:text-emerald-100 font-['Plus_Jakarta_Sans']">PetLumina</h1>
+          <p class="text-xl font-bold tracking-tighter text-emerald-800 dark:text-emerald-100 font-['Plus_Jakarta_Sans']">PetLumina</p>
         </div>
         <div class="flex gap-4">
           <button type="button" @click="goToNotifications" :aria-label="t('notification.notifications')" class="material-symbols-outlined text-emerald-700 dark:text-emerald-400 active:scale-95 transition-transform duration-200">notifications</button>
@@ -115,19 +116,19 @@ onMounted(() => {
       </div>
 
       <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-        <span class="material-symbols-outlined text-6xl text-primary animate-spin">progress_activity</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-primary animate-spin">progress_activity</span>
         <p class="mt-4 font-title-md text-on-surface-variant">{{ t('common.loading') }}</p>
       </div>
 
       <div v-else-if="filteredLogs.length === 0" class="flex flex-col items-center justify-center py-20">
-        <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">edit_note</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">edit_note</span>
         <p class="mt-4 font-title-md text-on-surface-variant">{{ t('log.noRecords') }}</p>
       </div>
     </main>
 
     <!-- Floating Action Button -->
-    <button @click="goToNewTopic" class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-full flex items-center justify-center shadow-xl z-40 active:scale-90 transition-all">
-      <span class="material-symbols-outlined text-3xl">add</span>
+    <button :aria-label="t('log.createLog')" @click="goToNewTopic" class="fixed bottom-24 right-6 w-14 h-14 bg-primary text-on-primary rounded-full flex items-center justify-center shadow-xl z-40 active:scale-90 transition-all">
+      <span aria-hidden="true" class="material-symbols-outlined text-3xl">add</span>
     </button>
   </div>
 </template>

@@ -54,15 +54,15 @@ const handleSubmit = () => {
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
       <div class="flex items-center justify-between py-md mb-lg">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button :aria-label="t('common.back')" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('profile.helpFeedback') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('profile.helpFeedback') }}</h1>
         <div class="w-10"></div>
       </div>
 
       <section class="mb-lg">
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.faq') }}</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.faq') }}</h2>
         <div class="space-y-2">
           <div
             v-for="(faq, index) in faqs"
@@ -74,7 +74,7 @@ const handleSubmit = () => {
               class="w-full flex items-center justify-between p-4 text-left"
             >
               <span class="text-sm font-label-bold text-on-surface">{{ faq.question }}</span>
-              <span class="material-symbols-outlined text-on-surface-variant transition-transform" :class="{ 'rotate-180': expandedFaq === index }">
+              <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant transition-transform" :class="{ 'rotate-180': expandedFaq === index }">
                 expand_more
               </span>
             </button>
@@ -86,7 +86,7 @@ const handleSubmit = () => {
       </section>
 
       <section class="mb-lg">
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.submitFeedback') }}</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.submitFeedback') }}</h2>
         <div class="space-y-4">
           <div>
             <label class="font-label-bold text-label-bold text-on-surface mb-2 block">{{ t('profile.feedbackType') }}</label>
@@ -98,7 +98,7 @@ const handleSubmit = () => {
                 class="flex flex-col items-center gap-2 p-3 rounded-xl transition-all active:scale-95"
                 :class="feedbackType === type.id ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'"
               >
-                <span class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
                 <span class="text-xs font-label-bold">{{ type.name }}</span>
               </button>
             </div>
@@ -133,17 +133,17 @@ const handleSubmit = () => {
       </section>
 
       <section>
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.contactUs') }}</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('profile.contactUs') }}</h2>
         <div class="bg-surface-container-low rounded-xl p-4 space-y-3">
           <div class="flex items-center gap-3">
-            <span class="material-symbols-outlined text-on-surface-variant">mail</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">mail</span>
             <div>
               <p class="text-xs text-tertiary">{{ t('profile.emailLabel') }}</p>
               <p class="text-sm text-on-surface">support@petlumina.com</p>
             </div>
           </div>
           <div class="flex items-center gap-3">
-            <span class="material-symbols-outlined text-on-surface-variant">phone</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">phone</span>
             <div>
               <p class="text-xs text-tertiary">{{ t('profile.phoneLabel') }}</p>
               <p class="text-sm text-on-surface">400-123-4567</p>

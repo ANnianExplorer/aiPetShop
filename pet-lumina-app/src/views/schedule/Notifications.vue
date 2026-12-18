@@ -116,10 +116,10 @@ const goBack = () => router.back()
       <div class="px-container-padding max-w-screen-xl mx-auto">
         <!-- Header -->
         <div class="flex items-center justify-between py-md mb-md animate-float-up">
-          <button @click="goBack" class="icon-btn p-2 rounded-full">
-            <span class="material-symbols-outlined text-primary">arrow_back</span>
+          <button :aria-label="t('common.back')" @click="goBack" class="icon-btn p-2 rounded-full">
+            <span aria-hidden="true" class="material-symbols-outlined text-primary">arrow_back</span>
           </button>
-          <span class="font-title-sm text-on-surface">{{ t('notification.notifications') }}</span>
+          <h1 class="font-title-sm text-on-surface">{{ t('notification.notifications') }}</h1>
           <button @click="markAllAsRead" class="text-primary font-label-bold text-label-bold px-3 py-1 rounded-full active:bg-primary-fixed transition-colors">
             {{ t('notification.markAllRead') }}
           </button>
@@ -142,13 +142,13 @@ const goBack = () => router.back()
             :class="{ 'opacity-60': notification.isRead === 1 }"
           >
             <div class="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" :class="getTypeColor(notification.type)">
-              <span class="material-symbols-outlined text-xl">{{ getTypeIcon(notification.type) }}</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-xl">{{ getTypeIcon(notification.type) }}</span>
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold truncate" :class="{ 'font-bold text-on-surface': notification.isRead === 0, 'text-on-surface-variant': notification.isRead === 1 }">
+                <h2 class="text-sm font-semibold truncate" :class="{ 'font-bold text-on-surface': notification.isRead === 0, 'text-on-surface-variant': notification.isRead === 1 }">
                   {{ notification.title }}
-                </h3>
+                </h2>
                 <span v-if="notification.isRead === 0" class="w-2 h-2 bg-primary rounded-full flex-shrink-0 animate-pulse-glow"></span>
               </div>
               <p class="text-xs text-on-surface-variant mt-1 line-clamp-2">{{ notification.content }}</p>
@@ -159,7 +159,7 @@ const goBack = () => router.back()
 
         <!-- Empty -->
         <div v-if="notifications.length === 0" class="flex flex-col items-center justify-center py-20 animate-fade-in">
-          <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">notifications_none</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">notifications_none</span>
           <p class="mt-4 font-title-md text-on-surface-variant">{{ t('notification.noNotifications') }}</p>
         </div>
       </div>

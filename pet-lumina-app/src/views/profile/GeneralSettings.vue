@@ -117,7 +117,7 @@ const toggleSetting = (setting: string) => {
 
       <section class="space-y-4 mb-lg">
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.notificationSettings') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.notificationSettings') }}</h2>
           <div class="flex items-center justify-between py-2">
             <div class="flex items-center gap-3">
               <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">notifications</span>
@@ -141,7 +141,7 @@ const toggleSetting = (setting: string) => {
         </div>
 
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.displaySettings') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.displaySettings') }}</h2>
           <div class="flex items-center justify-between py-2">
             <div class="flex items-center gap-3">
               <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">dark_mode</span>
@@ -165,7 +165,7 @@ const toggleSetting = (setting: string) => {
         </div>
 
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.languageSettings') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.languageSettings') }}</h2>
           <button
             ref="langTrigger"
             type="button"
@@ -186,7 +186,7 @@ const toggleSetting = (setting: string) => {
         </div>
 
         <div class="bg-surface-container-low rounded-xl p-4">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.cacheManagement') }}</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">{{ t('settings.cacheManagement') }}</h2>
           <button
             @click="showToast(t('settings.cacheCleared'), 'success')"
             class="w-full py-3 bg-surface-container text-on-surface rounded-xl font-label-bold text-label-bold active:scale-95 transition-transform"
@@ -212,7 +212,7 @@ const toggleSetting = (setting: string) => {
             @keydown="onLangDialogKeydown"
           >
             <div class="flex justify-between items-center mb-6">
-              <h3 id="lang-dialog-title" class="font-title-sm text-title-sm text-on-surface">{{ t('settings.selectLanguage') }}</h3>
+              <h2 id="lang-dialog-title" class="font-title-sm text-title-sm text-on-surface">{{ t('settings.selectLanguage') }}</h2>
               <button
                 type="button"
                 :aria-label="t('common.close')"

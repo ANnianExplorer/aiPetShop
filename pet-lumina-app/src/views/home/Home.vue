@@ -67,7 +67,7 @@ onMounted(async () => {
           <span class="text-xl font-bold tracking-tighter text-primary font-['Plus_Jakarta_Sans']">PetLumina</span>
         </div>
         <div @click="goToNotifications" class="icon-btn cursor-pointer p-2 rounded-full relative">
-          <span class="material-symbols-outlined text-primary">notifications</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary">notifications</span>
           <span v-if="unreadNotifications > 0" class="absolute -top-0.5 -right-0.5 w-4 h-4 bg-error text-white text-[9px] font-bold rounded-full flex items-center justify-center shadow-sm animate-badge-pop">
             {{ unreadNotifications > 9 ? '9+' : unreadNotifications }}
           </span>
@@ -87,7 +87,7 @@ onMounted(async () => {
         <button class="w-full text-left" @click="goToChat">
           <div class="flex items-center gap-3 rounded-3xl bg-primary-container/80 px-container-padding py-4 shadow-sm transition-transform active:scale-[0.98] dark:bg-primary/15">
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15">
-              <span class="material-symbols-outlined text-on-primary-container">chat_bubble</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-on-primary-container">chat_bubble</span>
             </div>
             <div class="flex-1 leading-tight">
               <p class="font-title-sm text-title-sm text-on-primary-container">{{ t('chat.entry') }}</p>
@@ -95,7 +95,7 @@ onMounted(async () => {
                 {{ t('chat.entryHint') }}
               </p>
             </div>
-            <span class="material-symbols-outlined text-on-primary-container">chevron_right</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-on-primary-container">chevron_right</span>
           </div>
         </button>
       </section>
@@ -113,12 +113,12 @@ onMounted(async () => {
     </main>
 
     <!-- FAB with jelly effect -->
-    <button
+    <button :aria-label="t('reminder.addReminder')"
       @click="addNewReminder"
       class="fixed bottom-24 right-5 w-14 h-14 bg-primary text-on-primary rounded-full shadow-[0_8px_24px_rgba(75,100,85,0.3)] flex items-center justify-center z-40 btn-jelly animate-scale-in"
       style="animation-delay: 0.4s"
     >
-      <span class="material-symbols-outlined text-3xl">add</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-3xl">add</span>
     </button>
   </div>
 </template>

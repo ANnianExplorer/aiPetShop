@@ -195,9 +195,9 @@ onMounted(loadMemory)
           :aria-label="t('common.back')"
           class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100"
         >
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">{{ t('memory.title') }}</span>
+        <h1 class="font-title-sm text-on-surface">{{ t('memory.title') }}</h1>
         <div class="w-10"></div>
       </div>
 
@@ -210,7 +210,7 @@ onMounted(loadMemory)
           :disabled="exporting || loading"
           class="flex items-center gap-1 px-3 py-2 rounded-xl bg-surface-container text-on-surface text-sm font-label-bold active:scale-95 transition-transform disabled:opacity-50"
         >
-          <span class="material-symbols-outlined text-base">download</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-base">download</span>
           {{ exporting ? t('memory.exporting') : t('memory.export') }}
         </button>
       </div>
@@ -252,7 +252,7 @@ onMounted(loadMemory)
         </p>
 
         <div v-if="visibleRows.length === 0" class="bg-surface-container-low rounded-xl p-6 text-center">
-          <span class="material-symbols-outlined text-outline text-3xl mb-2">psychology</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-outline text-3xl mb-2">psychology</span>
           <p class="text-sm text-on-surface mb-1">{{ t('memory.empty') }}</p>
           <p class="text-xs text-on-surface-variant">{{ t('memory.emptyHint') }}</p>
         </div>
@@ -272,7 +272,7 @@ onMounted(loadMemory)
               :aria-label="t('memory.delete')"
               class="shrink-0 p-2 rounded-full text-on-surface-variant hover:bg-surface-container-high active:scale-95 transition-transform"
             >
-              <span class="material-symbols-outlined text-base">delete</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-base">delete</span>
             </button>
           </div>
 
@@ -295,7 +295,7 @@ onMounted(loadMemory)
         <div v-if="pendingDelete" class="fixed inset-0 z-50 flex items-center justify-center p-6">
           <div class="absolute inset-0 bg-black/40" @click="cancelDelete"></div>
           <div class="relative w-full max-w-sm bg-surface-container-low rounded-3xl p-6 animate-scale-in z-10">
-            <h3 class="font-title-sm text-title-sm text-on-surface mb-2">{{ t('memory.deleteTitle') }}</h3>
+            <h2 class="font-title-sm text-title-sm text-on-surface mb-2">{{ t('memory.deleteTitle') }}</h2>
             <p class="text-sm text-on-surface-variant leading-relaxed">
               {{ t('memory.deleteConfirm', { label: pendingDelete?.label || pendingDelete?.key }) }}
             </p>

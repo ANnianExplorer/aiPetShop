@@ -36,7 +36,7 @@ const viewAllSchedules = () => {
           class="w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shrink-0"
           :class="reminder.type === 'medical' ? 'bg-primary-fixed text-primary' : 'bg-secondary-fixed text-secondary'"
         >
-          <span class="material-symbols-outlined" :class="{ 'anim-icon-pulse': !reminder.isCompleted }">
+          <span aria-hidden="true" class="material-symbols-outlined" :class="{ 'anim-icon-pulse': !reminder.isCompleted }">
             {{ reminder.isCompleted === 1 ? 'check_circle' : (reminder.type === 'medical' ? 'medical_services' : 'water_drop') }}
           </span>
         </div>
@@ -45,7 +45,7 @@ const viewAllSchedules = () => {
           <p class="font-caption-sm text-caption-sm text-on-surface-variant">{{ reminder.remindTime }} · {{ reminder.location }}</p>
         </div>
         <div class="w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all duration-300 shrink-0 press-effect" :class="reminder.isCompleted === 1 ? 'bg-primary border-primary' : 'border-surface-variant'">
-          <span v-if="reminder.isCompleted === 1" class="material-symbols-outlined text-white text-sm">check</span>
+          <span aria-hidden="true" v-if="reminder.isCompleted === 1" class="material-symbols-outlined text-white text-sm">check</span>
         </div>
       </div>
     </div>

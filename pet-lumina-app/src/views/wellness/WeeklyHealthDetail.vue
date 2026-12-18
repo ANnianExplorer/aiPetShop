@@ -139,10 +139,10 @@ const goToRecord = () => {
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
       <div class="flex items-center justify-between py-md mb-lg">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">周健康指标详情</span>
+        <h1 class="font-title-sm text-on-surface">周健康指标详情</h1>
         <div class="w-10"></div>
       </div>
 
@@ -153,7 +153,7 @@ const goToRecord = () => {
 
       <template v-else-if="hasData">
         <section class="mb-6">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">本周数据概览</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">本周数据概览</h2>
           <div class="grid grid-cols-5 gap-3">
             <div v-for="item in overview" :key="item.label" class="bg-surface-container-low rounded-xl p-3 text-center">
               <p class="text-2xl font-display-lg text-on-surface">{{ item.value }}</p>
@@ -163,7 +163,7 @@ const goToRecord = () => {
         </section>
 
         <section class="mb-6">
-          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">每日详细数据</h3>
+          <h2 class="font-label-bold text-label-bold text-on-surface mb-3">每日详细数据</h2>
           <div class="space-y-3">
             <div
               v-for="(day, index) in weeklyData"
@@ -186,7 +186,7 @@ const goToRecord = () => {
               <div class="grid grid-cols-5 gap-3">
                 <div class="text-center">
                   <div class="flex items-center justify-center gap-1 mb-1">
-                    <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.heartRate, targets.heartRate.min, targets.heartRate.max))">
+                    <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.heartRate, targets.heartRate.min, targets.heartRate.max))">
                       {{ getStatusIcon(getIndicatorStatus(day.heartRate, targets.heartRate.min, targets.heartRate.max)) }}
                     </span>
                     <span class="text-sm font-label-bold text-on-surface">{{ day.heartRate ?? '--' }}</span>
@@ -195,7 +195,7 @@ const goToRecord = () => {
                 </div>
                 <div class="text-center">
                   <div class="flex items-center justify-center gap-1 mb-1">
-                    <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.sleepHours, targets.sleep.min, targets.sleep.max))">
+                    <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.sleepHours, targets.sleep.min, targets.sleep.max))">
                       {{ getStatusIcon(getIndicatorStatus(day.sleepHours, targets.sleep.min, targets.sleep.max)) }}
                     </span>
                     <span class="text-sm font-label-bold text-on-surface">{{ day.sleepHours ?? '--' }}</span>
@@ -204,7 +204,7 @@ const goToRecord = () => {
                 </div>
                 <div class="text-center">
                   <div class="flex items-center justify-center gap-1 mb-1">
-                    <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.steps, targets.steps.min, targets.steps.max))">
+                    <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.steps, targets.steps.min, targets.steps.max))">
                       {{ getStatusIcon(getIndicatorStatus(day.steps, targets.steps.min, targets.steps.max)) }}
                     </span>
                     <span class="text-sm font-label-bold text-on-surface">{{ typeof day.steps === 'number' ? (day.steps / 1000).toFixed(1) + 'k' : '--' }}</span>
@@ -213,7 +213,7 @@ const goToRecord = () => {
                 </div>
                 <div class="text-center">
                   <div class="flex items-center justify-center gap-1 mb-1">
-                    <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.calories, targets.calories.min, targets.calories.max))">
+                    <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.calories, targets.calories.min, targets.calories.max))">
                       {{ getStatusIcon(getIndicatorStatus(day.calories, targets.calories.min, targets.calories.max)) }}
                     </span>
                     <span class="text-sm font-label-bold text-on-surface">{{ day.calories ?? '--' }}</span>
@@ -222,7 +222,7 @@ const goToRecord = () => {
                 </div>
                 <div class="text-center">
                   <div class="flex items-center justify-center gap-1 mb-1">
-                    <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.exercise, targets.exercise.min, targets.exercise.max))">
+                    <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(day.exercise, targets.exercise.min, targets.exercise.max))">
                       {{ getStatusIcon(getIndicatorStatus(day.exercise, targets.exercise.min, targets.exercise.max)) }}
                     </span>
                     <span class="text-sm font-label-bold text-on-surface">{{ day.exercise ?? '--' }}</span>
@@ -236,7 +236,7 @@ const goToRecord = () => {
       </template>
 
       <section v-else class="flex flex-col items-center justify-center py-20">
-        <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">monitor_heart</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">monitor_heart</span>
         <p class="mt-4 font-title-md text-on-surface-variant">本周还没有健康记录</p>
         <button @click="goToRecord" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full font-label-bold">
           去录入
@@ -244,24 +244,24 @@ const goToRecord = () => {
       </section>
 
       <section>
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">指标说明</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">指标说明</h2>
         <div class="space-y-2">
           <div class="flex items-center gap-3 p-3 bg-surface-container-low rounded-xl">
-            <span class="material-symbols-outlined text-emerald-700 dark:text-emerald-300">check_circle</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-emerald-700 dark:text-emerald-300">check_circle</span>
             <div>
               <p class="text-sm font-label-bold text-on-surface">达标</p>
               <p class="text-xs text-tertiary">指标在正常范围内</p>
             </div>
           </div>
           <div class="flex items-center gap-3 p-3 bg-surface-container-low rounded-xl">
-            <span class="material-symbols-outlined text-amber-700 dark:text-amber-300">arrow_downward</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-amber-700 dark:text-amber-300">arrow_downward</span>
             <div>
               <p class="text-sm font-label-bold text-on-surface">偏低</p>
               <p class="text-xs text-tertiary">指标低于正常范围，需要关注</p>
             </div>
           </div>
           <div class="flex items-center gap-3 p-3 bg-surface-container-low rounded-xl">
-            <span class="material-symbols-outlined text-rose-500">arrow_upward</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-rose-500">arrow_upward</span>
             <div>
               <p class="text-sm font-label-bold text-on-surface">偏高</p>
               <p class="text-xs text-tertiary">指标高于正常范围，建议调整</p>

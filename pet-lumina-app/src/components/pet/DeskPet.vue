@@ -514,7 +514,7 @@ onBeforeUnmount(() => {
           @pointerdown.stop
           @click.stop="hidePet"
         >
-          <span class="material-symbols-outlined">close</span>
+          <span aria-hidden="true" class="material-symbols-outlined">close</span>
         </button>
       </div>
     </div>

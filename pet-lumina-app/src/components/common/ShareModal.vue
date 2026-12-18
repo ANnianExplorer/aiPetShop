@@ -52,13 +52,13 @@ const copyLink = () => {
           <div class="p-6 pb-4">
             <div class="flex justify-between items-center mb-4">
               <h3 class="font-title-sm text-title-sm text-on-surface">分享到</h3>
-              <button @click="close()" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
-                <span class="material-symbols-outlined text-on-surface-variant">close</span>
+              <button aria-label="关闭" @click="close()" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
+                <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">close</span>
               </button>
             </div>
 
             <div v-if="post" class="flex items-center gap-3 p-3 bg-surface-container rounded-xl mb-6">
-              <img :src="post.image" class="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
+              <img :src="post.image" class="w-16 h-16 rounded-lg object-cover flex-shrink-0" alt="" />
               <div class="flex-1 min-w-0">
                 <p class="font-label-bold text-label-bold text-on-surface truncate">{{ post.title }}</p>
                 <p class="text-xs text-on-surface-variant mt-1">by {{ post.author }}</p>
@@ -86,14 +86,14 @@ const copyLink = () => {
               
               <button @click="shareToWeibo" class="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-surface-container-high transition-colors active:scale-95">
                 <div class="w-12 h-12 rounded-full bg-[#E6162D] flex items-center justify-center" data-contrast-ignore>
-                  <span class="material-symbols-outlined text-white text-2xl">public</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-white text-2xl">public</span>
                 </div>
                 <span class="text-xs text-on-surface-variant">微博</span>
               </button>
               
               <button @click="copyLink" class="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-surface-container-high transition-colors active:scale-95">
                 <div class="w-12 h-12 rounded-full bg-surface-container-high flex items-center justify-center">
-                  <span class="material-symbols-outlined text-on-surface-variant text-2xl">link</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant text-2xl">link</span>
                 </div>
                 <span class="text-xs text-on-surface-variant">复制链接</span>
               </button>

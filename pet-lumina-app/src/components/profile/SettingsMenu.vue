@@ -45,11 +45,11 @@ const handleNavigation = (route: string) => {
     >
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary">
-          <span class="material-symbols-outlined">{{ item.icon }}</span>
+          <span aria-hidden="true" class="material-symbols-outlined">{{ item.icon }}</span>
         </div>
         <span class="font-body-md text-body-md text-on-surface">{{ t(item.labelKey) }}</span>
       </div>
-      <span class="material-symbols-outlined text-outline">chevron_right</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-outline">chevron_right</span>
     </button>
   </section>
 </template>

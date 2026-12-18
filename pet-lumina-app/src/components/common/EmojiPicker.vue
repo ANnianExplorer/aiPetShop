@@ -61,8 +61,8 @@ const selectEmoji = (emoji: string) => {
           <div class="p-4 pb-6">
             <div class="flex justify-between items-center mb-4">
               <h3 class="font-title-sm text-title-sm text-on-surface">表情</h3>
-              <button @click="emit('close')" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
-                <span class="material-symbols-outlined text-on-surface-variant">close</span>
+              <button aria-label="关闭" @click="emit('close')" class="p-2 rounded-full hover:bg-surface-container-high transition-colors">
+                <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">close</span>
               </button>
             </div>
 

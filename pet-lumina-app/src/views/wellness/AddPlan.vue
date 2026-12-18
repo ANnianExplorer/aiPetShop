@@ -93,15 +93,15 @@ const handleSubmit = async () => {
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
       <div class="flex items-center justify-between py-md mb-lg">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">新增计划</span>
+        <h1 class="font-title-sm text-on-surface">新增计划</h1>
         <div class="w-10"></div>
       </div>
 
       <section class="mb-lg">
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">计划类型</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">计划类型</h2>
         <div class="grid grid-cols-5 gap-3">
           <button 
             v-for="type in planTypes" 
@@ -110,7 +110,7 @@ const handleSubmit = async () => {
             class="flex flex-col items-center gap-2 p-3 rounded-xl transition-all active:scale-95"
             :class="planType === type.id ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'"
           >
-            <span class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-2xl">{{ type.icon }}</span>
             <span class="text-xs font-label-bold">{{ type.name }}</span>
           </button>
         </div>
@@ -160,7 +160,7 @@ const handleSubmit = async () => {
               class="flex flex-col items-center gap-1 p-2 rounded-xl transition-all active:scale-95"
               :class="planStandard === standard.id ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'"
             >
-              <span class="material-symbols-outlined text-xl">{{ standard.icon }}</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-xl">{{ standard.icon }}</span>
               <span class="text-xs font-label-bold">{{ standard.name }}</span>
             </button>
           </div>

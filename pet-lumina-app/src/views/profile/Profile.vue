@@ -30,12 +30,12 @@ const handleLogout = async () => {
       <div class="flex justify-between items-center py-md mb-md animate-float-up">
         <div class="flex items-center gap-3">
           <div class="w-8 h-8 rounded-full overflow-hidden ring-2 ring-primary-fixed shadow-sm">
-            <img class="w-full h-full object-cover" :src="currentUser?.avatar" />
+            <img class="w-full h-full object-cover" :src="currentUser?.avatar" alt="" />
           </div>
           <span class="text-xl font-bold tracking-tighter text-primary font-['Plus_Jakarta_Sans']">PetLumina</span>
         </div>
-        <button @click="goToNotifications" class="icon-btn p-2 rounded-full">
-          <span class="material-symbols-outlined text-primary">notifications</span>
+        <button :aria-label="t('notification.notifications')" @click="goToNotifications" class="icon-btn p-2 rounded-full">
+          <span aria-hidden="true" class="material-symbols-outlined text-primary">notifications</span>
         </button>
       </div>
 
@@ -55,7 +55,7 @@ const handleLogout = async () => {
           @click="handleLogout"
           class="w-full py-4 rounded-2xl bg-error-container text-on-error-container font-label-bold text-body-md flex items-center justify-center gap-2 btn-jelly depth-1"
         >
-          <span class="material-symbols-outlined">logout</span>
+          <span aria-hidden="true" class="material-symbols-outlined">logout</span>
           {{ t('profile.logout') }}
         </button>
       </div>

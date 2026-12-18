@@ -3,7 +3,7 @@
 - 版本：1.0
 - 日期：2026-11-07
 - 范围：`backend-agent/`（Agent 运行时）+ `pet-lumina-app` 聊天页（消费方）
-- 关联：[总体方案](pet-agent-architecture.md) · [运行时 SPEC](../spec/agent-runtime-api.md) · [Web SPEC](../spec/web-chat-ui.md)
+- 关联：[总体方案](../pet-agent-architecture.md) · [运行时 SPEC](../spec/agent-runtime-api.md) · [Web SPEC](../spec/web-chat-ui.md)
 
 ## 1. 上下文
 

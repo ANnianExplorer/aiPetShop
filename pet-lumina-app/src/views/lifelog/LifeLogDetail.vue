@@ -88,10 +88,10 @@ const getTypeColor = (type: string) => {
         </div>
         <div class="flex items-center gap-sm">
           <div class="w-12 h-12 rounded-xl flex items-center justify-center" :class="getTypeColor(log.type)" aria-hidden="true">
-            <span class="material-symbols-outlined text-2xl">{{ getTypeIcon(log.type) }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-2xl">{{ getTypeIcon(log.type) }}</span>
           </div>
           <div>
-            <h2 class="font-headline-sm text-headline-sm text-on-surface">{{ log.title }}</h2>
+            <h1 class="font-headline-sm text-headline-sm text-on-surface">{{ log.title }}</h1>
             <p class="text-xs text-on-surface-variant">{{ log.createTime }}</p>
           </div>
         </div>
@@ -110,11 +110,11 @@ const getTypeColor = (type: string) => {
 
         <div class="flex items-center justify-between py-md border-t border-b border-surface-variant/30">
           <button @click="toggleLike" class="flex items-center gap-2 px-4 py-2 rounded-full transition-colors" :class="isLiked ? 'text-red-500' : 'text-on-surface-variant hover:bg-surface-container'">
-            <span class="material-symbols-outlined">{{ isLiked ? 'favorite' : 'favorite_border' }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined">{{ isLiked ? 'favorite' : 'favorite_border' }}</span>
             <span class="font-label-bold">{{ likeCount }}</span>
           </button>
           <button @click="openShare" class="flex items-center gap-2 px-4 py-2 rounded-full text-on-surface-variant hover:bg-surface-container transition-colors">
-            <span class="material-symbols-outlined">share</span>
+            <span aria-hidden="true" class="material-symbols-outlined">share</span>
             <span class="font-label-bold">{{ t('log.share') }}</span>
           </button>
         </div>
@@ -129,7 +129,7 @@ const getTypeColor = (type: string) => {
 
     <!-- Not found state -->
     <div v-else class="pt-20 px-container-padding flex flex-col items-center justify-center min-h-[60vh]">
-      <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
       <p class="mt-4 font-title-md text-on-surface-variant">{{ t('log.logNotFound') }}</p>
       <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full font-label-bold">{{ t('common.back') }}</button>
     </div>

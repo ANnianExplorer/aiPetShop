@@ -456,11 +456,11 @@ cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts
 cd backend && mvn test                            # 后端单测 33 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫 6 例）
 ```
 
-以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）；只有 e2e 仍未接入（`docs/BACKLOG.md` C9）。
+以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）、`e2e-ci`（Playwright + msedge，S1.60 接入；Actions 首跑待推送后验证）；e2e 接入对应 `docs/BACKLOG.md` C9。
 
 文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引），
 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md)，
-**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10，剩 6 条：B1、C5、D1、D2、D3、D10；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾）。
+**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10，剩 6 条：B1、C5、D1、D2、D3、D10；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59）。
 
 ## 更新日志
 

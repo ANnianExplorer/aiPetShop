@@ -60,13 +60,13 @@ const getStatusIcon = (status: string) => {
         </span>
       </div>
       <button @click="goToDetail" class="text-primary font-label-bold text-label-bold flex items-center">
-        详细数据 <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+        详细数据 <span aria-hidden="true" class="material-symbols-outlined text-[16px]">chevron_right</span>
       </button>
     </div>
     <div class="grid grid-cols-5 gap-3">
       <div class="p-3 bg-surface-container-low rounded-xl text-center">
         <div class="flex items-center justify-center gap-1 mb-1">
-          <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(heartRate, 60, 100))">
+          <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(heartRate, 60, 100))">
             {{ getStatusIcon(getIndicatorStatus(heartRate, 60, 100)) }}
           </span>
           <span class="text-lg font-title-sm text-on-surface">{{ heartRate }}</span>
@@ -75,7 +75,7 @@ const getStatusIcon = (status: string) => {
       </div>
       <div class="p-3 bg-surface-container-low rounded-xl text-center">
         <div class="flex items-center justify-center gap-1 mb-1">
-          <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(sleepHours, 8, 12))">
+          <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(sleepHours, 8, 12))">
             {{ getStatusIcon(getIndicatorStatus(sleepHours, 8, 12)) }}
           </span>
           <span class="text-lg font-title-sm text-on-surface">{{ sleepHours }}</span>
@@ -84,7 +84,7 @@ const getStatusIcon = (status: string) => {
       </div>
       <div class="p-3 bg-surface-container-low rounded-xl text-center">
         <div class="flex items-center justify-center gap-1 mb-1">
-          <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(steps, 5000, 10000))">
+          <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(steps, 5000, 10000))">
             {{ getStatusIcon(getIndicatorStatus(steps, 5000, 10000)) }}
           </span>
           <span class="text-lg font-title-sm text-on-surface">{{ (steps / 1000).toFixed(1) }}k</span>
@@ -93,7 +93,7 @@ const getStatusIcon = (status: string) => {
       </div>
       <div class="p-3 bg-surface-container-low rounded-xl text-center">
         <div class="flex items-center justify-center gap-1 mb-1">
-          <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(calories, 300, 600))">
+          <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(calories, 300, 600))">
             {{ getStatusIcon(getIndicatorStatus(calories, 300, 600)) }}
           </span>
           <span class="text-lg font-title-sm text-on-surface">{{ calories }}</span>
@@ -102,7 +102,7 @@ const getStatusIcon = (status: string) => {
       </div>
       <div class="p-3 bg-surface-container-low rounded-xl text-center">
         <div class="flex items-center justify-center gap-1 mb-1">
-          <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(exercise, 30, 60))">
+          <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(exercise, 30, 60))">
             {{ getStatusIcon(getIndicatorStatus(exercise, 30, 60)) }}
           </span>
           <span class="text-lg font-title-sm text-on-surface">{{ exercise }}</span>

@@ -114,10 +114,10 @@ const submitForm = async () => {
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto space-y-lg">
       <!-- Header -->
       <div class="flex items-center justify-between py-md mb-md">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">发布记录</span>
+        <h1 class="font-title-sm text-on-surface">发布记录</h1>
         <button @click="submitForm" :disabled="loading" class="active:scale-95 transition-transform px-4 py-2 bg-primary text-on-primary rounded-full font-label-bold text-label-bold disabled:opacity-50">
           {{ loading ? '发布中...' : '发布' }}
         </button>
@@ -135,7 +135,7 @@ const submitForm = async () => {
               class="flex items-center gap-1.5 px-4 py-2 rounded-full whitespace-nowrap text-sm transition-colors"
               :class="form.type === opt.value ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant'"
             >
-              <span class="material-symbols-outlined text-[16px]">{{ opt.icon }}</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-[16px]">{{ opt.icon }}</span>
               {{ opt.label }}
             </button>
           </div>
@@ -175,12 +175,12 @@ const submitForm = async () => {
               :key="index"
               class="aspect-square rounded-xl overflow-hidden relative group"
             >
-              <img :src="img" class="w-full h-full object-cover" />
-              <button
+              <img :src="img" class="w-full h-full object-cover" alt="" />
+              <button aria-label="移除图片"
                 @click="removeImage(index)"
                 class="absolute top-1 right-1 w-6 h-6 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
               >
-                <span class="material-symbols-outlined text-white text-sm">close</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-white text-sm">close</span>
               </button>
             </div>
             <!-- Upload button -->
@@ -189,9 +189,9 @@ const submitForm = async () => {
               class="aspect-square bg-surface-container rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-surface-container-high transition-colors"
               :class="{ 'opacity-50 pointer-events-none': uploading }"
             >
-              <span v-if="uploading" class="material-symbols-outlined text-3xl text-on-surface-variant animate-spin">progress_activity</span>
+              <span aria-hidden="true" v-if="uploading" class="material-symbols-outlined text-3xl text-on-surface-variant animate-spin">progress_activity</span>
               <template v-else>
-                <span class="material-symbols-outlined text-3xl text-on-surface-variant">add_photo_alternate</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-3xl text-on-surface-variant">add_photo_alternate</span>
                 <span class="text-xs text-on-surface-variant mt-1">添加图片</span>
               </template>
               <input
@@ -215,8 +215,8 @@ const submitForm = async () => {
               class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-xs font-label-bold flex items-center gap-1"
             >
               {{ tag }}
-              <button @click="removeTag(tag)" class="hover:opacity-70">
-                <span class="material-symbols-outlined text-sm">close</span>
+              <button aria-label="移除标签" @click="removeTag(tag)" class="hover:opacity-70">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm">close</span>
               </button>
             </span>
           </div>

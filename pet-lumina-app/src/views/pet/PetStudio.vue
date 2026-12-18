@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
         :aria-label="t('common.back')"
         @click="goHome"
       >
-        <span class="material-symbols-outlined text-on-surface">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-on-surface">arrow_back</span>
       </button>
       <div class="flex-1">
         <h1 class="font-headline-md text-[20px] text-on-surface">{{ t('petStudio.title') }}</h1>
@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
         <label
           class="flex items-center justify-center gap-2 w-full h-12 rounded-full bg-primary text-on-primary font-title-sm text-title-sm shadow-lg shadow-primary/25 active:scale-[0.98] transition-transform cursor-pointer"
         >
-          <span class="material-symbols-outlined">add_photo_alternate</span>
+          <span aria-hidden="true" class="material-symbols-outlined">add_photo_alternate</span>
           <span>{{ busy ? t('petStudio.processing') : t('petStudio.choose') }}</span>
           <input type="file" accept="image/*" class="hidden" :disabled="busy" @change="onFilePicked" />
         </label>

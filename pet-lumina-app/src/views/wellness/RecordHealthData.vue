@@ -232,15 +232,15 @@ const goBack = () => {
   <div class="pb-32 bg-background min-h-screen">
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto">
       <div class="flex items-center justify-between py-md mb-lg">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
-        <span class="font-title-sm text-on-surface">录入健康数据</span>
+        <h1 class="font-title-sm text-on-surface">录入健康数据</h1>
         <button @click="handleReset" class="text-primary font-label-bold text-label-bold">重置</button>
       </div>
 
       <section class="mb-lg">
-        <h3 class="font-label-bold text-label-bold text-on-surface mb-3">心情状态</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface mb-3">心情状态</h2>
         <div class="grid grid-cols-4 gap-3">
           <button 
             v-for="mood in moods" 
@@ -249,14 +249,14 @@ const goBack = () => {
             class="flex flex-col items-center gap-2 p-3 rounded-xl transition-all active:scale-95"
             :class="healthData.mood === mood.id ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'"
           >
-            <span class="material-symbols-outlined text-2xl">{{ mood.icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-2xl">{{ mood.icon }}</span>
             <span class="text-xs font-label-bold">{{ mood.name }}</span>
           </button>
         </div>
       </section>
 
       <section class="space-y-4 mb-lg">
-        <h3 class="font-label-bold text-label-bold text-on-surface">健康指标</h3>
+        <h2 class="font-label-bold text-label-bold text-on-surface">健康指标</h2>
         
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -337,7 +337,7 @@ const goBack = () => {
 
       <section v-if="analysisResult" class="glass-card p-6 rounded-2xl border border-white/50 dark:border-surface-variant/20 bg-white/60">
         <div class="flex items-center justify-between mb-4">
-          <h3 class="font-title-sm text-title-sm text-on-surface">分析结果</h3>
+          <h2 class="font-title-sm text-title-sm text-on-surface">分析结果</h2>
           <div class="flex items-center gap-2">
             <span class="text-2xl font-display-lg" :class="analysisResult.score >= 70 ? 'text-emerald-500' : 'text-amber-500'">
               {{ analysisResult.score }}%
@@ -360,24 +360,24 @@ const goBack = () => {
         </div>
 
         <div class="space-y-2">
-          <h4 class="font-label-bold text-label-bold text-on-surface">健康建议</h4>
+          <h3 class="font-label-bold text-label-bold text-on-surface">健康建议</h3>
           <div 
             v-for="(suggestion, index) in analysisResult.suggestions" 
             :key="index"
             class="flex items-start gap-2 p-3 bg-surface-container-low rounded-xl"
           >
-            <span class="material-symbols-outlined text-primary text-sm mt-0.5">lightbulb</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm mt-0.5">lightbulb</span>
             <p class="text-sm text-on-surface-variant">{{ suggestion }}</p>
           </div>
         </div>
 
         <div class="mt-4 pt-4 border-t border-surface-variant/30">
-          <h4 class="font-label-bold text-label-bold text-on-surface mb-3">指标状态</h4>
+          <h3 class="font-label-bold text-label-bold text-on-surface mb-3">指标状态</h3>
           <div class="grid grid-cols-2 gap-3">
             <div v-if="healthData.heartRate" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">心率</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.heartRate), targets.heartRate.min, targets.heartRate.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.heartRate), targets.heartRate.min, targets.heartRate.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.heartRate), targets.heartRate.min, targets.heartRate.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.heartRate }}</span>
@@ -386,7 +386,7 @@ const goBack = () => {
             <div v-if="healthData.sleepHours" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">睡眠</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.sleepHours), targets.sleepHours.min, targets.sleepHours.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.sleepHours), targets.sleepHours.min, targets.sleepHours.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.sleepHours), targets.sleepHours.min, targets.sleepHours.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.sleepHours }}h</span>
@@ -395,7 +395,7 @@ const goBack = () => {
             <div v-if="healthData.steps" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">步数</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.steps), targets.steps.min, targets.steps.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.steps), targets.steps.min, targets.steps.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.steps), targets.steps.min, targets.steps.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.steps }}</span>
@@ -404,7 +404,7 @@ const goBack = () => {
             <div v-if="healthData.calories" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">消耗</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.calories), targets.calories.min, targets.calories.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.calories), targets.calories.min, targets.calories.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.calories), targets.calories.min, targets.calories.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.calories }}kcal</span>
@@ -413,7 +413,7 @@ const goBack = () => {
             <div v-if="healthData.exercise" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">运动</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.exercise), targets.exercise.min, targets.exercise.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.exercise), targets.exercise.min, targets.exercise.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.exercise), targets.exercise.min, targets.exercise.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.exercise }}min</span>
@@ -422,7 +422,7 @@ const goBack = () => {
             <div v-if="healthData.weight" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">体重</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.weight), targets.weight.min, targets.weight.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.weight), targets.weight.min, targets.weight.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.weight), targets.weight.min, targets.weight.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.weight }}kg</span>
@@ -431,7 +431,7 @@ const goBack = () => {
             <div v-if="healthData.waterIntake" class="flex items-center justify-between p-3 bg-surface-container-low rounded-xl">
               <span class="text-sm text-on-surface-variant">饮水</span>
               <div class="flex items-center gap-1">
-                <span class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.waterIntake), targets.waterIntake.min, targets.waterIntake.max))">
+                <span aria-hidden="true" class="material-symbols-outlined text-sm" :class="getStatusColor(getIndicatorStatus(Number(healthData.waterIntake), targets.waterIntake.min, targets.waterIntake.max))">
                   {{ getStatusIcon(getIndicatorStatus(Number(healthData.waterIntake), targets.waterIntake.min, targets.waterIntake.max)) }}
                 </span>
                 <span class="text-sm font-label-bold text-on-surface">{{ healthData.waterIntake }}ml</span>

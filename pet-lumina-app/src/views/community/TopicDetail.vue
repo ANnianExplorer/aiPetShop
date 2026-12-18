@@ -63,20 +63,20 @@ const toggleFollow = async () => {
     <main class="pt-4 px-container-padding max-w-screen-xl mx-auto space-y-lg">
       <!-- Loading State -->
       <div v-if="loading" class="flex flex-col items-center justify-center py-20">
-        <span class="material-symbols-outlined text-6xl text-primary animate-spin">progress_activity</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-primary animate-spin">progress_activity</span>
         <p class="mt-4 font-title-md text-on-surface-variant">加载中...</p>
       </div>
 
       <div v-else-if="!topic" class="flex flex-col items-center justify-center py-20">
-        <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
         <p class="mt-4 font-title-md text-on-surface-variant">话题不存在</p>
         <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full">返回</button>
       </div>
 
       <template v-else>
       <div class="flex items-center justify-between py-md mb-md">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
         <span class="font-title-sm text-on-surface">话题详情</span>
         <button 
@@ -89,7 +89,7 @@ const toggleFollow = async () => {
       </div>
 
       <section class="relative rounded-xl overflow-hidden">
-        <img :src="topic.image" class="w-full h-48 object-cover" />
+        <img :src="topic.image" class="w-full h-48 object-cover" alt="" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
         <div class="absolute bottom-4 left-4 right-4" data-contrast-ignore>
           <span class="text-white px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider mb-2 inline-block bg-primary/90">
@@ -103,11 +103,11 @@ const toggleFollow = async () => {
         <p class="text-body-md text-on-surface leading-relaxed">{{ topic.description }}</p>
         <div class="flex gap-6 mt-4 pt-4 border-t border-outline-variant/20">
           <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary text-sm">forum</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm">forum</span>
             <span class="text-label-bold text-on-surface-variant">{{ topic.postCount }} 篇帖子</span>
           </div>
           <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary text-sm">group</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm">group</span>
             <span class="text-label-bold text-on-surface-variant">{{ topic.followerCount }} 人关注</span>
           </div>
         </div>
@@ -117,7 +117,7 @@ const toggleFollow = async () => {
         <div class="flex items-center justify-between mb-4">
           <h2 class="font-title-sm text-title-sm text-on-surface">相关帖子</h2>
           <button @click="goToCreatePost" class="flex items-center gap-1.5 px-4 py-2 bg-primary text-on-primary rounded-full text-xs font-label-bold btn-jelly shadow-md">
-            <span class="material-symbols-outlined text-[16px]">edit</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-[16px]">edit</span>
             发帖
           </button>
         </div>
@@ -129,22 +129,22 @@ const toggleFollow = async () => {
             class="bg-surface-container-low rounded-xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition-transform"
           >
             <div class="flex items-center gap-3 p-4 pb-2">
-              <img :src="post.user?.avatar" class="w-8 h-8 rounded-full object-cover" />
+              <img :src="post.user?.avatar" class="w-8 h-8 rounded-full object-cover" alt="" />
               <div class="flex-1">
                 <p class="font-label-bold text-label-bold text-on-surface">{{ post.user?.nickname }}</p>
                 <p class="text-[10px] text-on-surface-variant">{{ post.createTime }}</p>
               </div>
             </div>
-            <img v-if="post.imageList && post.imageList.length > 0" :src="post.imageList[0]" class="w-full h-40 object-cover" />
+            <img v-if="post.imageList && post.imageList.length > 0" :src="post.imageList[0]" class="w-full h-40 object-cover" alt="" />
             <div class="p-4 pt-2">
               <p class="text-body-md text-on-surface leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 mt-3">
                 <div class="flex items-center gap-1 text-on-surface-variant">
-                  <span class="material-symbols-outlined text-sm">favorite</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">favorite</span>
                   <span class="text-xs">{{ post.likes }}</span>
                 </div>
                 <div class="flex items-center gap-1 text-on-surface-variant">
-                  <span class="material-symbols-outlined text-sm">chat_bubble</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">chat_bubble</span>
                   <span class="text-xs">{{ post.comments }}</span>
                 </div>
               </div>

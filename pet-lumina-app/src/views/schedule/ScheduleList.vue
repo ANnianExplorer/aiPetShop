@@ -88,12 +88,12 @@ const addNewReminder = () => {
     <main class="pt-4">
       <div class="px-container-padding max-w-screen-xl mx-auto">
         <div class="flex items-center justify-between py-md mb-md">
-          <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-            <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+          <button :aria-label="t('common.back')" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+            <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
           </button>
-          <span class="font-title-sm text-on-surface">{{ t('reminder.allSchedules') }}</span>
-          <button @click="addNewReminder" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-            <span class="material-symbols-outlined text-emerald-700">add</span>
+          <h1 class="font-title-sm text-on-surface">{{ t('reminder.allSchedules') }}</h1>
+          <button :aria-label="t('reminder.addReminder')" @click="addNewReminder" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+            <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">add</span>
           </button>
         </div>
         <div class="flex gap-sm overflow-x-auto no-scrollbar py-md">
@@ -120,21 +120,21 @@ const addNewReminder = () => {
               class="w-12 h-12 rounded-full flex items-center justify-center transition-all flex-shrink-0"
               :class="getTypeColor(reminder.type)"
             >
-              <span class="material-symbols-outlined">{{ reminder.isCompleted === 1 ? 'check_circle' : getTypeIcon(reminder.type) }}</span>
+              <span aria-hidden="true" class="material-symbols-outlined">{{ reminder.isCompleted === 1 ? 'check_circle' : getTypeIcon(reminder.type) }}</span>
             </div>
             <div class="flex-1">
-              <h3 class="font-title-sm text-title-sm" :class="{ 'line-through': reminder.isCompleted === 1 }">{{ reminder.title }}</h3>
+              <h2 class="font-title-sm text-title-sm" :class="{ 'line-through': reminder.isCompleted === 1 }">{{ reminder.title }}</h2>
               <p class="font-caption-sm text-caption-sm text-on-surface-variant mt-1">{{ reminder.remindTime }}</p>
               <p class="font-caption-sm text-caption-sm text-on-surface-variant opacity-70">{{ reminder.location }}</p>
             </div>
             <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0" :class="reminder.isCompleted === 1 ? 'bg-primary border-primary' : 'border-surface-variant'">
-              <span v-if="reminder.isCompleted === 1" class="material-symbols-outlined text-white text-sm">check</span>
+              <span aria-hidden="true" v-if="reminder.isCompleted === 1" class="material-symbols-outlined text-white text-sm">check</span>
             </div>
           </div>
         </div>
 
         <div v-if="filteredReminders.length === 0" class="flex flex-col items-center justify-center py-20">
-          <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">event_available</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">event_available</span>
           <p class="mt-4 font-title-md text-on-surface-variant">{{ t('reminder.noSchedule') }}</p>
           <button @click="addNewReminder" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full font-label-bold active:scale-95 transition-transform">
             {{ t('reminder.addReminder') }}

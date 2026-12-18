@@ -197,7 +197,7 @@ const openComment = () => {
 
     <!-- Not Found -->
     <div v-else class="pt-20 px-container-padding flex flex-col items-center justify-center min-h-[60vh]">
-      <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
       <p class="mt-4 font-title-md text-on-surface-variant">{{ t('community.postNotFound') }}</p>
       <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full font-label-bold">{{ t('common.back') }}</button>
     </div>

@@ -81,15 +81,15 @@ const goToPostDetail = (postId: string) => {
   <div class="pb-32 bg-background min-h-screen">
     <main v-if="user" class="pt-4 px-container-padding max-w-screen-xl mx-auto space-y-lg">
       <div class="flex items-center justify-between py-md mb-md">
-        <button @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
-          <span class="material-symbols-outlined text-emerald-700">arrow_back</span>
+        <button aria-label="返回" @click="goBack" class="active:scale-95 transition-transform p-2 rounded-full hover:bg-zinc-100">
+          <span aria-hidden="true" class="material-symbols-outlined text-emerald-700">arrow_back</span>
         </button>
         <span class="font-title-sm text-on-surface">用户主页</span>
         <div class="w-10"></div>
       </div>
 
       <section class="bg-surface-container-low rounded-xl p-6 text-center">
-        <img :src="user.avatar" class="w-20 h-20 rounded-full object-cover mx-auto mb-4 border-4 border-primary" />
+        <img :src="user.avatar" class="w-20 h-20 rounded-full object-cover mx-auto mb-4 border-4 border-primary" alt="" />
         <h1 class="font-headline-sm text-headline-sm text-on-surface">{{ user.nickname }}</h1>
         <p class="text-body-sm text-on-surface-variant mt-1">{{ user.location }}</p>
         <p class="text-body-md text-on-surface mt-3">{{ user.bio }}</p>
@@ -127,16 +127,16 @@ const goToPostDetail = (postId: string) => {
             @click="goToPostDetail(post.id)"
             class="bg-surface-container-low rounded-xl overflow-hidden shadow-sm cursor-pointer active:scale-95 transition-transform"
           >
-            <img v-if="post.imageList?.length > 0" :src="post.imageList[0]" class="w-full h-40 object-cover" />
+            <img v-if="post.imageList?.length > 0" :src="post.imageList[0]" class="w-full h-40 object-cover" alt="" />
             <div class="p-4">
               <p class="text-body-md text-on-surface leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 mt-3">
                 <div class="flex items-center gap-1 text-on-surface-variant">
-                  <span class="material-symbols-outlined text-sm">favorite</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">favorite</span>
                   <span class="text-xs">{{ post.likes }}</span>
                 </div>
                 <div class="flex items-center gap-1 text-on-surface-variant">
-                  <span class="material-symbols-outlined text-sm">chat_bubble</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">chat_bubble</span>
                   <span class="text-xs">{{ post.comments }}</span>
                 </div>
               </div>
@@ -147,7 +147,7 @@ const goToPostDetail = (postId: string) => {
     </main>
 
     <div v-else class="pt-20 px-container-padding flex flex-col items-center justify-center min-h-[60vh]">
-      <span class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-on-surface-variant opacity-30">error_outline</span>
       <p class="mt-4 font-title-md text-on-surface-variant">用户不存在</p>
       <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-on-primary rounded-full font-label-bold">返回</button>
     </div>
