@@ -611,7 +611,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 413 项：本轮（2026-12-17，未开 DSN/Redis）410 passed + 3 skipped；只开 MySQL DSN（临时库）426 passed + 2 skipped；Redis 变体未复跑
+.\.venv\Scripts\python -m pytest              # 452 项：S1.62（2026-12-19，未开 DSN/Redis）449 passed + 3 skipped；只开 MySQL DSN（临时库）426 passed + 2 skipped（S1.58 历史，未复跑）；Redis 变体未复跑
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -645,8 +645,7 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.14 | 2026-11-14 | `citations[].locator` 明确为 App 内路由（`/pet-detail`、`/log`、`/post`、`/weekly-health-detail?petId=&date=`），新增只读工具 `search_posts` 提供帖子引用来源；增 I43；验收 216 passed + 1 skipped、App 141 tests、`e2e_smoke` 10/10（BACKLOG C4 / S1.25） |
 | v1.15 | 2026-11-15 | memory 评测 2→48 条（`text`/`observe`/`turns` 三种用例形状），阈值 1.0→0.9，失败 note 区分 `wrong`/`extra`/`forbid_leaked`；抽取规则修 5 类缺陷；验收 221 passed + 1 skipped、`memory 48/48`（BACKLOG C3 / S1.27） |
 | v1.16 | 2026-11-15 | **无接口变更**（本轮不动任何 HTTP/SSE 形状）：系统提示词改为版本登记表 + 冻结哈希，`prompt_version` 只进 `agent_message.meta` 与 `run finished` 日志；验收 228 passed + 1 skipped、`evals` 69 条全绿（BACKLOG D6 / S1.28） |
-| v1.17 | 2026-11-21 | **无接口变更**：把 4.3 已有字段固化为客户端展示契约（4.3.1 错误码→三语文案、未知 code 回退、`retry_after_s` 向上取整）并增 I46；验收 283 passed + 1 skipped、App 176 tests（BACKLOG D8 / S1.36） |
-| v1.17 | 2026-11-19 | 增 6.1.1 情景往事（`GET/DELETE /agent/memory/me/episodes`）、导出升 v2 并含 `episodes`、I44–I45；验收 283 passed + 1 skipped（未开 DSN）（BACKLOG C1 / S1.34） |
+| v1.17 | 2026-11-19 / 2026-11-21 | 增 6.1.1 情景往事（`GET/DELETE /agent/memory/me/episodes`）、导出升 v2 并含 `episodes`、I44–I45；验收 283 passed + 1 skipped（未开 DSN）（BACKLOG C1 / S1.34）。同版号第二项（S1.36，2026-11-21）：**无接口变更**：把 4.3 已有字段固化为客户端展示契约（4.3.1 错误码→三语文案、未知 code 回退、`retry_after_s` 向上取整）并增 I46；验收 283 passed + 1 skipped、App 176 tests（BACKLOG D8 / S1.36）。（S1.62 合并同号两行，两段原文保留） |
 | v1.18 | 2026-11-21 | 6.3 `/agent/admin/usage` 增 `by_model`（模型、runs、prompt/completion/total、`cost_usd`）；单价由 `PET_AGENT_MODEL_PRICES` 配置，未配置为 `null`；增 I47；验收 290 passed + 1 skipped、管理端 `vue-tsc` 0 + build 0（BACKLOG D4 / S1.37） |
 | v1.19 | 2026-11-27 | 6.10 增死信告警：`dead_letter_count` 含坏 payload、`TASK_DLQ_ALERT_THRESHOLD`（默认 1，0 关闭）、边沿 WARNING/INFO、`pet_agent_dlq_depth` gauge 与 `pet_agent_dlq_alerts_total`；增 I48；验收 334 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG B4 收尾 / S1.43） |
 | v1.20 | 2026-11-29 | **无接口形状变更**：`PET_AGENT_PROMPT_CANARY_VERSION`/`PET_AGENT_PROMPT_CANARY_PERCENT` 按 `sha256(user_id)` 稳定分桶选择系统提示词，assistant `meta.prompt_version`/`prompt_canary` 与 `run started`/`run finished` 日志记录实际版本；未登记版本失败关闭回稳定版并启动告警；增 I49；验收 351 passed + 1 skipped（未开 DSN）、ruff 全绿（BACKLOG D5 第一刀 / S1.45） |

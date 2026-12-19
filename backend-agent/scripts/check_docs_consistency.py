@@ -6,15 +6,14 @@
 硬门禁（当前真实成立、以后回归会被抓住的不变量）：
 - links: docs/**/*.md、根 README.md、AGENTS.md 里相对链接 / 图片目标存在；
 - index: docs/README.md 六张索引表：链接指向对应目录、无重复、目录内 *.md 全部被收录；
-- metadata: ADR 编号与状态、SPEC 版本（H1 = 索引 = 变更记录最新）、
+- metadata: ADR 编号与状态、SPEC 版本（H1 = 索引 = 变更记录最新，变更记录版本唯一且严格递增）、
   PLAN/REPORT 的 S1 号与文件名一致、报告日期与文件名一致；
 - citations: 反引号里的 ``docs/...`` 路径存在；
-- backlog: docs/BACKLOG.md 的 P0–P3 表行数 / ✅ / 未完成名单 vs 统计行，
+- backlog: docs/BACKLOG.md 的 P0–P3 表列数 / 行数 / ✅ / 未完成名单 vs 统计行，
   以及「原计划 + 新增 − 已清卫生债 = 表行数」；
 - readme-summary / root-readme-summary: 两处 BACKLOG 摘要与表一致。
 
-不验（历史遗留或非确定性内容）：正文语义、历史报告里的数字口径、
-BACKLOG P3 表的列数不齐、SPEC 变更记录里历史版本的 v1.17 重号。
+不验（历史遗留或非确定性内容）：正文语义、历史报告里的数字口径。
 
 用法::
 
@@ -26,6 +25,7 @@ BACKLOG P3 表的列数不齐、SPEC 变更记录里历史版本的 v1.17 重号
 from __future__ import annotations
 
 import argparse
+import itertools
 import re
 import sys
 from collections.abc import Sequence
@@ -39,9 +39,9 @@ DEFAULT_DOCS_DIR = REPO_ROOT / "docs"
 CHECKS: dict[str, str] = {
     "links": "相对链接 / 图片目标存在",
     "index": "docs/README.md 索引表完整且归位",
-    "metadata": "ADR / SPEC / PLAN / REPORT 元数据一致",
+    "metadata": "ADR / SPEC / PLAN / REPORT 元数据一致（含变更记录版本唯一递增）",
     "citations": "反引号中的 docs 路径存在",
-    "backlog": "BACKLOG 表与统计行一致",
+    "backlog": "BACKLOG 表列数 / 计数与统计行一致",
     "readme-summary": "docs/README.md 的 BACKLOG 摘要一致",
     "root-readme-summary": "根 README 的 BACKLOG 摘要一致",
 }
@@ -415,14 +415,16 @@ def _check_metadata(issues: list[Issue], docs_dir: Path, index: dict[str, list[_
             issues.append(Issue("metadata", rel, f"H1 缺少 vX.Y 版本号：{h1[:60]!r}"))
 
         cl_versions: list[str] = []
+        cl_rows: list[tuple[int, str]] = []
         content = [(no, line) for no, line in enumerate(lines, 1)]
         for i, line in enumerate(lines):
             if not re.match(r"^#{2,4}\s+.*变更记录", line):
                 continue
-            for _, cells in _table_rows(_collect_table(content, i)):
+            for row_no, cells in _table_rows(_collect_table(content, i)):
                 cm = re.fullmatch(r"v(\d+\.\d+)", cells[0].strip()) if cells else None
                 if cm:
                     cl_versions.append(cm.group(1))
+                    cl_rows.append((row_no, cm.group(1)))
             break
         if not cl_versions:
             issues.append(Issue("metadata", rel, "找不到「变更记录」表，或表内没有 vX.Y 行"))
@@ -438,6 +440,29 @@ def _check_metadata(issues: list[Issue], docs_dir: Path, index: dict[str, list[_
                 issues.append(
                     Issue("metadata", rel, f"变更记录最后一行是 v{cl_versions[-1]}，不是 H1 版本 v{h1_ver}")
                 )
+
+            seen_lines: dict[str, list[int]] = {}
+            for row_no, version in cl_rows:
+                seen_lines.setdefault(version, []).append(row_no)
+            for version, row_nos in seen_lines.items():
+                if len(row_nos) > 1:
+                    issues.append(
+                        Issue(
+                            "metadata",
+                            f"{rel}:{row_nos[1]}",
+                            f"变更记录版本 v{version} 重复出现"
+                            f"（第 {'、'.join(str(n) for n in row_nos)} 行）",
+                        )
+                    )
+            for (prev_no, prev_ver), (cur_no, cur_ver) in itertools.pairwise(cl_rows):
+                if _vkey(cur_ver) <= _vkey(prev_ver):
+                    issues.append(
+                        Issue(
+                            "metadata",
+                            f"{rel}:{cur_no}",
+                            f"变更记录版本未严格递增：第 {prev_no} 行 v{prev_ver} 后出现 v{cur_ver}",
+                        )
+                    )
 
         row = _row_for(index.get("SPEC", []), path)
         if row is not None:
@@ -568,6 +593,7 @@ def _check_backlog(issues: list[Issue], docs_dir: Path) -> BacklogFacts | None:
     # --- P0–P3 表 ---
     order: dict[str, list[str]] = {priority: [] for priority in _PRIORITIES}
     rows: dict[str, tuple[str, int, bool]] = {}
+    header_cols: dict[str, int] = {}
     current: str | None = None
     for no, line in enumerate(lines, 1):
         heading = _PRIORITY_HEADING_RE.match(line)
@@ -580,6 +606,28 @@ def _check_backlog(issues: list[Issue], docs_dir: Path) -> BacklogFacts | None:
         if current is None or not line.lstrip().startswith("|"):
             continue
         cells = _split_table_row(line) or []
+        if current not in header_cols:
+            header_cols[current] = len(cells)
+            continue
+        if _is_separator_row(cells):
+            if len(cells) != header_cols[current]:
+                issues.append(
+                    Issue(
+                        "backlog",
+                        f"{rel}:{no}",
+                        f"{current} 表分隔行有 {len(cells)} 列，表头是 {header_cols[current]} 列",
+                    )
+                )
+            continue
+        if len(cells) != header_cols[current]:
+            issues.append(
+                Issue(
+                    "backlog",
+                    f"{rel}:{no}",
+                    f"{current} 表第 {no} 行有 {len(cells)} 列，表头是 {header_cols[current]} 列"
+                    "（GFM 会丢弃多余列；请补齐或删减到一致）",
+                )
+            )
         rid_m = _ROW_ID_RE.match(cells[0]) if cells else None
         if rid_m is None or not cells[0]:
             continue

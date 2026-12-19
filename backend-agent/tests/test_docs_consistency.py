@@ -436,3 +436,39 @@ def test_root_readme_added_list_must_match_backlog_stats(repo: Path) -> None:
     _edit(repo / "README.md", "原 5 条 + 新增 C1", "原 5 条 + 新增 C10")
     issues = _of(_issues(repo), "root-readme-summary")
     assert any("「新增」名单 C10 与 BACKLOG 统计行的 C1 不一致" in issue.message for issue in issues)
+
+
+# ---------------------------------------------------------------------------
+# S1.62：BACKLOG 表列数 / SPEC 变更记录版本唯一且严格递增
+# ---------------------------------------------------------------------------
+
+
+def test_backlog_row_with_more_columns_than_header_is_reported(repo: Path) -> None:
+    _edit(
+        repo / "docs" / "BACKLOG.md",
+        "| D1 | 多模态 | 以后再说 |",
+        "| D1 | 多模态 | 以后再说 | 多一列 |",
+    )
+    text = _messages(_of(_issues(repo), "backlog"))
+    assert "P3 表第" in text and "行有 4 列，表头是 3 列" in text, text
+
+
+def test_backlog_row_with_fewer_columns_than_header_is_reported(repo: Path) -> None:
+    _edit(repo / "docs" / "BACKLOG.md", "| D1 | 多模态 | 以后再说 |", "| D1 | 多模态 |")
+    text = _messages(_of(_issues(repo), "backlog"))
+    assert "P3 表第" in text and "行有 2 列，表头是 3 列" in text, text
+
+
+def test_spec_changelog_duplicate_version_is_reported(repo: Path) -> None:
+    spec = repo / "docs" / "spec" / "agent-runtime-api.md"
+    spec.write_text(spec.read_text(encoding="utf-8") + "| v1.0 | 2025-01-03 | 重复 |\n", encoding="utf-8")
+    text = _messages(_of(_issues(repo), "metadata"))
+    assert "变更记录版本 v1.0 重复出现（第 9、10 行）" in text, text
+    assert "变更记录版本未严格递增：第 9 行 v1.0 后出现 v1.0" in text, text
+
+
+def test_spec_changelog_versions_must_strictly_increase(repo: Path) -> None:
+    spec = repo / "docs" / "spec" / "agent-runtime-api.md"
+    spec.write_text(spec.read_text(encoding="utf-8") + "| v0.9 | 2025-01-03 | 回退 |\n", encoding="utf-8")
+    text = _messages(_of(_issues(repo), "metadata"))
+    assert "变更记录版本未严格递增：第 9 行 v1.0 后出现 v0.9" in text, text

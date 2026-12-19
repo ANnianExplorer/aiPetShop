@@ -217,7 +217,7 @@ PetLumina 是一个面向宠物主人的智能生活管理与社区互动平台�
 | aiomysql | 0.3 | 会话 / 消息 / 运行 / 记忆落库 |
 | redis-py | 8.1（RESP2） | 事件存储、限流、旁路任务队列 |
 | ruff | 0.17 | lint 门禁 |
-| pytest + pytest-asyncio | 9.2 / 1.4 | 413 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 410 通过 + 3 跳过；只开 MySQL DSN 为 426 通过 + 2 跳过） |
+| pytest + pytest-asyncio | 9.2 / 1.4 | 452 项契约测试（含真机 MySQL / Redis 契约；不带 DSN/Redis 为 449 通过 + 3 跳过，S1.62 实测；只开 MySQL DSN 为 426 通过 + 2 跳过，S1.58 历史实测、本轮未复跑） |
 
 ## 快速开始
 
@@ -399,7 +399,7 @@ ai-PetShop/
 │   │   ├── llm/                     # ChatModel 协议 / OpenAI 兼容实现 / 脚本化桩
 │   │   ├── core/                    # 错误模型 / ID 生成 / 日志 / 熔断 / 限流 / Redis 客户端
 │   │   └── domain/                  # 领域模型 / 事件 / 意图路由
-│   ├── tests/                       # 413 项契约级测试 + 本地桩（Java / LLM）
+│   ├── tests/                       # 452 项契约级测试 + 本地桩（Java / LLM）
 │   ├── evals/                       # 69 条评测用例（routing 15 / safety 6 / memory 48）+ 三套阈值门禁
 │   ├── scripts/                     # 9 个真进程冒烟脚本（含多副本）
 │   ├── Dockerfile                   # 多阶段构建 + 非 root
@@ -417,7 +417,8 @@ ai-PetShop/
 │   ├── agent-ci.yml                 # Agent：ruff + pytest + evals + 镜像构建
 │   ├── app-ci.yml                   # App：vue-tsc + vitest（272 例）+ build
 │   ├── web-ci.yml                   # 管理端：vue-tsc + build
-│   └── backend-ci.yml               # Java：mvn test（33 例）
+│   ├── backend-ci.yml               # Java：mvn test（33 例）
+│   └── e2e-ci.yml                   # e2e：windows-latest + msedge（Playwright，S1.62 首跑 #1 通过）
 │
 ├── pet-lumina-app/                  # 移动端（27 路由）
 ├── pet-lumina-web/                  # 管理后台（19 路由）
@@ -434,7 +435,7 @@ cd backend-agent
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:yourpwd@127.0.0.1:3306/petlumina"
 # 可选：设置 Redis 后 tests/test_circuit_shared.py 会额外跑跨副本熔断真机用例（用 DB 15）
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
-.venv\Scripts\python -m pytest            # 两者都不设：410 passed + 3 skipped（本轮实测）；只开 MySQL DSN（临时库）：426 passed + 2 skipped；Redis 变体未复跑
+.venv\Scripts\python -m pytest            # 两者都不设：449 passed + 3 skipped（S1.62 实测）；只开 MySQL DSN（临时库）：426 passed + 2 skipped（S1.58 历史，未复跑）；Redis 变体未复跑
 .venv\Scripts\python -m evals.run         # routing 15/15、safety 6/6、memory 48/48
 .venv\Scripts\python -m scripts.e2e_smoke          # 10/10（SSE / 续传 / 越权）
 .venv\Scripts\python -m scripts.reconnect_smoke    # 5/5（掐线后 run 仍跑完、follow 续上不重不漏）
@@ -451,12 +452,12 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
 ```bash
 cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（272 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 功能开关与入口门控 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化 / 全站亮色与暗色对比度审计）
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
-cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1   # Playwright + 系统 Edge，七条 e2e（S1.57 补功能开关 CRUD 与 App 入口/路由门控）
+cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1 -RatePerMinute 1   # Playwright + 系统 Edge，10 条 e2e（S1.59 起；全量 10 passed / 4.2m，需 -RatePerMinute 1）
 
 cd backend && mvn test                            # 后端单测 33 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫 6 例）
 ```
 
-以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）、`e2e-ci`（Playwright + msedge，S1.60 接入；Actions 首跑待推送后验证）；e2e 接入对应 `docs/BACKLOG.md` C9。
+以上命令现在也按目录跑在 CI 里：`agent-ci`（Agent 侧，含镜像构建）、`app-ci`（App 类型 + 单测 + 构建）、`web-ci`（管理端类型 + 构建）、`backend-ci`（Java 单测）、`e2e-ci`（Playwright + msedge，S1.60 接入；S1.62 确认 Actions 首跑 #1 success，总耗时 3m14s，匿名看不到 step 日志）；e2e 接入对应 `docs/BACKLOG.md` C9。
 
 文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引），
 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md)，

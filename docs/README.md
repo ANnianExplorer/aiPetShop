@@ -109,8 +109,9 @@
 | [plans/s1.57-feature-flag-ui.md](plans/s1.57-feature-flag-ui.md) | S1.57 功能开关消费端：管理端配置页 CRUD + App 读取 `/agent/features` 门控「我的记忆」入口与路由（D5 第五刀） | 已完成 |
 | [plans/s1.58-server-flag-consumption.md](plans/s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费：`decide()`（未配置走消费点默认、配置后严格求值）+ 记忆三开关分流召回/写入/画像 + 旁路任务载荷；真机库 v2.18→v2.22 迁移（D5 第六刀） | 已完成 |
 | [plans/2026-12-18-s1.59-a11y-semantics.md](plans/2026-12-18-s1.59-a11y-semantics.md) | S1.59 D10 第六刀：可访问性语义树 e2e 审计（匿名 3 + 已登录 22 + 我的记忆，CDP AX 树）+ 全站语义修复 | 已完成 |
-| [plans/2026-12-18-s1.60-e2e-ci.md](plans/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾）：windows-latest + msedge，复用 e2e-stack.ps1 | 已完成（Actions 未验证，待推送后首跑确认） |
+| [plans/2026-12-18-s1.60-e2e-ci.md](plans/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾）：windows-latest + msedge，复用 e2e-stack.ps1 | 已完成（S1.62 补记：Actions 首跑 #1 通过，3m14s） |
 | [plans/s1.61-docs-consistency.md](plans/s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点：links / index / metadata / citations / backlog / readme-summary / root-readme-summary 7 组 | 已完成 |
+| [plans/2026-12-19-s1.62-ci-first-run.md](plans/2026-12-19-s1.62-ci-first-run.md) | S1.62 e2e-ci 首跑验收（公开 Actions run #1）+ 文档闭环：BACKLOG 列数归一、SPEC v1.17 合并、守卫补列数与版本唯一递增 + 4 条负控 | 已完成 |
 
 ### REPORT
 
@@ -175,8 +176,9 @@
 | [reports/2026-12-17-s1.57-feature-flag-ui.md](reports/2026-12-17-s1.57-feature-flag-ui.md) | S1.57 功能开关消费端（D5 第五刀） | App 消费 `/agent/features` 门控「我的记忆」入口与 `/my-memory` 路由 + 管理端开关配置页 CRUD；App **40 files / 272 tests** + `vue-tsc -b` 0 + build 0；管理端 `vue-tsc -b` 0 + build 0；e2e **7 passed (1.3m)**；backend **392 passed + 3 skipped**（未开 DSN/Redis）、`mvn test` **33 例**；真机库 `v2.22` 未执行 |
 | [reports/2026-12-17-s1.58-server-flag-consumption.md](reports/2026-12-17-s1.58-server-flag-consumption.md) | S1.58 功能开关服务端消费（D5 第六刀） | `decide()` + 18 例新测试；backend **410 passed + 3 skipped**（未开 DSN/Redis）、只开 MySQL DSN（临时库）**426 passed + 2 skipped**、`ruff` 全绿、`mvn test` **33 例**；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验一致）；App/管理端未改未跑 |
 | [reports/2026-12-18-s1.59-a11y-semantics.md](reports/2026-12-18-s1.59-a11y-semantics.md) | S1.59 D10 第六刀：可访问性语义树 e2e 审计 + 全站语义修复 | a11y e2e 3 例 + 48 文件修复；全量 e2e 10 passed (4.2m)、App 40 files / 272 tests、vue-tsc 0、build 0；负控 2 次红并还原；真机 7 图；backend 未改未跑 |
-| [reports/2026-12-18-s1.60-e2e-ci.md](reports/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾） | 新增 e2e-ci.yml（windows-latest + msedge + e2e-stack.ps1）；本地 YAML/预检/路径过滤/退出码透传校验通过；Actions 未验证（外网不通，待首跑） |
+| [reports/2026-12-18-s1.60-e2e-ci.md](reports/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾） | 新增 e2e-ci.yml（windows-latest + msedge + e2e-stack.ps1）；本地 YAML/预检/路径过滤/退出码透传校验通过；**S1.62 首跑补记：run #1 success，总耗时 3m14s（匿名看不到 step 日志）** |
 | [reports/2026-12-18-s1.61-docs-consistency.md](reports/2026-12-18-s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点 | 7 组守卫 + 35 例 pytest（真实仓库 8 + 负控 27）；首轮 9 条不一致清点并闭合；最终 0 issue、35 passed、ruff 全绿 |
+| [reports/2026-12-19-s1.62-ci-first-run.md](reports/2026-12-19-s1.62-ci-first-run.md) | S1.62 e2e-ci 首跑验收 + 两项文档观察项清零 | 公开 Actions 确认 e2e-ci run #1 success（3m14s，Run e2e step success；匿名看不到 step 日志）；BACKLOG 列数归一 + SPEC v1.17 合并；守卫加列数/版本唯一递增 + 4 负控，39 passed、全量 449 passed + 3 skipped；ruff 全绿 |
 
 ## 3. 新增文档怎么起头
 
