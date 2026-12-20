@@ -102,7 +102,7 @@ const handleReset = () => {
         class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel text-primary font-[Plus_Jakarta_Sans] text-xs font-semibold uppercase tracking-widest hover:scale-105 transition-transform duration-300"
         @click="router.push('/user')"
       >
-        <span class="material-symbols-outlined text-lg">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">arrow_back</span>
         返回用户列表
       </button>
     </div>
@@ -112,7 +112,7 @@ const handleReset = () => {
       <div class="glass-panel-deep rounded-[32px] overflow-hidden depth-3">
         <!-- Form Header -->
         <div class="px-10 py-8 border-b border-white/10">
-          <h1 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface tracking-tight">新增系统用户</h1>
+          <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface tracking-tight">新增系统用户</h2>
           <p class="text-sm text-on-surface-variant mt-1">请填写以下信息以创建新的 PetLumina 管理平台账户</p>
         </div>
 
@@ -125,16 +125,16 @@ const handleReset = () => {
               <div class="relative group cursor-pointer" @click="handleAvatarUpload">
                 <div class="w-48 h-48 rounded-3xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center transition-all duration-500 group-hover:border-primary-container/60 group-hover:shadow-[0_0_30px_rgba(109,175,146,0.2)]">
                   <div v-if="!avatarPreview" class="w-full h-full bg-gradient-to-br from-primary-container/20 to-primary/10 flex items-center justify-center">
-                    <span class="material-symbols-outlined text-white/30" style="font-size: 80px">person</span>
+                    <span aria-hidden="true" class="material-symbols-outlined text-white/30" style="font-size: 80px">person</span>
                   </div>
-                  <img v-else :src="avatarPreview" class="w-full h-full object-cover" />
+                  <img v-else :src="avatarPreview" :alt="form.nickname ? `${form.nickname}的头像` : '用户头像'" class="w-full h-full object-cover" />
                   <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-all">
-                    <span class="material-symbols-outlined text-3xl">add_a_photo</span>
+                    <span aria-hidden="true" class="material-symbols-outlined text-3xl">add_a_photo</span>
                     <span class="text-xs font-bold mt-2">上传头像</span>
                   </div>
                 </div>
                 <div class="absolute -bottom-3 -right-3 w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-lg text-white btn-jelly">
-                  <span class="material-symbols-outlined">edit</span>
+                  <span aria-hidden="true" class="material-symbols-outlined">edit</span>
                 </div>
               </div>
               <p class="text-sm text-slate-500 mt-6 text-center px-4 leading-relaxed">
@@ -147,44 +147,47 @@ const handleReset = () => {
               <div class="grid grid-cols-2 gap-6">
                 <!-- Username -->
                 <div class="col-span-2 sm:col-span-1">
-                  <label class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">昵称</label>
-                  <input v-model="form.nickname" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="例如：森林语者（留空自动生成）" type="text" />
+                  <label for="add-user-nickname" class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">昵称</label>
+                  <input id="add-user-nickname" v-model="form.nickname" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="例如：森林语者（留空自动生成）" type="text" />
                 </div>
                 <!-- User Role -->
                 <div class="col-span-2 sm:col-span-1">
-                  <label class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">系统角色</label>
-                  <el-select v-model="form.role" style="width: 100%">
+                  <label for="add-user-role" class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">系统角色</label>
+                  <el-select id="add-user-role" v-model="form.role" aria-label="系统角色" style="width: 100%">
                     <el-option label="普通用户" value="user" />
                     <el-option label="系统管理员" value="admin" />
                   </el-select>
                 </div>
                 <!-- Phone -->
                 <div class="col-span-2 sm:col-span-1">
-                  <label class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">手机号</label>
-                  <input v-model="form.phone" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="请输入11位手机号码" type="tel" />
+                  <label for="add-user-phone" class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">手机号</label>
+                  <input id="add-user-phone" v-model="form.phone" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="请输入11位手机号码" type="tel" />
                 </div>
                 <!-- Email -->
                 <div class="col-span-2 sm:col-span-1">
-                  <label class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">电子邮箱</label>
-                  <input v-model="form.email" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="example@petlumina.com" type="email" />
+                  <label for="add-user-email" class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">电子邮箱</label>
+                  <input id="add-user-email" v-model="form.email" class="glass-input w-full px-5 py-4 rounded-2xl text-sm" placeholder="example@petlumina.com" type="email" />
                 </div>
                 <!-- Password -->
                 <div class="col-span-2">
-                  <label class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">初始密码设置</label>
+                  <label for="add-user-password" class="text-xs text-slate-600 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-2 block">初始密码设置</label>
                   <div class="relative">
                     <input
+                      id="add-user-password"
                       v-model="form.password"
                       class="glass-input w-full px-5 py-4 rounded-2xl text-sm pr-12"
                       placeholder="输入至少8位包含字母和数字的密码"
                       :type="showPassword ? 'text' : 'password'"
+                      autocomplete="new-password"
                       @input="checkPasswordStrength"
                     />
                     <button
                       class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors"
                       type="button"
+                      :aria-label="showPassword ? '隐藏密码' : '显示密码'"
                       @click="showPassword = !showPassword"
                     >
-                      <span class="material-symbols-outlined">{{ showPassword ? 'visibility_off' : 'visibility' }}</span>
+                      <span aria-hidden="true" class="material-symbols-outlined">{{ showPassword ? 'visibility_off' : 'visibility' }}</span>
                     </button>
                   </div>
                   <div v-if="form.password" class="mt-3 flex items-center gap-1">

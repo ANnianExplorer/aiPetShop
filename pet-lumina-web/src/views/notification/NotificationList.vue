@@ -129,7 +129,7 @@ const handleToggleStatus = async (item: Notification) => {
         <p class="text-on-surface-variant max-w-2xl">发布全站公告、系统更新提示或向特定用户组发送私信，维持社区活力与合规。</p>
       </div>
       <button @click="openCreate" class="flex items-center gap-2 bg-primary-container text-on-primary-container px-8 py-3.5 rounded-xl font-bold shadow-[0_10px_20px_-5px_rgba(109,175,146,0.3)] btn-jelly text-sm">
-        <span class="material-symbols-outlined">add_circle</span>
+        <span aria-hidden="true" class="material-symbols-outlined">add_circle</span>
         <span>发布新通知</span>
       </button>
     </div>
@@ -144,14 +144,14 @@ const handleToggleStatus = async (item: Notification) => {
       >
         <div class="flex items-start gap-5">
           <div class="w-12 h-12 rounded-2xl flex items-center justify-center" :class="typeConfig(item.type).bg">
-            <span class="material-symbols-outlined text-3xl" :class="typeConfig(item.type).color">{{ typeConfig(item.type).icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-3xl" :class="typeConfig(item.type).color">{{ typeConfig(item.type).icon }}</span>
           </div>
           <div>
-            <h4 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface mb-1">{{ item.title }}</h4>
+            <h3 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface mb-1">{{ item.title }}</h3>
             <p class="text-sm text-on-surface-variant mb-2 line-clamp-1">{{ item.content }}</p>
             <div class="flex items-center gap-4">
               <span class="flex items-center gap-1.5 text-xs font-[Plus_Jakarta_Sans] text-slate-500">
-                <span class="material-symbols-outlined text-sm">schedule</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-sm">schedule</span>
                 {{ formatDate(item.createTime) }}
               </span>
               <span class="px-2.5 py-0.5 rounded-full text-xs font-[Plus_Jakarta_Sans] font-semibold" :class="typeConfig(item.type).bg + ' ' + typeConfig(item.type).color">
@@ -168,20 +168,20 @@ const handleToggleStatus = async (item: Notification) => {
           <button @click="handleToggleStatus(item)"
             class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all btn-jelly"
             :class="isPublished(item) ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'">
-            <span class="material-symbols-outlined text-base">{{ isPublished(item) ? 'toggle_off' : 'toggle_on' }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-base">{{ isPublished(item) ? 'toggle_off' : 'toggle_on' }}</span>
             {{ isPublished(item) ? '取消发布' : '发布' }}
           </button>
           <button @click="openEdit(item)" class="p-2.5 rounded-xl glass-card text-on-surface-variant hover:text-primary-container transition-colors" title="编辑">
-            <span class="material-symbols-outlined">edit</span>
+            <span aria-hidden="true" class="material-symbols-outlined">edit</span>
           </button>
           <button @click="handleDelete(item)" class="p-2.5 rounded-xl glass-card text-on-surface-variant hover:text-error transition-colors" title="删除">
-            <span class="material-symbols-outlined">delete</span>
+            <span aria-hidden="true" class="material-symbols-outlined">delete</span>
           </button>
         </div>
       </div>
 
       <div v-if="!loading && tableData.length === 0" class="glass-panel rounded-3xl p-16 text-center">
-        <span class="material-symbols-outlined text-6xl text-slate-300 mb-4">notifications_off</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300 mb-4">notifications_off</span>
         <p class="text-on-surface-variant text-lg">暂无通知</p>
       </div>
     </div>
@@ -195,18 +195,18 @@ const handleToggleStatus = async (item: Notification) => {
     <el-dialog v-model="showDialog" :title="isEditing ? '编辑通知' : '发布新通知'" width="560px" :close-on-click-modal="false">
       <div class="space-y-5">
         <div class="space-y-2">
-          <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知标题</label>
-          <input v-model="form.title" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="输入通知标题..." />
+          <label for="notification-title" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知标题</label>
+          <input id="notification-title" v-model="form.title" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="输入通知标题..." />
         </div>
         <div class="space-y-2">
           <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知类型</label>
-          <el-select v-model="form.type" style="width: 100%">
+          <el-select v-model="form.type" aria-label="通知类型" style="width: 100%">
             <el-option v-for="t in notificationTypes" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </div>
         <div class="space-y-2">
-          <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知内容</label>
-          <textarea v-model="form.content" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" rows="5" placeholder="输入通知内容..." />
+          <label for="notification-content" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知内容</label>
+          <textarea id="notification-content" v-model="form.content" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" rows="5" placeholder="输入通知内容..." />
         </div>
       </div>
       <template #footer>

@@ -145,11 +145,11 @@ function reset() {
       <div class="flex flex-wrap items-end gap-4">
         <div>
           <label class="block text-xs text-on-surface-variant mb-1">用户 ID（必填）</label>
-          <el-input v-model="userId" placeholder="如 1001" clearable style="width: 200px" @keyup.enter="load" />
+          <el-input v-model="userId" aria-label="用户 ID（必填）" placeholder="如 1001" clearable style="width: 200px" @keyup.enter="load" />
         </div>
         <div>
           <label class="block text-xs text-on-surface-variant mb-1">宠物 ID（可选）</label>
-          <el-input v-model="petId" placeholder="不填 = 该用户全部宠物" clearable style="width: 220px" />
+          <el-input v-model="petId" aria-label="宠物 ID（可选）" placeholder="不填 = 该用户全部宠物" clearable style="width: 220px" />
         </div>
         <el-button type="primary" :loading="loading" @click="load">生成图谱</el-button>
         <el-button @click="reset">清空</el-button>

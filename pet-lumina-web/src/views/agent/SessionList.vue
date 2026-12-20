@@ -146,12 +146,13 @@ onMounted(() => {
       <div class="flex flex-wrap items-end gap-4 mb-6">
         <div>
           <label class="block text-xs text-on-surface-variant mb-1">用户 ID</label>
-          <el-input v-model="filters.userId" placeholder="精确匹配，如 1001" clearable style="width: 180px" />
+          <el-input v-model="filters.userId" aria-label="用户 ID" placeholder="精确匹配，如 1001" clearable style="width: 180px" />
         </div>
         <div>
           <label class="block text-xs text-on-surface-variant mb-1">会话标题</label>
           <el-input
             v-model="filters.keyword"
+            aria-label="会话标题关键词"
             placeholder="标题关键词"
             clearable
             style="width: 220px"

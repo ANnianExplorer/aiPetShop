@@ -80,6 +80,7 @@ onMounted(() => {
           <label class="block text-xs text-on-surface-variant mb-1">用户 ID（必填）</label>
           <el-input
             v-model="userId"
+            aria-label="用户 ID（必填）"
             placeholder="如 1001"
             clearable
             style="width: 200px"
@@ -88,7 +89,7 @@ onMounted(() => {
         </div>
         <div>
           <label class="block text-xs text-on-surface-variant mb-1">宠物 ID（可选）</label>
-          <el-input v-model="petId" placeholder="不填 = 与该用户无关的通用事实" clearable style="width: 260px" />
+          <el-input v-model="petId" aria-label="宠物 ID（可选）" placeholder="不填 = 与该用户无关的通用事实" clearable style="width: 260px" />
         </div>
         <el-button type="primary" :loading="loading" @click="load">查询</el-button>
         <span class="ml-auto text-xs text-on-surface-variant">

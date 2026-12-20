@@ -65,7 +65,7 @@ onMounted(load)
   <div class="space-y-6" data-testid="admin-session-detail">
     <div class="flex items-center gap-4">
       <el-button circle @click="router.back()">
-        <span class="material-symbols-outlined">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined">arrow_back</span>
       </el-button>
       <div>
         <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-primary">会话详情</h2>
@@ -100,7 +100,7 @@ onMounted(load)
           <!-- 对话流 -->
           <div class="glass-panel rounded-2xl p-6">
             <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
-              <span class="material-symbols-outlined text-primary">chat</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary">chat</span>
               对话流
             </h3>
             <el-empty v-if="!detail.messages.length" description="没有消息" />
@@ -172,7 +172,7 @@ onMounted(load)
           <!-- 运行轨迹 -->
           <div class="glass-panel rounded-2xl p-6">
             <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
-              <span class="material-symbols-outlined text-primary">route</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary">route</span>
               运行轨迹
             </h3>
             <el-empty v-if="!detail.runs.length" description="没有运行记录" />
@@ -216,7 +216,7 @@ onMounted(load)
         <!-- 长期记忆 -->
         <div class="glass-panel rounded-2xl p-6">
           <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary">psychology</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary">psychology</span>
             这个账号的长期记忆
           </h3>
           <el-empty

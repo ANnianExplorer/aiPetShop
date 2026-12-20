@@ -20,13 +20,13 @@ defineProps<{
       <div class="flex items-baseline gap-2">
         <h3 class="font-[Plus_Jakarta_Sans] text-[36px] font-bold" :class="color || 'text-primary'">{{ value }}</h3>
         <span v-if="trend" class="text-xs font-bold flex items-center gap-1" :class="trendUp ? 'text-emerald-600' : 'text-error'">
-          <span class="material-symbols-outlined text-base">{{ trendUp ? 'trending_up' : 'trending_down' }}</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-base">{{ trendUp ? 'trending_up' : 'trending_down' }}</span>
           {{ trend }}
         </span>
       </div>
     </div>
     <div class="w-14 h-14 rounded-2xl flex items-center justify-center" :class="color === 'text-amber-500' ? 'bg-amber-100 text-amber-600' : color === 'text-error' ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'">
-      <span class="material-symbols-outlined text-3xl">{{ icon }}</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-3xl">{{ icon }}</span>
     </div>
   </div>
 </template>

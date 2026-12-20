@@ -51,10 +51,12 @@ const handleDelete = async () => {
     <!-- Header -->
     <div class="flex items-center gap-6 animate-float-up">
       <button
+        type="button"
+        aria-label="返回生活记录列表"
         class="flex items-center justify-center w-10 h-10 rounded-full glass-panel text-primary transition-all duration-300 active:scale-95"
         @click="router.push('/log')"
       >
-        <span class="material-symbols-outlined">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined">arrow_back</span>
       </button>
       <div>
         <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">记录详情</h2>
@@ -65,9 +67,9 @@ const handleDelete = async () => {
     <!-- Breadcrumbs -->
     <div class="flex items-center gap-2 text-sm text-slate-500 animate-float-up" style="animation-delay: 0.05s">
       <span>宠物动态</span>
-      <span class="material-symbols-outlined text-xs">chevron_right</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-xs">chevron_right</span>
       <span>生活记录</span>
-      <span class="material-symbols-outlined text-xs">chevron_right</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-xs">chevron_right</span>
       <span class="text-primary font-bold">{{ record?.title }}</span>
     </div>
 
@@ -79,21 +81,21 @@ const handleDelete = async () => {
           <!-- Title & Meta -->
           <div class="flex justify-between items-start mb-8">
             <div>
-              <h1 class="font-[Plus_Jakarta_Sans] text-3xl font-bold text-on-surface mb-3">{{ record.title }}</h1>
+              <h2 class="font-[Plus_Jakarta_Sans] text-3xl font-bold text-on-surface mb-3">{{ record.title }}</h2>
               <div class="flex items-center gap-4">
                 <div class="flex items-center gap-2 px-3 py-1 bg-primary/10 text-primary rounded-full border border-primary/20">
-                  <span class="material-symbols-outlined text-sm">schedule</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">schedule</span>
                   <span class="text-xs font-bold">{{ formatDate(record.createTime) }}</span>
                 </div>
                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="[getType(record.type).bg, getType(record.type).color]">
-                  <span class="material-symbols-outlined text-[14px] align-middle mr-1">{{ getType(record.type).icon }}</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-[14px] align-middle mr-1">{{ getType(record.type).icon }}</span>
                   {{ getType(record.type).label }}
                 </span>
               </div>
             </div>
             <div class="flex gap-2">
-              <button class="p-2 rounded-xl glass-panel text-slate-500 hover:text-error transition-colors" @click="handleDelete">
-                <span class="material-symbols-outlined">delete</span>
+              <button type="button" aria-label="删除记录" class="p-2 rounded-xl glass-panel text-slate-500 hover:text-error transition-colors" @click="handleDelete">
+                <span aria-hidden="true" class="material-symbols-outlined">delete</span>
               </button>
             </div>
           </div>
@@ -102,7 +104,7 @@ const handleDelete = async () => {
           <div v-if="record.imageList && record.imageList.length > 0" class="mb-8">
             <div class="grid grid-cols-2 gap-4">
               <div v-for="(img, i) in record.imageList" :key="i" class="rounded-2xl overflow-hidden aspect-[4/3]">
-                <img :src="img" class="w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
+                <img :src="img" :alt="`记录图片 ${i + 1}`" class="w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
               </div>
             </div>
           </div>
@@ -115,7 +117,7 @@ const handleDelete = async () => {
           <!-- Tags -->
           <div v-if="record.tagList && record.tagList.length > 0" class="border-t border-white/20 pt-8">
             <h3 class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-4 flex items-center gap-2">
-              <span class="material-symbols-outlined text-lg">sell</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-lg">sell</span>
               分类标签
             </h3>
             <div class="flex flex-wrap gap-2">
@@ -130,7 +132,7 @@ const handleDelete = async () => {
         <!-- Author Info -->
         <div v-if="record.user" class="glass-panel-deep rounded-[32px] p-6 text-center depth-2 animate-float-up stagger-2">
           <div class="relative w-20 h-20 mx-auto mb-4">
-            <img v-if="record.user.avatar" :src="record.user.avatar" class="w-full h-full rounded-full object-cover" />
+              <img v-if="record.user.avatar" :src="record.user.avatar" :alt="record.user.nickname ? `${record.user.nickname}的头像` : '用户头像'" class="w-full h-full rounded-full object-cover" />
             <div v-else class="w-full h-full rounded-full bg-gradient-to-br from-primary-container to-primary flex items-center justify-center text-white text-2xl font-bold">
               {{ record.user.nickname?.charAt(0) || '?' }}
             </div>
@@ -142,7 +144,7 @@ const handleDelete = async () => {
         <!-- Stats -->
         <div class="glass-panel-deep rounded-[32px] p-6 depth-2 animate-float-up stagger-3">
           <h3 class="text-xs text-slate-500 font-semibold uppercase tracking-widest mb-4 flex items-center gap-2">
-            <span class="material-symbols-outlined text-lg">analytics</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-lg">analytics</span>
             记录统计
           </h3>
           <div class="space-y-4">
@@ -165,7 +167,7 @@ const handleDelete = async () => {
 
     <!-- Empty state -->
     <div v-if="!loading && !record" class="flex flex-col items-center py-20">
-      <span class="material-symbols-outlined text-6xl text-slate-300 mb-4">error_outline</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300 mb-4">error_outline</span>
       <p class="text-slate-500 text-lg">记录不存在</p>
       <button class="mt-4 px-6 py-2 bg-primary text-white rounded-full" @click="router.push('/log')">返回列表</button>
     </div>

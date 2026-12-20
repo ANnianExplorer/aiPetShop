@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 10 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 6 条（P1 1 + P2 1 + P3 4；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 11 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；D11 管理端无障碍已交付第一刀（S1.63）；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -112,6 +112,7 @@
 | [plans/2026-12-18-s1.60-e2e-ci.md](plans/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾）：windows-latest + msedge，复用 e2e-stack.ps1 | 已完成（S1.62 补记：Actions 首跑 #1 通过，3m14s） |
 | [plans/s1.61-docs-consistency.md](plans/s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点：links / index / metadata / citations / backlog / readme-summary / root-readme-summary 7 组 | 已完成 |
 | [plans/2026-12-19-s1.62-ci-first-run.md](plans/2026-12-19-s1.62-ci-first-run.md) | S1.62 e2e-ci 首跑验收（公开 Actions run #1）+ 文档闭环：BACKLOG 列数归一、SPEC v1.17 合并、守卫补列数与版本唯一递增 + 4 条负控 | 已完成 |
+| [plans/2026-12-20-s1.63-admin-a11y.md](plans/2026-12-20-s1.63-admin-a11y.md) | S1.63 管理端无障碍第一刀：文档标题 / Header h1=路由标题 / 可访问名与标题层级 / 图标 aria-hidden / skip link 与侧栏 RouterLink + `aria-current`，新增 admin-a11y e2e（D11 第一刀） | 已完成 |
 
 ### REPORT
 
@@ -179,6 +180,7 @@
 | [reports/2026-12-18-s1.60-e2e-ci.md](reports/2026-12-18-s1.60-e2e-ci.md) | S1.60 e2e 接入 GitHub Actions（C9 收尾） | 新增 e2e-ci.yml（windows-latest + msedge + e2e-stack.ps1）；本地 YAML/预检/路径过滤/退出码透传校验通过；**S1.62 首跑补记：run #1 success，总耗时 3m14s（匿名看不到 step 日志）** |
 | [reports/2026-12-18-s1.61-docs-consistency.md](reports/2026-12-18-s1.61-docs-consistency.md) | S1.61 文档一致性 pytest 守卫 + 文档错误清点 | 7 组守卫 + 35 例 pytest（真实仓库 8 + 负控 27）；首轮 9 条不一致清点并闭合；最终 0 issue、35 passed、ruff 全绿 |
 | [reports/2026-12-19-s1.62-ci-first-run.md](reports/2026-12-19-s1.62-ci-first-run.md) | S1.62 e2e-ci 首跑验收 + 两项文档观察项清零 | 公开 Actions 确认 e2e-ci run #1 success（3m14s，Run e2e step success；匿名看不到 step 日志）；BACKLOG 列数归一 + SPEC v1.17 合并；守卫加列数/版本唯一递增 + 4 负控，39 passed、全量 449 passed + 3 skipped；ruff 全绿 |
+| [reports/2026-12-20-s1.63-admin-a11y.md](reports/2026-12-20-s1.63-admin-a11y.md) | S1.63 管理端无障碍第一刀（新增 D11） | 新增 `admin-a11y` e2e 3 例；管理端 35 文件 + 2 个运行时 a11y 观察者；全量 e2e 13 passed (2.8m)、管理端 vue-tsc 0 + build 0、App 回归 272 tests、负控 22 路由红并还原；真机 8 图；带参路由/弹窗/读屏未做 |
 
 ## 3. 新增文档怎么起头
 

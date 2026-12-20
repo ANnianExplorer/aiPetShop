@@ -57,7 +57,7 @@ const tagList = computed(() =>
     <!-- Header -->
     <div class="flex items-center gap-4 animate-float-up">
       <button class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel-deep text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-[1.02] transition-all" @click="router.push('/post')">
-        <span class="material-symbols-outlined text-lg">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">arrow_back</span>
         返回列表
       </button>
     </div>
@@ -73,7 +73,7 @@ const tagList = computed(() =>
                 <span v-if="postData.category" class="px-3 py-1 bg-primary-container text-on-primary-container rounded-full text-[10px] font-bold tracking-widest uppercase">{{ postData.category }}</span>
                 <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold mt-2 leading-tight text-on-surface">{{ postData.content?.substring(0, 60) }}{{ (postData.content?.length || 0) > 60 ? '...' : '' }}</h2>
                 <p class="text-sm text-on-surface-variant flex items-center gap-2">
-                  <span class="material-symbols-outlined text-sm">schedule</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-sm">schedule</span>
                   发布于 {{ formatDate(postData.createTime) }}
                 </p>
               </div>
@@ -91,7 +91,7 @@ const tagList = computed(() =>
             <!-- Images -->
             <div v-if="imageList.length > 0" class="grid grid-cols-2 gap-4">
               <div v-for="(img, i) in imageList" :key="i" class="relative group overflow-hidden rounded-2xl" :class="i === 0 && imageList.length > 1 ? 'row-span-2 h-[400px]' : 'h-[196px]'">
-                <img :src="img" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                <img :src="img" :alt="`帖子图片 ${i + 1}`" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
                 <div class="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity" />
               </div>
             </div>
@@ -102,7 +102,7 @@ const tagList = computed(() =>
             <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center justify-between depth-1">
               <div class="flex items-center gap-4">
                 <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                  <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">favorite</span>
+                  <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">favorite</span>
                 </div>
                 <div>
                   <p class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">点赞总数</p>
@@ -113,7 +113,7 @@ const tagList = computed(() =>
             <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center justify-between depth-1">
               <div class="flex items-center gap-4">
                 <div class="w-12 h-12 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
-                  <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">chat_bubble</span>
+                  <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">chat_bubble</span>
                 </div>
                 <div>
                   <p class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">评论数量</p>
@@ -149,23 +149,23 @@ const tagList = computed(() =>
             <h3 class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">审核控制台</h3>
             <div class="p-4 bg-white/20 rounded-2xl border border-white/40">
               <div class="flex items-center gap-3 mb-2">
-                <span class="material-symbols-outlined text-amber-500">info</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-amber-500">info</span>
                 <span class="font-bold text-sm">当前状态：待审核</span>
               </div>
               <p class="text-[11px] text-slate-600">系统已初步完成敏感词过滤，未发现违规项。请根据社区准则进行人工复核。</p>
             </div>
             <div class="space-y-3 pt-4">
               <button class="w-full py-4 rounded-2xl bg-primary text-white font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-all btn-jelly" @click="handleApprove">
-                <span class="material-symbols-outlined">check_circle</span>
+                <span aria-hidden="true" class="material-symbols-outlined">check_circle</span>
                 通过审核
               </button>
               <button class="w-full py-4 rounded-2xl bg-white border border-tertiary/30 text-tertiary font-bold flex items-center justify-center gap-2 hover:bg-tertiary/5 transition-all" @click="handleReject">
-                <span class="material-symbols-outlined">block</span>
+                <span aria-hidden="true" class="material-symbols-outlined">block</span>
                 拒绝并下架
               </button>
               <div class="h-px bg-white/30 my-4" />
               <button class="w-full py-4 rounded-2xl border-2 border-dashed border-error/30 text-error font-bold flex items-center justify-center gap-2 hover:bg-error/5 transition-all" @click="handleDelete">
-                <span class="material-symbols-outlined">delete</span>
+                <span aria-hidden="true" class="material-symbols-outlined">delete</span>
                 彻底删除此帖
               </button>
             </div>
@@ -175,7 +175,7 @@ const tagList = computed(() =>
     </template>
 
     <div v-else-if="!loading" class="flex flex-col items-center justify-center py-20">
-      <span class="material-symbols-outlined text-6xl text-slate-300">article</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300">article</span>
       <p class="mt-4 text-on-surface-variant">帖子不存在</p>
       <button @click="router.push('/post')" class="mt-4 px-6 py-2 bg-primary text-white rounded-full btn-jelly">返回列表</button>
     </div>

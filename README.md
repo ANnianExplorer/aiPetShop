@@ -452,7 +452,7 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
 ```bash
 cd pet-lumina-app && npm run build && npm test    # vue-tsc + vitest（272 例：SSE / 聊天流 / 断线重连 / 引用回跳 / 对话页无障碍 / 错误码三语 / 我的记忆 / 功能开关与入口门控 / 分类 / 提醒日期 / 桌宠引擎（编排·物理·渲染·外壳）/ 图像生成管线 / 导航·Toast·设置页无障碍 / 路由标题·卡片键盘语义 / 桌宠形象·右键动作菜单 / 表单错误播报·热点卡片键盘化 / 全站亮色与暗色对比度审计）
 cd pet-lumina-web && npm run typecheck && npm run build   # 管理端 vue-tsc -b（真检查，不是空转）
-cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1 -RatePerMinute 1   # Playwright + 系统 Edge，10 条 e2e（S1.59 起；全量 10 passed / 4.2m，需 -RatePerMinute 1）
+cd pet-lumina-app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-stack.ps1 -RatePerMinute 1   # Playwright + 系统 Edge，13 条 e2e（S1.63 起；全量 13 passed / 2.8m，需 -RatePerMinute 1）
 
 cd backend && mvn test                            # 后端单测 33 例（仪表盘/排序/验证码/用户管理/发帖话题/schema 一致性守卫 6 例）
 ```
@@ -461,7 +461,7 @@ cd backend && mvn test                            # 后端单测 33 例（仪表
 
 文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引），
 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md)，
-**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10，剩 6 条：B1、C5、D1、D2、D3、D10；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59）。
+**还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 第一刀见 S1.63）。
 
 ## 更新日志
 

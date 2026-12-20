@@ -73,20 +73,21 @@ const handleStatusChange = async (user: User) => {
     <!-- Search Bar -->
     <div class="glass-panel rounded-full px-6 py-4 flex items-center gap-4 flex-wrap">
       <div class="relative flex-1 min-w-[200px]">
-        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
+        <span aria-hidden="true" class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
         <input
           v-model="searchText"
           type="text"
           placeholder="姓名"
+          aria-label="按姓名搜索用户"
           class="w-full bg-white/15 backdrop-blur-[10px] border border-white/30 rounded-full pl-11 pr-4 py-3 text-on-surface placeholder-on-surface-variant/60 focus:ring-2 focus:ring-primary-container/30 focus:border-primary-container/50 outline-none transition-all text-sm"
           @keyup.enter="handleSearch"
         />
       </div>
-      <el-select v-model="roleFilter" placeholder="角色" clearable style="width: 120px">
+      <el-select v-model="roleFilter" placeholder="角色" clearable aria-label="按角色筛选" style="width: 120px">
         <el-option label="用户" value="user" />
         <el-option label="管理员" value="admin" />
       </el-select>
-      <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px">
+      <el-select v-model="statusFilter" placeholder="状态" clearable aria-label="按状态筛选" style="width: 120px">
         <el-option label="正常" :value="1" />
         <el-option label="禁用" :value="0" />
       </el-select>
@@ -100,12 +101,12 @@ const handleStatusChange = async (user: User) => {
 
     <!-- Action Bar -->
     <div class="flex justify-between items-center">
-      <h3 class="font-[Plus_Jakarta_Sans] text-lg font-bold text-on-surface">用户列表</h3>
+      <h2 class="font-[Plus_Jakarta_Sans] text-lg font-bold text-on-surface">用户列表</h2>
       <button
         class="btn-jelly flex items-center gap-2 px-5 py-2.5 bg-primary-container text-white rounded-2xl font-bold text-sm shadow-[0_8px_20px_-4px_rgba(109,175,146,0.4)]"
         @click="router.push('/user/add')"
       >
-        <span class="material-symbols-outlined text-lg">person_add</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">person_add</span>
         新增用户
       </button>
     </div>

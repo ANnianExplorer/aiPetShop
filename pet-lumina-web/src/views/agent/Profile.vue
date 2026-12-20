@@ -92,11 +92,11 @@ onMounted(() => {
       <div class="flex flex-wrap items-end gap-4">
         <label class="flex flex-col gap-1 text-sm text-on-surface-variant">
           用户 ID（必填）
-          <el-input v-model="userId" placeholder="如 1001" class="!w-56" clearable @keyup.enter="load" />
+          <el-input v-model="userId" aria-label="用户 ID（必填）" placeholder="如 1001" class="!w-56" clearable @keyup.enter="load" />
         </label>
         <label class="flex flex-col gap-1 text-sm text-on-surface-variant">
           宠物 ID（可选）
-          <el-input v-model="petId" placeholder="不填 = 该用户全部宠物" class="!w-64" clearable />
+          <el-input v-model="petId" aria-label="宠物 ID（可选）" placeholder="不填 = 该用户全部宠物" class="!w-64" clearable />
         </label>
         <el-button type="primary" :loading="loading" @click="load">查询画像</el-button>
         <el-button @click="reset">重置</el-button>

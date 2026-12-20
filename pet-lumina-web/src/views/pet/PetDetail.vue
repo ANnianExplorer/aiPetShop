@@ -57,17 +57,17 @@ const healthStatusClass = (score: number) => {
     <!-- Header -->
     <div class="flex items-center justify-between animate-float-up">
       <div class="flex items-center gap-4">
-        <button class="glass-panel rounded-full w-10 h-10 flex items-center justify-center btn-jelly" @click="goBack">
-          <span class="material-symbols-outlined text-on-surface-variant">arrow_back</span>
+        <button type="button" aria-label="返回宠物列表" class="glass-panel rounded-full w-10 h-10 flex items-center justify-center btn-jelly" @click="goBack">
+          <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">arrow_back</span>
         </button>
-        <h1 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">宠物详情</h1>
+        <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">宠物详情</h2>
       </div>
       <div class="flex items-center gap-3">
         <button @click="handleEdit" class="flex items-center gap-2 px-5 py-2.5 rounded-full bg-primary text-white btn-jelly shadow-lg shadow-primary/20 text-sm font-bold">
-          <span class="material-symbols-outlined text-lg">edit</span>编辑信息
+          <span aria-hidden="true" class="material-symbols-outlined text-lg">edit</span>编辑信息
         </button>
-        <button @click="handleDelete" class="w-11 h-11 flex items-center justify-center rounded-full bg-error-container text-error btn-jelly">
-          <span class="material-symbols-outlined">delete</span>
+        <button type="button" aria-label="删除宠物" @click="handleDelete" class="w-11 h-11 flex items-center justify-center rounded-full bg-error-container text-error btn-jelly">
+          <span aria-hidden="true" class="material-symbols-outlined">delete</span>
         </button>
       </div>
     </div>
@@ -80,14 +80,14 @@ const healthStatusClass = (score: number) => {
           <div class="glass-panel-deep rounded-[32px] overflow-hidden depth-3 animate-float-up stagger-1 relative group">
             <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent z-10" />
             <div class="h-[400px] relative overflow-hidden">
-              <img v-if="petData.avatar" :src="petData.avatar" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+              <img v-if="petData.avatar" :src="petData.avatar" :alt="`${petData.name}的照片`" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
               <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 via-primary/10 to-secondary-container/20 flex items-center justify-center">
-                <span class="material-symbols-outlined text-white/20" style="font-size: 200px">pets</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-white/20" style="font-size: 200px">pets</span>
               </div>
               <div class="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
               <div class="absolute bottom-8 left-10 z-20 text-white">
                 <div class="flex items-center gap-4 mb-2">
-                  <h1 class="font-[Plus_Jakarta_Sans] text-[40px] font-bold drop-shadow-lg">{{ petData.name }}</h1>
+                  <h2 class="font-[Plus_Jakarta_Sans] text-[40px] font-bold drop-shadow-lg">{{ petData.name }}</h2>
                   <span class="px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest shadow-lg"
                     :class="healthStatusClass(petData.healthScore || 100).bg">
                     {{ healthStatusClass(petData.healthScore || 100).text }}
@@ -101,17 +101,17 @@ const healthStatusClass = (score: number) => {
           <!-- Bento Info Cards -->
           <div class="grid grid-cols-3 gap-4">
             <div class="glass-panel p-5 rounded-[24px] flex flex-col items-center text-center depth-1 animate-float-up stagger-2">
-              <span class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">monitor_weight</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">monitor_weight</span>
               <span class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold mb-1">今日步数</span>
               <span class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">{{ petData.todaySteps ?? 0 }}</span>
             </div>
             <div class="glass-panel p-5 rounded-[24px] flex flex-col items-center text-center depth-1 animate-float-up stagger-3">
-              <span class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">restaurant</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">restaurant</span>
               <span class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold mb-1">喂食进度</span>
               <span class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">{{ petData.feedingCount ?? 0 }}/{{ petData.feedingTotal ?? 0 }}</span>
             </div>
             <div class="glass-panel p-5 rounded-[24px] flex flex-col items-center text-center depth-1 animate-float-up stagger-4">
-              <span class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">monitor_heart</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary text-3xl mb-3 glow-icon">monitor_heart</span>
               <span class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold mb-1">健康评分</span>
               <span class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-primary">{{ petData.healthScore ?? '-' }}</span>
             </div>
@@ -120,7 +120,7 @@ const healthStatusClass = (score: number) => {
           <!-- Basic Info -->
           <div class="glass-panel rounded-[32px] p-8 depth-2 animate-float-up stagger-5">
             <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg mb-6 flex items-center gap-2">
-              <span class="material-symbols-outlined text-primary">info</span>基本信息
+              <span aria-hidden="true" class="material-symbols-outlined text-primary">info</span>基本信息
             </h3>
             <div class="grid grid-cols-2 gap-4">
               <div class="p-4 rounded-2xl bg-white/20">
@@ -146,7 +146,7 @@ const healthStatusClass = (score: number) => {
           <div class="glass-panel rounded-[32px] p-8 depth-2 animate-float-up stagger-6">
             <div class="flex justify-between items-center mb-6">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-primary glow-icon">history</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary glow-icon">history</span>
                 <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg">健康记录</h3>
               </div>
               <button @click="viewAllHealth" class="text-primary text-sm font-semibold hover:underline">查看全部</button>
@@ -156,7 +156,7 @@ const healthStatusClass = (score: number) => {
                 class="flex items-center justify-between p-4 rounded-2xl bg-white/20 hover:bg-white/30 transition-all group/item">
                 <div class="flex items-center gap-4">
                   <div class="w-12 h-12 rounded-xl bg-secondary-container flex items-center justify-center text-primary group-hover/item:scale-110 transition-transform">
-                    <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">monitor_heart</span>
+                    <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">monitor_heart</span>
                   </div>
                   <div>
                     <p class="font-bold text-on-surface text-sm">{{ record.date || '-' }}</p>
@@ -167,7 +167,7 @@ const healthStatusClass = (score: number) => {
               </div>
             </div>
             <div v-else class="text-center py-8 text-slate-400">
-              <span class="material-symbols-outlined text-4xl mb-2">medical_services</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-4xl mb-2">medical_services</span>
               <p class="text-sm">暂无健康记录</p>
             </div>
           </div>
@@ -186,11 +186,11 @@ const healthStatusClass = (score: number) => {
               <p class="text-slate-500 mb-6">{{ ownerInfo?.phone || '-' }}</p>
               <div class="w-full space-y-3">
                 <div class="flex items-center justify-between px-4 py-3 rounded-xl bg-white/20">
-                  <span class="material-symbols-outlined text-primary text-sm">call</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm">call</span>
                   <span class="text-sm font-medium">{{ ownerInfo?.phone || '-' }}</span>
                 </div>
                 <div class="flex items-center justify-between px-4 py-3 rounded-xl bg-white/20">
-                  <span class="material-symbols-outlined text-primary text-sm">mail</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm">mail</span>
                   <span class="text-sm font-medium">{{ ownerInfo?.email || '-' }}</span>
                 </div>
               </div>
@@ -202,11 +202,11 @@ const healthStatusClass = (score: number) => {
             <h4 class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-6">快捷操作</h4>
             <div class="space-y-3">
               <button @click="viewAllHealth" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/20 hover:bg-white/40 transition-all text-sm text-on-surface">
-                <span class="material-symbols-outlined text-primary">monitor_heart</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary">monitor_heart</span>
                 查看健康记录
               </button>
               <button @click="handleEdit" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/20 hover:bg-white/40 transition-all text-sm text-on-surface">
-                <span class="material-symbols-outlined text-primary">edit</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary">edit</span>
                 编辑宠物信息
               </button>
             </div>
@@ -215,7 +215,7 @@ const healthStatusClass = (score: number) => {
           <!-- Admin Notes -->
           <div class="glass-panel rounded-[32px] p-8 depth-2 animate-float-up stagger-4">
             <div class="flex items-center gap-2 mb-4">
-              <span class="material-symbols-outlined text-primary text-sm">edit_note</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-primary text-sm">edit_note</span>
               <h4 class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">管理员备注</h4>
             </div>
             <p class="text-sm text-on-surface-variant leading-relaxed italic">{{ petData.notes || '暂无备注' }}</p>
@@ -225,7 +225,7 @@ const healthStatusClass = (score: number) => {
     </template>
 
     <div v-else-if="!loading" class="flex flex-col items-center justify-center py-20">
-      <span class="material-symbols-outlined text-6xl text-slate-300">pets</span>
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300">pets</span>
       <p class="mt-4 text-on-surface-variant">未找到该宠物信息</p>
       <button @click="goBack" class="mt-4 px-6 py-2 bg-primary text-white rounded-full btn-jelly">返回列表</button>
     </div>

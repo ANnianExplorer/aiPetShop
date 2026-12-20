@@ -202,4 +202,10 @@ router.beforeEach((to, _from, next) => {
   }
 })
 
+// 每个具名路由一个唯一的文档标题，读屏 / 标签页 / 历史记录都能区分当前页面。
+router.afterEach((to) => {
+  const title = typeof to.meta.title === 'string' ? to.meta.title : ''
+  document.title = title ? `${title} · PetLumina 管理后台` : 'PetLumina 管理后台'
+})
+
 export default router

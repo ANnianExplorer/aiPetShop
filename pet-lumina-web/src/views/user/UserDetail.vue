@@ -46,7 +46,7 @@ const handleClose = () => {
       <!-- Pets -->
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex items-center gap-2 mb-4">
-          <span class="material-symbols-outlined text-primary-container text-xl">pets</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">pets</span>
           <h4 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">宠物列表 ({{ userData.pets?.length || 0 }})</h4>
         </div>
         <div class="flex flex-col gap-3">
@@ -64,7 +64,7 @@ const handleClose = () => {
       <!-- Recent Posts -->
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex items-center gap-2 mb-4">
-          <span class="material-symbols-outlined text-primary-container text-xl">article</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">article</span>
           <h4 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">最近帖子 ({{ userData.posts?.length || 0 }})</h4>
         </div>
         <div class="flex flex-col gap-3">
@@ -73,8 +73,8 @@ const handleClose = () => {
             <div class="flex justify-between text-xs text-on-surface-variant/70">
               <span>{{ post.createTime }}</span>
               <span class="flex items-center gap-2">
-                <span class="flex items-center gap-1"><span class="material-symbols-outlined text-xs">favorite</span>{{ post.likes }}</span>
-                <span class="flex items-center gap-1"><span class="material-symbols-outlined text-xs">chat_bubble</span>{{ post.comments }}</span>
+                <span class="flex items-center gap-1"><span class="material-symbols-outlined text-xs" aria-hidden="true">favorite</span>{{ post.likes }}</span>
+                <span class="flex items-center gap-1"><span class="material-symbols-outlined text-xs" aria-hidden="true">chat_bubble</span>{{ post.comments }}</span>
               </span>
             </div>
           </div>

@@ -40,11 +40,12 @@ const handleDelete = async (comment: Comment) => {
     <!-- Search Bar -->
     <div class="glass-panel rounded-full px-6 py-4 flex items-center gap-4 flex-wrap">
       <div class="relative flex-1 min-w-[200px]">
-        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
+        <span aria-hidden="true" class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant text-lg">search</span>
         <input
           v-model="searchText"
           type="text"
           placeholder="搜索评论"
+          aria-label="搜索评论"
           class="w-full bg-white/15 backdrop-blur-[10px] border border-white/30 rounded-full pl-11 pr-4 py-3 text-on-surface placeholder-on-surface-variant/60 focus:ring-2 focus:ring-primary-container/30 focus:border-primary-container/50 outline-none transition-all text-sm"
           @keyup.enter="handleSearch"
         />

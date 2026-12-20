@@ -80,7 +80,7 @@ const statusTabs = [
         <p class="text-on-surface-variant">审核、管理社区帖子内容</p>
       </div>
       <button class="flex items-center gap-2 bg-primary-container text-on-primary-container px-6 py-3 rounded-xl font-bold shadow-lg btn-jelly text-sm">
-        <span class="material-symbols-outlined text-lg">post_add</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">post_add</span>
         快速审核
       </button>
     </div>
@@ -93,12 +93,12 @@ const statusTabs = [
           <div class="flex items-baseline gap-2">
             <h3 class="font-[Plus_Jakarta_Sans] text-[40px] font-bold text-primary">128</h3>
             <span class="text-xs text-emerald-600 font-bold flex items-center gap-1">
-              <span class="material-symbols-outlined text-base">trending_up</span> +12%
+              <span aria-hidden="true" class="material-symbols-outlined text-base">trending_up</span> +12%
             </span>
           </div>
         </div>
         <div class="w-14 h-14 bg-emerald-100 rounded-2xl flex items-center justify-center text-emerald-600">
-          <span class="material-symbols-outlined text-3xl">article</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-3xl">article</span>
         </div>
       </div>
       <div class="glass-panel rounded-2xl p-6 flex items-center justify-between depth-1 animate-float-up" style="animation-delay: 0.15s">
@@ -107,7 +107,7 @@ const statusTabs = [
           <h3 class="font-[Plus_Jakarta_Sans] text-[40px] font-bold text-amber-500">14</h3>
         </div>
         <div class="w-14 h-14 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-600">
-          <span class="material-symbols-outlined text-3xl">pending_actions</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-3xl">pending_actions</span>
         </div>
       </div>
     </div>
@@ -115,29 +115,29 @@ const statusTabs = [
     <!-- Author Filter Banner -->
     <div v-if="authorFilter" class="glass-panel rounded-2xl p-4 flex items-center justify-between mb-4 animate-float-up border-l-4 border-primary-container">
       <div class="flex items-center gap-3">
-        <span class="material-symbols-outlined text-primary-container">person_search</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-primary-container">person_search</span>
         <span class="text-sm font-medium">正在查看作者「<strong class="text-primary">{{ authorFilter }}</strong>」的所有帖子</span>
       </div>
       <button @click="clearAuthorFilter" class="flex items-center gap-1 text-sm text-slate-500 hover:text-error transition-colors">
-        <span class="material-symbols-outlined text-lg">close</span>清除筛选
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">close</span>清除筛选
       </button>
     </div>
 
     <!-- Search Bar -->
     <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-4 mb-6 animate-float-up" style="animation-delay: 0.2s">
       <div class="relative flex-1 min-w-[200px]">
-        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-        <input v-model="searchText" type="text" placeholder="搜索帖子内容..."
+        <span aria-hidden="true" class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
+        <input v-model="searchText" type="text" placeholder="搜索帖子内容..." aria-label="搜索帖子内容"
           class="w-full bg-white/50 border border-white/40 rounded-lg pl-10 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
           @keyup.enter="handleSearch" />
       </div>
-      <el-select v-model="categoryFilter" placeholder="类别" clearable style="width: 120px">
+      <el-select v-model="categoryFilter" placeholder="类别" clearable aria-label="按类别筛选" style="width: 120px">
         <el-option label="猫咪" value="猫咪" />
         <el-option label="狗狗" value="狗狗" />
         <el-option label="异宠" value="异宠" />
       </el-select>
-      <button class="p-2.5 text-slate-400 hover:text-emerald-600 transition-colors" @click="handleSearch">
-        <span class="material-symbols-outlined">filter_list</span>
+      <button type="button" aria-label="筛选帖子" class="p-2.5 text-slate-400 hover:text-emerald-600 transition-colors" @click="handleSearch">
+        <span aria-hidden="true" class="material-symbols-outlined">filter_list</span>
       </button>
     </div>
 
@@ -161,7 +161,7 @@ const statusTabs = [
           <template #default="{ row }">
             <div class="flex items-center gap-3">
               <div class="w-12 h-12 rounded-xl bg-primary-container/15 flex items-center justify-center flex-shrink-0">
-                <span class="material-symbols-outlined text-primary-container">article</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary-container">article</span>
               </div>
               <div class="min-w-0">
                 <p class="font-semibold text-sm text-on-surface truncate">{{ row.content?.substring(0, 30) || '无标题' }}...</p>
@@ -174,7 +174,7 @@ const statusTabs = [
           <template #default="{ row }">
             <div class="flex items-center gap-2 cursor-pointer group/author" @click="row.user?.nickname && filterByAuthor(row.user.nickname)">
               <div class="w-7 h-7 rounded-full bg-primary-container/20 flex items-center justify-center">
-                <span class="material-symbols-outlined text-primary-container text-sm">person</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-sm">person</span>
               </div>
               <span class="text-sm group-hover/author:text-primary group-hover/author:underline transition-colors">{{ row.user?.nickname || '-' }}</span>
             </div>
@@ -190,11 +190,11 @@ const statusTabs = [
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <div class="flex items-center gap-1">
-              <button @click="viewDetail(row)" class="p-2 rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-primary-container transition-all">
-                <span class="material-symbols-outlined text-lg">visibility</span>
+              <button type="button" aria-label="查看帖子详情" @click="viewDetail(row)" class="p-2 rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-primary-container transition-all">
+                <span aria-hidden="true" class="material-symbols-outlined text-lg">visibility</span>
               </button>
-              <button @click="handleDelete(row)" class="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-error transition-all">
-                <span class="material-symbols-outlined text-lg">delete</span>
+              <button type="button" aria-label="删除帖子" @click="handleDelete(row)" class="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-error transition-all">
+                <span aria-hidden="true" class="material-symbols-outlined text-lg">delete</span>
               </button>
             </div>
           </template>
@@ -207,8 +207,8 @@ const statusTabs = [
     </div>
 
     <!-- FAB -->
-    <button class="fab animate-scale-in" style="animation-delay: 0.5s">
-      <span class="material-symbols-outlined text-[28px]">post_add</span>
+    <button type="button" aria-label="发布新帖子" class="fab animate-scale-in" style="animation-delay: 0.5s">
+      <span aria-hidden="true" class="material-symbols-outlined text-[28px]">post_add</span>
     </button>
   </div>
 </template>

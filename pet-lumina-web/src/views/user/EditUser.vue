@@ -102,7 +102,7 @@ const handleSubmit = async () => {
         class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-105 transition-transform duration-300 group"
         @click="router.push('/user')"
       >
-        <span class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
         返回列表
       </button>
     </div>
@@ -129,10 +129,10 @@ const handleSubmit = async () => {
                   <div v-if="!avatarPreview && !avatarUrl" class="w-full h-full bg-gradient-to-br from-primary-container to-primary flex items-center justify-center text-white text-4xl font-bold font-[Plus_Jakarta_Sans]">
                     {{ (form.nickname || '?').charAt(0) }}
                   </div>
-                  <img v-else :src="avatarPreview || avatarUrl" class="w-full h-full object-cover" />
+                  <img v-else :src="avatarPreview || avatarUrl" :alt="form.nickname ? `${form.nickname}的头像` : '用户头像'" class="w-full h-full object-cover" />
                 </div>
-                <button type="button" @click="triggerAvatarUpload" class="absolute bottom-0 right-0 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center cursor-pointer shadow-lg hover:scale-110 transition-transform">
-                  <span class="material-symbols-outlined text-xl">photo_camera</span>
+                <button type="button" aria-label="更换头像" @click="triggerAvatarUpload" class="absolute bottom-0 right-0 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center cursor-pointer shadow-lg hover:scale-110 transition-transform">
+                  <span aria-hidden="true" class="material-symbols-outlined text-xl">photo_camera</span>
                 </button>
               </div>
               <span class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-primary">
@@ -143,29 +143,29 @@ const handleSubmit = async () => {
             <!-- Input Grid -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">昵称</label>
+                <label for="edit-user-nickname" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">昵称</label>
                 <div class="relative">
-                  <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">person</span>
-                  <input v-model="form.nickname" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="text" />
+                  <span aria-hidden="true" class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">person</span>
+                  <input id="edit-user-nickname" v-model="form.nickname" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="text" />
                 </div>
               </div>
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">手机号</label>
+                <label for="edit-user-phone" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">手机号</label>
                 <div class="relative">
-                  <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">smartphone</span>
-                  <input v-model="form.phone" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="tel" />
+                  <span aria-hidden="true" class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">smartphone</span>
+                  <input id="edit-user-phone" v-model="form.phone" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="tel" />
                 </div>
               </div>
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">电子邮箱</label>
+                <label for="edit-user-email" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">电子邮箱</label>
                 <div class="relative">
-                  <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">mail</span>
-                  <input v-model="form.email" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="email" />
+                  <span aria-hidden="true" class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">mail</span>
+                  <input id="edit-user-email" v-model="form.email" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" type="email" />
                 </div>
               </div>
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">系统角色</label>
-                <el-select v-model="form.role" style="width: 100%">
+                <label for="edit-user-role" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest ml-1">系统角色</label>
+                <el-select id="edit-user-role" v-model="form.role" aria-label="系统角色" style="width: 100%">
                   <el-option label="普通用户" value="user" />
                   <el-option label="系统管理员" value="admin" />
                 </el-select>
@@ -176,7 +176,7 @@ const handleSubmit = async () => {
             <div class="glass-panel p-6 rounded-2xl flex items-center justify-between border-white/10 bg-white/10">
               <div class="flex items-center gap-4">
                 <div class="w-12 h-12 rounded-full bg-secondary-container/30 flex items-center justify-center">
-                  <span class="material-symbols-outlined text-secondary glow-icon">verified_user</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-secondary glow-icon">verified_user</span>
                 </div>
                 <div>
                   <p class="font-bold text-on-surface">账户状态</p>
@@ -185,7 +185,7 @@ const handleSubmit = async () => {
               </div>
               <div class="flex items-center gap-3">
                 <span class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-slate-500">禁用</span>
-                <el-switch v-model="form.status" active-color="#6daf92" />
+                <el-switch v-model="form.status" aria-label="账户状态" active-color="#6daf92" />
                 <span class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-primary font-bold">正常</span>
               </div>
             </div>
@@ -204,7 +204,7 @@ const handleSubmit = async () => {
                 type="submit"
                 :disabled="submitting || loading"
               >
-                <span class="material-symbols-outlined text-lg">save</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-lg">save</span>
                 {{ submitting ? '保存中…' : '保存修改' }}
               </button>
             </div>

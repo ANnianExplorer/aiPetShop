@@ -30,7 +30,7 @@ const features = [
       <div class="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -mr-20 -mt-20" />
       <div class="relative z-10 flex items-center gap-8">
         <div class="w-32 h-32 flex-shrink-0 bg-white/40 rounded-3xl p-4 shadow-xl border border-white/40 flex items-center justify-center">
-          <span class="material-symbols-outlined text-6xl text-primary glow-icon" style="font-variation-settings: 'FILL' 1">pets</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-6xl text-primary glow-icon" style="font-variation-settings: 'FILL' 1">pets</span>
         </div>
         <div class="space-y-2">
           <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">PetLumina Pro</h2>
@@ -51,10 +51,10 @@ const features = [
         <div class="w-12 h-12 rounded-xl flex items-center justify-center"
           :class="feat.color === 'primary' ? 'bg-primary-container/20 text-primary' : feat.color === 'secondary' ? 'bg-secondary-container/30 text-secondary' : 'bg-tertiary-container/30 text-tertiary'"
         >
-          <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">{{ feat.icon }}</span>
+          <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">{{ feat.icon }}</span>
         </div>
         <div>
-          <h4 class="font-bold text-on-surface mb-1">{{ feat.title }}</h4>
+          <h3 class="font-bold text-on-surface mb-1">{{ feat.title }}</h3>
           <p class="text-xs text-on-surface-variant">{{ feat.desc }}</p>
         </div>
       </div>
@@ -72,38 +72,38 @@ const features = [
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-primary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">rocket_launch</span>
+                <span aria-hidden="true" class="material-symbols-outlined">rocket_launch</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">加速模式</p>
                 <p class="text-sm text-on-surface-variant">启用硬件加速以提升大规模宠物数据加载速度</p>
               </div>
             </div>
-            <el-switch v-model="settings.acceleration" active-color="#6daf92" @change="toggleSetting('acceleration')" />
+          <el-switch v-model="settings.acceleration" aria-label="加速模式" active-color="#6daf92" @change="toggleSetting('acceleration')" />
           </div>
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-primary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">cloud_sync</span>
+                <span aria-hidden="true" class="material-symbols-outlined">cloud_sync</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">云端自动备份</p>
                 <p class="text-sm text-on-surface-variant">每小时自动同步宠物医疗档案至安全云端</p>
               </div>
             </div>
-            <el-switch v-model="settings.cloudBackup" active-color="#6daf92" @change="toggleSetting('cloudBackup')" />
+          <el-switch v-model="settings.cloudBackup" aria-label="云端自动备份" active-color="#6daf92" @change="toggleSetting('cloudBackup')" />
           </div>
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-primary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">smart_toy</span>
+                <span aria-hidden="true" class="material-symbols-outlined">smart_toy</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">AI 辅助诊断建议</p>
                 <p class="text-sm text-on-surface-variant">在宠物详情页自动生成日常护理及异常预警建议</p>
               </div>
             </div>
-            <el-switch v-model="settings.aiDiagnosis" active-color="#6daf92" @change="toggleSetting('aiDiagnosis')" />
+          <el-switch v-model="settings.aiDiagnosis" aria-label="AI 辅助诊断建议" active-color="#6daf92" @change="toggleSetting('aiDiagnosis')" />
           </div>
         </div>
       </div>
@@ -118,38 +118,38 @@ const features = [
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-secondary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">mail</span>
+                <span aria-hidden="true" class="material-symbols-outlined">mail</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">系统邮件通知</p>
                 <p class="text-sm text-on-surface-variant">向管理员发送关键系统更新与安全审计报告</p>
               </div>
             </div>
-            <el-switch v-model="settings.emailNotification" active-color="#6daf92" @change="toggleSetting('emailNotification')" />
+          <el-switch v-model="settings.emailNotification" aria-label="系统邮件通知" active-color="#6daf92" @change="toggleSetting('emailNotification')" />
           </div>
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-secondary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">location_on</span>
+                <span aria-hidden="true" class="material-symbols-outlined">location_on</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">实时位置脱敏</p>
                 <p class="text-sm text-on-surface-variant">对共享动态中的宠物位置信息进行模糊处理</p>
               </div>
             </div>
-            <el-switch v-model="settings.locationMask" active-color="#6daf92" @change="toggleSetting('locationMask')" />
+          <el-switch v-model="settings.locationMask" aria-label="实时位置脱敏" active-color="#6daf92" @change="toggleSetting('locationMask')" />
           </div>
           <div class="p-6 flex items-center justify-between group hover:bg-white/10 transition-colors">
             <div class="flex gap-4">
               <div class="text-secondary opacity-60 group-hover:opacity-100 transition-opacity">
-                <span class="material-symbols-outlined">visibility_off</span>
+                <span aria-hidden="true" class="material-symbols-outlined">visibility_off</span>
               </div>
               <div>
                 <p class="font-bold text-on-surface">极简管理模式</p>
                 <p class="text-sm text-on-surface-variant">隐藏高级统计图表，仅展示基础管理操作</p>
               </div>
             </div>
-            <el-switch v-model="settings.simpleMode" active-color="#6daf92" @change="toggleSetting('simpleMode')" />
+          <el-switch v-model="settings.simpleMode" aria-label="极简管理模式" active-color="#6daf92" @change="toggleSetting('simpleMode')" />
           </div>
         </div>
       </div>
@@ -159,7 +159,7 @@ const features = [
     <div class="glass-panel p-6 rounded-3xl border-dashed border-2 border-primary/30 flex flex-col md:flex-row items-center justify-between gap-6 depth-1 animate-float-up" style="animation-delay: 0.4s">
       <div class="flex items-center gap-4">
         <div class="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
-          <span class="material-symbols-outlined text-primary text-3xl">download_done</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary text-3xl">download_done</span>
         </div>
         <div>
           <h4 class="font-bold text-on-surface">已有可用更新</h4>

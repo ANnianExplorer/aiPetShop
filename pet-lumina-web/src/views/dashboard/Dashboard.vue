@@ -152,14 +152,14 @@ const getStatValue = (key: string) => {
               'bg-primary-container/20': card.color === 'primary-container',
               'bg-tertiary-container/20': card.color === 'tertiary-container',
             }">
-              <span class="material-symbols-outlined text-2xl glow-icon" :class="{
+              <span aria-hidden="true" class="material-symbols-outlined text-2xl glow-icon" :class="{
                 'text-primary': card.color === 'primary-container' || card.color === 'primary-fixed',
                 'text-secondary': card.color === 'secondary-container',
                 'text-tertiary': card.color === 'tertiary-container',
               }">{{ card.icon }}</span>
             </div>
             <span class="text-sm font-bold flex items-center gap-1" :class="card.trendUp ? 'text-emerald-600' : 'text-error'">
-              <span class="material-symbols-outlined text-base">{{ card.trendUp ? 'trending_up' : 'trending_down' }}</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-base">{{ card.trendUp ? 'trending_up' : 'trending_down' }}</span>
               {{ card.trend }}
             </span>
           </div>
@@ -177,7 +177,7 @@ const getStatValue = (key: string) => {
       <div class="lg:col-span-2 glass-panel rounded-3xl p-6 depth-2 animate-float-up" style="animation-delay: 0.2s">
         <div class="flex justify-between items-center mb-6">
           <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary-container text-xl">trending_up</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">trending_up</span>
             <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg">每周活跃趋势</h3>
           </div>
           <div class="flex gap-2">
@@ -191,7 +191,7 @@ const getStatValue = (key: string) => {
       <!-- Pie Chart -->
       <div class="glass-panel rounded-3xl p-6 depth-2 animate-float-up flex flex-col" style="animation-delay: 0.3s">
         <div class="flex items-center gap-2 mb-6">
-          <span class="material-symbols-outlined text-primary-container text-xl">donut_large</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">donut_large</span>
           <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg">宠物种类占比</h3>
         </div>
         <div class="flex-1 flex items-center justify-center">
@@ -204,11 +204,11 @@ const getStatValue = (key: string) => {
     <section class="glass-panel rounded-3xl overflow-hidden depth-2 animate-float-up" style="animation-delay: 0.4s">
       <div class="p-6 flex justify-between items-center border-b border-white/20">
         <div class="flex items-center gap-2">
-          <span class="material-symbols-outlined text-primary-container text-xl">history</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">history</span>
           <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg">近期活动</h3>
         </div>
         <button class="text-primary text-sm font-[Plus_Jakarta_Sans] font-semibold flex items-center gap-2 hover:gap-3 transition-all duration-300">
-          查看全部 <span class="material-symbols-outlined text-base">arrow_forward</span>
+          查看全部 <span aria-hidden="true" class="material-symbols-outlined text-base">arrow_forward</span>
         </button>
       </div>
       <div class="overflow-x-auto">
@@ -227,7 +227,7 @@ const getStatValue = (key: string) => {
               <td class="p-5">
                 <div class="flex items-center gap-3">
                   <div class="w-10 h-10 rounded-full flex items-center justify-center" :class="activity.iconBg">
-                    <span class="material-symbols-outlined text-lg" :class="activity.iconColor">{{ activity.icon }}</span>
+                    <span aria-hidden="true" class="material-symbols-outlined text-lg" :class="activity.iconColor">{{ activity.icon }}</span>
                   </div>
                   <span class="text-sm font-medium">{{ activity.action }}</span>
                 </div>
@@ -238,8 +238,8 @@ const getStatValue = (key: string) => {
                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="activity.statusClass">{{ activity.status }}</span>
               </td>
               <td class="p-5">
-                <button class="p-2 hover:bg-emerald-50 rounded-lg transition-all">
-                  <span class="material-symbols-outlined text-on-surface-variant">more_vert</span>
+                <button type="button" aria-label="更多操作" class="p-2 hover:bg-emerald-50 rounded-lg transition-all">
+                  <span aria-hidden="true" class="material-symbols-outlined text-on-surface-variant">more_vert</span>
                 </button>
               </td>
             </tr>
@@ -249,8 +249,8 @@ const getStatValue = (key: string) => {
     </section>
 
     <!-- FAB -->
-    <button class="fab animate-scale-in" style="animation-delay: 0.6s">
-      <span class="material-symbols-outlined text-[28px]">add</span>
+    <button type="button" aria-label="快捷新建" class="fab animate-scale-in" style="animation-delay: 0.6s">
+      <span aria-hidden="true" class="material-symbols-outlined text-[28px]">add</span>
     </button>
   </div>
 </template>

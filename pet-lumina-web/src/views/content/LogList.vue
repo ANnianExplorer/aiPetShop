@@ -65,7 +65,7 @@ const viewDetail = (log: LogEntry) => {
       <div class="flex items-center gap-4">
         <div class="glass-panel rounded-2xl px-6 py-4 flex items-center gap-4 depth-1">
           <div class="w-12 h-12 rounded-full bg-primary-fixed flex items-center justify-center">
-            <span class="material-symbols-outlined text-primary glow-icon">description</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary glow-icon">description</span>
           </div>
           <div>
             <p class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold">记录总数</p>
@@ -78,12 +78,12 @@ const viewDetail = (log: LogEntry) => {
     <!-- Filter Bar -->
     <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-4 mb-8 animate-float-up" style="animation-delay: 0.1s">
       <div class="relative flex-1 min-w-[200px]">
-        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-        <input v-model="searchText" type="text" placeholder="搜索标题..."
+        <span aria-hidden="true" class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
+        <input v-model="searchText" type="text" placeholder="搜索标题..." aria-label="按标题搜索生活记录"
           class="w-full bg-white/50 border border-white/40 rounded-lg pl-10 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all"
           @keyup.enter="handleSearch" />
       </div>
-      <el-select v-model="typeFilter" placeholder="类型" clearable style="width: 130px">
+      <el-select v-model="typeFilter" placeholder="类型" clearable aria-label="按记录类型筛选" style="width: 130px">
         <el-option label="喂养" value="feeding" />
         <el-option label="散步" value="walking" />
         <el-option label="美容" value="grooming" />
@@ -115,26 +115,26 @@ const viewDetail = (log: LogEntry) => {
           <div class="flex justify-between items-start">
             <div class="flex items-center gap-3">
               <div class="w-12 h-12 rounded-full bg-primary-container/20 flex items-center justify-center">
-                <span class="material-symbols-outlined text-primary-container">pets</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary-container">pets</span>
               </div>
               <div>
-                <h4 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface">{{ log.title || '生活记录' }}</h4>
+                <h3 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface">{{ log.title || '生活记录' }}</h3>
                 <span class="px-3 py-1 rounded-full text-xs font-bold mt-1 inline-flex items-center gap-1"
                   :class="[typeConfig(log.type || 'other').bg, typeConfig(log.type || 'other').color]">
-                  <span class="material-symbols-outlined text-[14px]">{{ typeConfig(log.type || 'other').icon }}</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-[14px]">{{ typeConfig(log.type || 'other').icon }}</span>
                   {{ typeConfig(log.type || 'other').label }}
                 </span>
               </div>
             </div>
-            <button class="p-2 rounded-xl bg-primary/5 text-primary hover:bg-primary hover:text-white transition-all opacity-0 group-hover:opacity-100" @click.stop>
-              <span class="material-symbols-outlined">more_horiz</span>
+            <button type="button" aria-label="更多操作" class="p-2 rounded-xl bg-primary/5 text-primary hover:bg-primary hover:text-white transition-all opacity-0 group-hover:opacity-100" @click.stop>
+              <span aria-hidden="true" class="material-symbols-outlined">more_horiz</span>
             </button>
           </div>
           <p class="text-sm text-on-surface-variant leading-relaxed line-clamp-2">{{ log.content || '暂无描述' }}</p>
           <div class="pt-2 flex justify-end">
             <button class="flex items-center gap-2 px-5 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg shadow-primary/20 btn-jelly" @click.stop="viewDetail(log)">
               查看详情
-              <span class="material-symbols-outlined text-sm">arrow_forward</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
           </div>
         </div>
@@ -142,7 +142,7 @@ const viewDetail = (log: LogEntry) => {
 
       <!-- Empty -->
       <div v-if="!loading && tableData.length === 0" class="glass-panel rounded-3xl p-16 text-center">
-        <span class="material-symbols-outlined text-6xl text-slate-300 mb-4">description</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300 mb-4">description</span>
         <p class="text-on-surface-variant text-lg">暂无记录</p>
       </div>
     </div>
@@ -153,8 +153,8 @@ const viewDetail = (log: LogEntry) => {
     </div>
 
     <!-- FAB -->
-    <button class="fab animate-scale-in" style="animation-delay: 0.6s">
-      <span class="material-symbols-outlined text-[28px]">add</span>
+    <button type="button" aria-label="新建生活记录" class="fab animate-scale-in" style="animation-delay: 0.6s">
+      <span aria-hidden="true" class="material-symbols-outlined text-[28px]">add</span>
     </button>
   </div>
 </template>

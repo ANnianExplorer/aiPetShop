@@ -33,8 +33,8 @@ const statCards = [
     <!-- Header -->
     <div class="flex justify-between items-center animate-float-up">
       <div class="flex items-center gap-4">
-        <button class="w-10 h-10 rounded-full glass-panel flex items-center justify-center hover:bg-white/50 transition-all" @click="router.back()">
-          <span class="material-symbols-outlined text-primary">arrow_back</span>
+        <button type="button" aria-label="返回上一页" class="w-10 h-10 rounded-full glass-panel flex items-center justify-center hover:bg-white/50 transition-all" @click="router.back()">
+          <span aria-hidden="true" class="material-symbols-outlined text-primary">arrow_back</span>
         </button>
         <div>
           <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold text-on-surface">个人中心</h2>
@@ -53,8 +53,8 @@ const statCards = [
             <div class="w-32 h-32 rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-gradient-to-br from-primary-container to-primary flex items-center justify-center text-white text-5xl font-bold font-[Plus_Jakarta_Sans]">
               {{ profile.name.charAt(0) }}
             </div>
-            <button class="absolute -bottom-2 -right-2 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
-              <span class="material-symbols-outlined text-sm">photo_camera</span>
+            <button type="button" aria-label="更换头像" class="absolute -bottom-2 -right-2 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition-transform">
+              <span aria-hidden="true" class="material-symbols-outlined text-sm">photo_camera</span>
             </button>
           </div>
           <div class="flex-1">
@@ -81,7 +81,7 @@ const statCards = [
         </div>
         <div class="mt-6 pt-8 border-t border-white/30 flex gap-4 relative z-10">
           <button class="px-6 py-3 bg-primary text-white rounded-xl font-semibold flex items-center gap-2 hover:opacity-90 transition-opacity text-sm btn-jelly">
-            <span class="material-symbols-outlined text-sm">edit</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-sm">edit</span>
             编辑资料
           </button>
           <button class="px-6 py-3 glass-panel text-primary border-primary/20 rounded-xl font-semibold hover:bg-white/60 transition-all text-sm">
@@ -94,30 +94,30 @@ const statCards = [
       <div class="col-span-12 lg:col-span-4 space-y-6 animate-float-up stagger-2">
         <div class="glass-panel-deep rounded-[32px] p-8 depth-2">
           <h4 class="font-[Plus_Jakarta_Sans] text-lg font-bold mb-4 flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1">verified_user</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1">verified_user</span>
             安全设置
           </h4>
           <div class="space-y-3">
             <div class="flex justify-between items-center p-4 rounded-2xl bg-white/30 hover:bg-white/50 transition-colors cursor-pointer group">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">lock</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">lock</span>
                 <span class="text-sm font-medium">修改登录密码</span>
               </div>
-              <span class="material-symbols-outlined text-slate-300 text-sm">chevron_right</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-slate-300 text-sm">chevron_right</span>
             </div>
             <div class="flex justify-between items-center p-4 rounded-2xl bg-white/30 hover:bg-white/50 transition-colors cursor-pointer group">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">phonelink_lock</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">phonelink_lock</span>
                 <span class="text-sm font-medium">双重身份验证 (2FA)</span>
               </div>
               <span class="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">已开启</span>
             </div>
             <div class="flex justify-between items-center p-4 rounded-2xl bg-white/30 hover:bg-white/50 transition-colors cursor-pointer group">
               <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">shield</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors">shield</span>
                 <span class="text-sm font-medium">操作日志审计</span>
               </div>
-              <span class="material-symbols-outlined text-slate-300 text-sm">chevron_right</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-slate-300 text-sm">chevron_right</span>
             </div>
           </div>
         </div>
@@ -141,7 +141,7 @@ const statCards = [
       <div class="col-span-12 glass-panel-deep rounded-[32px] p-8 depth-2 animate-float-up stagger-3">
         <div class="flex justify-between items-center mb-6">
           <h4 class="font-[Plus_Jakarta_Sans] text-xl font-bold flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary">history</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-primary">history</span>
             登录历史
           </h4>
           <button class="text-primary text-sm font-semibold hover:underline">查看全部日志</button>
@@ -162,7 +162,7 @@ const statCards = [
                 <td class="py-4 text-sm">{{ log.time }}</td>
                 <td class="py-4">
                   <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-slate-400 text-lg">
+                    <span aria-hidden="true" class="material-symbols-outlined text-slate-400 text-lg">
                       {{ log.device.includes('MacBook') ? 'laptop_mac' : log.device.includes('iPhone') ? 'smartphone' : 'laptop_windows' }}
                     </span>
                     <span class="text-sm">{{ log.device }}</span>
@@ -189,7 +189,7 @@ const statCards = [
           <div class="w-12 h-12 rounded-2xl flex items-center justify-center"
             :class="stat.color === 'primary' ? 'bg-primary/20 text-primary' : stat.color === 'secondary' ? 'bg-secondary/20 text-secondary' : 'bg-tertiary-container/20 text-tertiary'"
           >
-            <span class="material-symbols-outlined">{{ stat.icon }}</span>
+            <span aria-hidden="true" class="material-symbols-outlined">{{ stat.icon }}</span>
           </div>
           <div>
             <p class="text-xs text-slate-500 font-bold uppercase tracking-widest">{{ stat.label }}</p>

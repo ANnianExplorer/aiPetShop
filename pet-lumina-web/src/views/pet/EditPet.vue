@@ -56,7 +56,7 @@ const handleSubmit = async () => {
     <!-- Header -->
     <div class="flex items-center justify-between">
       <button class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-105 transition-transform group" @click="router.back()">
-        <span class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
         返回详情
       </button>
     </div>
@@ -66,13 +66,13 @@ const handleSubmit = async () => {
       <div class="col-span-12 lg:col-span-4">
         <div class="glass-panel-deep rounded-[32px] overflow-hidden depth-3 sticky top-24">
           <div class="h-48 relative overflow-hidden">
-            <img v-if="photoPreview || form.avatar" :src="photoPreview || form.avatar" class="w-full h-full object-cover" />
+            <img v-if="photoPreview || form.avatar" :src="photoPreview || form.avatar" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
-              <span class="material-symbols-outlined text-white/20" style="font-size: 80px">pets</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-white/20" style="font-size: 80px">pets</span>
             </div>
             <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
             <div class="absolute bottom-4 left-4 text-white">
-              <h3 class="font-[Plus_Jakarta_Sans] text-xl font-bold drop-shadow-lg">{{ form.name || '宠物名称' }}</h3>
+              <p class="font-[Plus_Jakarta_Sans] text-xl font-bold drop-shadow-lg">{{ form.name || '宠物名称' }}</p>
               <p class="text-white/80 text-sm">{{ form.breed || '品种' }} · {{ typeLabel }}</p>
             </div>
           </div>
@@ -105,11 +105,11 @@ const handleSubmit = async () => {
               <input ref="photoInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onPhotoChange" />
               <div class="relative group cursor-pointer" @click="triggerPhotoUpload">
                 <div class="w-24 h-24 rounded-2xl overflow-hidden glass-panel border-2 border-white/40">
-                  <img v-if="photoPreview || form.avatar" :src="photoPreview || form.avatar" class="w-full h-full object-cover" />
-                  <div v-else class="w-full h-full flex items-center justify-center"><span class="material-symbols-outlined text-3xl text-on-surface-variant/50">add_a_photo</span></div>
+                  <img v-if="photoPreview || form.avatar" :src="photoPreview || form.avatar" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
+                  <div v-else class="w-full h-full flex items-center justify-center"><span aria-hidden="true" class="material-symbols-outlined text-3xl text-on-surface-variant/50">add_a_photo</span></div>
                 </div>
                 <div class="absolute -bottom-1 -right-1 w-7 h-7 bg-primary rounded-full flex items-center justify-center shadow-md">
-                  <span class="material-symbols-outlined text-white text-sm">edit</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-white text-sm">edit</span>
                 </div>
               </div>
               <div>
@@ -122,27 +122,27 @@ const handleSubmit = async () => {
             <!-- Basic Info -->
             <div>
               <div class="flex items-center gap-2 mb-4">
-                <span class="material-symbols-outlined text-primary text-lg">pets</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">pets</span>
                 <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface">基本信息</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物名称 *</label>
+                  <label for="pet-edit-name" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物名称 *</label>
                   <div class="relative">
-                    <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">pets</span>
-                    <input v-model="form.name" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" />
+                    <span aria-hidden="true" class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-slate-400">pets</span>
+                    <input id="pet-edit-name" v-model="form.name" class="glass-input w-full pl-12 pr-4 py-3 rounded-xl text-sm" />
                   </div>
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">品种 *</label>
-                  <input v-model="form.breed" class="glass-input w-full rounded-xl px-4 py-3 text-sm" />
+                  <label for="pet-edit-breed" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">品种 *</label>
+                  <input id="pet-edit-breed" v-model="form.breed" class="glass-input w-full rounded-xl px-4 py-3 text-sm" />
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">年龄</label>
-                  <input v-model="form.age" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：3岁" />
+                  <label for="pet-edit-age" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">年龄</label>
+                  <input id="pet-edit-age" v-model="form.age" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：3岁" />
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物类型</label>
+                  <span class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物类型</span>
                   <div class="flex p-1 bg-white/20 rounded-xl border border-white/10">
                     <label class="flex-1"><input v-model="form.type" value="dog" class="hidden peer" type="radio" name="type" /><div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">狗狗</div></label>
                     <label class="flex-1"><input v-model="form.type" value="cat" class="hidden peer" type="radio" name="type" /><div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">猫咪</div></label>
@@ -155,12 +155,12 @@ const handleSubmit = async () => {
             <!-- Health Notes -->
             <div>
               <div class="flex items-center gap-2 mb-4">
-                <span class="material-symbols-outlined text-primary text-lg">medical_information</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">medical_information</span>
                 <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface">健康档案</h3>
               </div>
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">健康状况描述</label>
-                <textarea v-model="form.notes" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" rows="4" placeholder="描述过敏、近期疫苗接种、特殊护理需求等..." />
+                <label for="pet-edit-notes" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">健康状况描述</label>
+                <textarea id="pet-edit-notes" v-model="form.notes" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" rows="4" placeholder="描述过敏、近期疫苗接种、特殊护理需求等..." />
               </div>
             </div>
 
@@ -168,7 +168,7 @@ const handleSubmit = async () => {
             <div class="flex items-center justify-end gap-4 pt-4">
               <button class="px-8 py-3 rounded-xl text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest text-on-surface-variant hover:bg-white/30 transition-all" type="button" @click="router.back()">取消</button>
               <button class="px-10 py-3 bg-primary text-white rounded-xl text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest shadow-[0_10px_20px_-5px_rgba(38,106,81,0.4)] hover:scale-105 active:scale-95 transition-all duration-300 flex items-center gap-2 btn-jelly" type="submit">
-                <span class="material-symbols-outlined text-lg">save</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-lg">save</span>
                 保存修改
               </button>
             </div>

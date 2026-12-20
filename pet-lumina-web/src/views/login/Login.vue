@@ -27,17 +27,21 @@ const handleLogin = async () => {
     loading.value = false
   }
 }
+
+const handleForgot = () => {
+  ElMessage.info('请联系管理员重置密码')
+}
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center p-8">
+  <main class="min-h-screen flex items-center justify-center p-8">
     <!-- Login Card -->
     <div class="w-full max-w-md">
       <div class="glass-panel rounded-[32px] overflow-hidden shadow-2xl p-10">
         <!-- Header -->
         <div class="text-center mb-10">
           <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-primary-container/20 mb-6">
-            <span class="material-symbols-outlined text-4xl text-primary-container" style="font-variation-settings: 'FILL' 1;">pets</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-4xl text-primary-container" style="font-variation-settings: 'FILL' 1;">pets</span>
           </div>
           <h1 class="font-[Plus_Jakarta_Sans] text-3xl font-bold text-on-surface tracking-tight">PetLumina</h1>
           <p class="text-on-surface-variant text-sm mt-2">管理后台 · Management Portal</p>
@@ -46,12 +50,15 @@ const handleLogin = async () => {
         <!-- Form -->
         <form @submit.prevent="handleLogin" class="space-y-6">
           <div>
-            <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wider">手机号</label>
+            <label for="admin-login-phone" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wider">手机号</label>
             <div class="relative">
-              <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">phone</span>
+              <span aria-hidden="true" class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">phone</span>
               <input
+                id="admin-login-phone"
+                name="phone"
                 v-model="phone"
                 type="tel"
+                autocomplete="username"
                 placeholder="请输入手机号"
                 data-testid="admin-login-phone"
                 class="w-full pl-12 pr-4 py-4 rounded-2xl bg-white/15 backdrop-blur-[10px] border border-white/30 text-on-surface placeholder-slate-400 focus:border-primary-container focus:ring-2 focus:ring-primary-container/30 outline-none transition-all"
@@ -60,10 +67,12 @@ const handleLogin = async () => {
           </div>
 
           <div>
-            <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wider">密码</label>
+            <label for="admin-login-password" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wider">密码</label>
             <div class="relative">
-              <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
+              <span aria-hidden="true" class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-lg">lock</span>
               <input
+                id="admin-login-password"
+                name="password"
                 v-model="password"
                 type="password"
                 autocomplete="current-password"
@@ -76,7 +85,7 @@ const handleLogin = async () => {
           </div>
 
           <div class="flex justify-end">
-            <a href="#" class="text-sm text-primary-container hover:text-primary font-medium transition-colors">忘记密码?</a>
+            <button type="button" class="text-sm text-primary-container hover:text-primary font-medium transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-container" @click="handleForgot">忘记密码?</button>
           </div>
 
           <button
@@ -85,7 +94,7 @@ const handleLogin = async () => {
             data-testid="admin-login-submit"
             class="w-full py-4 rounded-2xl bg-primary-container text-white font-[Plus_Jakarta_Sans] font-bold text-sm shadow-[0_10px_25px_-5px_rgba(109,175,146,0.4)] hover:shadow-[0_15px_30px_-5px_rgba(109,175,146,0.6)] hover:scale-[1.02] active:scale-95 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span v-if="loading" class="material-symbols-outlined animate-spin text-lg mr-2">refresh</span>
+            <span aria-hidden="true" v-if="loading" class="material-symbols-outlined animate-spin text-lg mr-2">refresh</span>
             {{ loading ? '登录中...' : '登录' }}
           </button>
         </form>
@@ -96,5 +105,5 @@ const handleLogin = async () => {
         </div>
       </div>
     </div>
-  </div>
+  </main>
 </template>

@@ -591,3 +591,10 @@
 .icon-btn:active {
   transform: scale(0.9);
 }
+
+/* ========== KEYBOARD FOCUS ========== */
+/* 键盘用户始终能看到清晰的焦点环；鼠标点击不触发。 */
+:focus-visible {
+  outline: 2px solid #266a51;
+  outline-offset: 2px;
+}

@@ -58,7 +58,7 @@ const handleReset = () => {
     <!-- Header -->
     <div class="flex items-center justify-between">
       <button class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-105 transition-transform group" @click="router.push('/pet')">
-        <span class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-xl group-hover:-translate-x-1 transition-transform">arrow_back</span>
         返回列表
       </button>
     </div>
@@ -68,13 +68,13 @@ const handleReset = () => {
       <div class="col-span-12 lg:col-span-4">
         <div class="glass-panel-deep rounded-[32px] overflow-hidden depth-3 sticky top-24">
           <div class="h-48 relative overflow-hidden">
-            <img v-if="photoPreview" :src="photoPreview" class="w-full h-full object-cover" />
+              <img v-if="photoPreview" :src="photoPreview" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
             <div v-else class="w-full h-full bg-gradient-to-br from-primary-container/30 to-primary/10 flex items-center justify-center">
-              <span class="material-symbols-outlined text-white/20" style="font-size: 80px">pets</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-white/20" style="font-size: 80px">pets</span>
             </div>
             <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
             <div class="absolute bottom-4 left-4 text-white">
-              <h3 class="font-[Plus_Jakarta_Sans] text-xl font-bold drop-shadow-lg">{{ form.name || '宠物名称' }}</h3>
+              <p class="font-[Plus_Jakarta_Sans] text-xl font-bold drop-shadow-lg">{{ form.name || '宠物名称' }}</p>
               <p class="text-white/80 text-sm">{{ form.breed || '品种' }} · {{ typeLabel }}</p>
             </div>
           </div>
@@ -107,11 +107,11 @@ const handleReset = () => {
               <input ref="photoInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onPhotoChange" />
               <div class="relative group cursor-pointer" @click="triggerPhotoUpload">
                 <div class="w-24 h-24 rounded-2xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center">
-                  <img v-if="photoPreview" :src="photoPreview" class="w-full h-full object-cover" />
-                  <span v-else class="material-symbols-outlined text-3xl text-on-surface-variant/50">add_a_photo</span>
+              <img v-if="photoPreview" :src="photoPreview" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
+                  <span aria-hidden="true" v-else class="material-symbols-outlined text-3xl text-on-surface-variant/50">add_a_photo</span>
                 </div>
                 <div class="absolute -bottom-1 -right-1 w-7 h-7 bg-primary rounded-full flex items-center justify-center shadow-md">
-                  <span class="material-symbols-outlined text-white text-sm">edit</span>
+                  <span aria-hidden="true" class="material-symbols-outlined text-white text-sm">edit</span>
                 </div>
               </div>
               <div>
@@ -124,24 +124,24 @@ const handleReset = () => {
             <!-- Section: Basic Info -->
             <div>
               <div class="flex items-center gap-2 mb-4">
-                <span class="material-symbols-outlined text-primary text-lg">pets</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">pets</span>
                 <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface">基本信息</h3>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物名称 *</label>
-                  <input v-model="form.name" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：奥利奥" />
+                  <label for="pet-add-name" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物名称 *</label>
+                  <input id="pet-add-name" v-model="form.name" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：奥利奥" />
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">品种 *</label>
-                  <input v-model="form.breed" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：金毛寻回犬" />
+                  <label for="pet-add-breed" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">品种 *</label>
+                  <input id="pet-add-breed" v-model="form.breed" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：金毛寻回犬" />
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">年龄</label>
-                  <input v-model="form.age" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：3岁" />
+                  <label for="pet-add-age" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">年龄</label>
+                  <input id="pet-add-age" v-model="form.age" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="例如：3岁" />
                 </div>
                 <div class="space-y-2">
-                  <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物类型</label>
+                  <span class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物类型</span>
                   <div class="flex p-1 bg-white/20 rounded-xl border border-white/10">
                     <label class="flex-1">
                       <input v-model="form.type" value="dog" class="hidden peer" type="radio" name="type" />
@@ -163,12 +163,12 @@ const handleReset = () => {
             <!-- Section: Health Notes -->
             <div>
               <div class="flex items-center gap-2 mb-4">
-                <span class="material-symbols-outlined text-primary text-lg">medical_information</span>
+                <span aria-hidden="true" class="material-symbols-outlined text-primary text-lg">medical_information</span>
                 <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface">健康档案</h3>
               </div>
               <div class="space-y-2">
-                <label class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">健康状况描述</label>
-                <textarea v-model="form.notes" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" placeholder="描述过敏、近期疫苗接种、特殊护理需求等..." rows="4" />
+                <label for="pet-add-notes" class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">健康状况描述</label>
+                <textarea id="pet-add-notes" v-model="form.notes" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" placeholder="描述过敏、近期疫苗接种、特殊护理需求等..." rows="4" />
               </div>
             </div>
 

@@ -51,8 +51,8 @@ const chartOption = computed(() => {
       <!-- Basic Info -->
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex items-center gap-2 mb-4">
-          <span class="material-symbols-outlined text-primary-container text-xl">monitor_heart</span>
-          <h4 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">基本信息</h4>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">monitor_heart</span>
+          <h2 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">基本信息</h2>
         </div>
         <el-descriptions :column="2" border>
           <el-descriptions-item label="宠物">{{ detail.pet?.name || '-' }}</el-descriptions-item>
@@ -69,8 +69,8 @@ const chartOption = computed(() => {
       <!-- History Table -->
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex items-center gap-2 mb-4">
-          <span class="material-symbols-outlined text-primary-container text-xl">history</span>
-          <h4 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">历史记录</h4>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">history</span>
+          <h2 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">历史记录</h2>
         </div>
         <el-table :data="detail.recentRecords || []" stripe size="small" max-height="200">
           <el-table-column prop="date" label="日期" width="100" />
@@ -84,8 +84,8 @@ const chartOption = computed(() => {
       <!-- Trend Chart -->
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex items-center gap-2 mb-4">
-          <span class="material-symbols-outlined text-primary-container text-xl">show_chart</span>
-          <h4 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">趋势图</h4>
+          <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-xl">show_chart</span>
+          <h2 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-sm">趋势图</h2>
         </div>
         <v-chart :option="chartOption" autoresize style="height: 250px" />
       </div>

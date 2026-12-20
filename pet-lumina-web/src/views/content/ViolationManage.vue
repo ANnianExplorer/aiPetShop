@@ -251,7 +251,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4 animate-float-up" style="animation-delay: 0.05s">
       <div class="glass-panel rounded-2xl p-5 flex items-center gap-4 depth-1">
         <div class="w-12 h-12 rounded-2xl bg-error/10 flex items-center justify-center text-error">
-          <span class="material-symbols-outlined text-2xl">warning</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-2xl">warning</span>
         </div>
         <div>
           <p class="text-xs text-slate-500 font-semibold uppercase tracking-widest">敏感词总数</p>
@@ -260,7 +260,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
       </div>
       <div class="glass-panel rounded-2xl p-5 flex items-center gap-4 depth-1">
         <div class="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-500">
-          <span class="material-symbols-outlined text-2xl">pending_actions</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-2xl">pending_actions</span>
         </div>
         <div>
           <p class="text-xs text-slate-500 font-semibold uppercase tracking-widest">待处理</p>
@@ -269,7 +269,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
       </div>
       <div class="glass-panel rounded-2xl p-5 flex items-center gap-4 depth-1">
         <div class="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
-          <span class="material-symbols-outlined text-2xl">check_circle</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-2xl">check_circle</span>
         </div>
         <div>
           <p class="text-xs text-slate-500 font-semibold uppercase tracking-widest">已处理</p>
@@ -278,7 +278,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
       </div>
       <div class="glass-panel rounded-2xl p-5 flex items-center gap-4 depth-1">
         <div class="w-12 h-12 rounded-2xl bg-tertiary/10 flex items-center justify-center text-tertiary">
-          <span class="material-symbols-outlined text-2xl">shield</span>
+          <span aria-hidden="true" class="material-symbols-outlined text-2xl">shield</span>
         </div>
         <div>
           <p class="text-xs text-slate-500 font-semibold uppercase tracking-widest">违规记录总数</p>
@@ -298,7 +298,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
           ? 'bg-primary-container text-white shadow-lg shadow-primary-container/30'
           : 'glass-panel text-on-surface-variant hover:bg-white/40'"
       >
-        <span class="material-symbols-outlined text-lg">{{ tab.icon }}</span>
+        <span aria-hidden="true" class="material-symbols-outlined text-lg">{{ tab.icon }}</span>
         {{ tab.label }}
       </button>
     </div>
@@ -308,24 +308,24 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
       <!-- Search + Add -->
       <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-4">
         <div class="relative flex-1 min-w-[200px]">
-          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
-          <input v-model="wordSearch" type="text" placeholder="搜索敏感词..." @keyup.enter="handleSearch"
+          <span aria-hidden="true" class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</span>
+          <input v-model="wordSearch" type="text" placeholder="搜索敏感词..." aria-label="搜索敏感词" @keyup.enter="handleSearch"
             class="w-full bg-white/50 border border-white/40 rounded-lg pl-10 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all" />
         </div>
-        <el-select v-model="categoryFilter" placeholder="分类" clearable style="width: 120px">
+        <el-select v-model="categoryFilter" placeholder="分类" clearable aria-label="按分类筛选" style="width: 120px">
           <el-option label="垃圾广告" value="spam" />
           <el-option label="欺诈" value="fraud" />
           <el-option label="暴力" value="violent" />
           <el-option label="其他" value="other" />
         </el-select>
-        <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 110px">
+        <el-select v-model="statusFilter" placeholder="状态" clearable aria-label="按状态筛选" style="width: 110px">
           <el-option label="启用" :value="1" />
           <el-option label="禁用" :value="0" />
         </el-select>
         <button class="bg-primary-container text-white rounded-2xl px-6 py-2.5 font-bold shadow-lg btn-jelly text-sm" @click="handleSearch">搜索</button>
         <button class="glass-panel rounded-2xl px-6 py-2.5 text-on-surface-variant hover:bg-white/20 transition-all text-sm" @click="handleReset">重置</button>
         <button class="bg-primary text-white rounded-2xl px-6 py-2.5 font-bold shadow-lg btn-jelly text-sm flex items-center gap-2" @click="openAddWord">
-          <span class="material-symbols-outlined text-lg">add</span>添加敏感词
+          <span aria-hidden="true" class="material-symbols-outlined text-lg">add</span>添加敏感词
         </button>
       </div>
 
@@ -355,11 +355,11 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
           <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
               <div class="flex items-center gap-1">
-                <button @click="openEditWord(row)" class="p-2 rounded-lg hover:bg-primary/10 text-slate-400 hover:text-primary transition-all">
-                  <span class="material-symbols-outlined text-lg">edit</span>
+                <button type="button" aria-label="编辑敏感词" @click="openEditWord(row)" class="p-2 rounded-lg hover:bg-primary/10 text-slate-400 hover:text-primary transition-all">
+                  <span aria-hidden="true" class="material-symbols-outlined text-lg">edit</span>
                 </button>
-                <button @click="removeWord(row)" class="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-error transition-all">
-                  <span class="material-symbols-outlined text-lg">delete</span>
+                <button type="button" aria-label="删除敏感词" @click="removeWord(row)" class="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-error transition-all">
+                  <span aria-hidden="true" class="material-symbols-outlined text-lg">delete</span>
                 </button>
               </div>
             </template>
@@ -375,11 +375,11 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
     <!-- Violations Tab -->
     <div v-if="activeTab === 'violations'" class="space-y-4 animate-float-up" style="animation-delay: 0.15s">
       <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center gap-4">
-        <el-select v-model="recordStatusFilter" placeholder="状态" clearable style="width: 120px">
+        <el-select v-model="recordStatusFilter" placeholder="状态" clearable aria-label="按处理状态筛选" style="width: 120px">
           <el-option label="待处理" :value="0" />
           <el-option label="已处理" :value="1" />
         </el-select>
-        <el-select v-model="recordTypeFilter" placeholder="类型" clearable style="width: 120px">
+        <el-select v-model="recordTypeFilter" placeholder="类型" clearable aria-label="按违规类型筛选" style="width: 120px">
           <el-option label="帖子" value="post" />
           <el-option label="评论" value="comment" />
         </el-select>
@@ -392,7 +392,7 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
           <el-table-column label="类型" width="80">
             <template #default="{ row }">
               <span class="flex items-center gap-1 text-sm">
-                <span class="material-symbols-outlined text-base" :class="row.targetType === 'post' ? 'text-primary' : 'text-tertiary'">
+                <span aria-hidden="true" class="material-symbols-outlined text-base" :class="row.targetType === 'post' ? 'text-primary' : 'text-tertiary'">
                   {{ row.targetType === 'post' ? 'article' : 'chat_bubble' }}
                 </span>
                 {{ targetLabel(row.targetType) }}
