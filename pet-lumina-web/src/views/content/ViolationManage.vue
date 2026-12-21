@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { usePagination } from '@/composables/usePagination'
+import { closeDialogOnSelectEscape, lockModalBackgroundFor, useModalA11y } from '@/composables/useModalA11y'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { violationApi } from '@/api/violation'
 
@@ -58,6 +59,14 @@ const showWordDialog = ref(false)
 const editingId = ref<number | string | null>(null)
 const wordForm = reactive({ word: '', category: 'spam', level: 'medium', status: 1 })
 const dialogTitle = computed(() => (editingId.value == null ? '添加敏感词' : '编辑敏感词'))
+const wordError = ref('')
+useModalA11y(showWordDialog)
+
+// el-select 会在冒泡阶段吞掉 Esc（preventDefault + stopPropagation）；
+// 捕获阶段补一次关闭，下拉展开时由 el-select 自己先收起。
+function onFormEscape(event: KeyboardEvent) {
+  closeDialogOnSelectEscape(event, () => { showWordDialog.value = false })
+}
 
 /** 统一错误提示；request.ts 已经弹过一次时用 grouping 合并，避免双份 toast */
 function showError(e: unknown, fallback: string) {
@@ -151,6 +160,7 @@ const handleRecordReset = () => {
 function openAddWord() {
   editingId.value = null
   Object.assign(wordForm, { word: '', category: 'spam', level: 'medium', status: 1 })
+  wordError.value = ''
   showWordDialog.value = true
 }
 
@@ -162,15 +172,19 @@ function openEditWord(row: SensitiveWordRow) {
     level: row.level || 'medium',
     status: Number(row.status ?? 1),
   })
+  wordError.value = ''
   showWordDialog.value = true
 }
 
 async function submitWord() {
   const word = wordForm.word.trim()
   if (!word) {
-    ElMessage.warning('请输入敏感词')
+    wordError.value = '请输入敏感词'
+    await nextTick()
+    document.getElementById('violation-word')?.focus()
     return
   }
+  wordError.value = ''
   submitting.value = true
   try {
     if (editingId.value == null) {
@@ -196,10 +210,13 @@ async function submitWord() {
 }
 
 async function removeWord(row: SensitiveWordRow) {
+  const bg = lockModalBackgroundFor()
   try {
     await ElMessageBox.confirm(`确定删除敏感词「${row.word}」？`, '确认删除', { type: 'warning' })
   } catch {
     return
+  } finally {
+    bg.release()
   }
   try {
     await violationApi.deleteWord(row.id)
@@ -212,10 +229,13 @@ async function removeWord(row: SensitiveWordRow) {
 
 async function markHandled(row: ViolationRecordRow) {
   if (Number(row.status) === 1) return
+  const bg = lockModalBackgroundFor()
   try {
     await ElMessageBox.confirm('确定将这条违规记录标记为已处理？', '确认处理', { type: 'warning' })
   } catch {
     return
+  } finally {
+    bg.release()
   }
   try {
     await violationApi.handleRecord(row.id)
@@ -436,16 +456,26 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
     </div>
 
     <!-- Word Dialog -->
-    <el-dialog v-model="showWordDialog" :title="dialogTitle" width="480px" :close-on-click-modal="false">
-      <div class="space-y-5">
+    <el-dialog v-model="showWordDialog" :title="dialogTitle" width="480px" :close-on-click-modal="false" append-to-body>
+      <div class="space-y-5" @keydown.esc.capture="onFormEscape">
         <div class="space-y-2">
-          <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">敏感词</label>
-          <input v-model="wordForm.word" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="输入敏感词..." />
+          <label for="violation-word" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">敏感词 <span class="text-error" aria-hidden="true">*</span></label>
+          <input
+            id="violation-word"
+            v-model="wordForm.word"
+            class="glass-input w-full rounded-xl px-4 py-3 text-sm"
+            placeholder="输入敏感词..."
+            aria-required="true"
+            :aria-invalid="wordError ? 'true' : undefined"
+            :aria-describedby="wordError ? 'violation-word-error' : undefined"
+            @input="wordError = ''"
+          />
+          <p v-if="wordError" id="violation-word-error" role="alert" class="text-xs text-error">{{ wordError }}</p>
         </div>
         <div class="grid grid-cols-2 gap-4">
           <div class="space-y-2">
-            <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">分类</label>
-            <el-select v-model="wordForm.category" style="width: 100%">
+            <label for="violation-category" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">分类</label>
+            <el-select id="violation-category" v-model="wordForm.category" style="width: 100%">
               <el-option label="垃圾广告" value="spam" />
               <el-option label="欺诈" value="fraud" />
               <el-option label="暴力" value="violent" />
@@ -453,8 +483,8 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
             </el-select>
           </div>
           <div class="space-y-2">
-            <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">风险等级</label>
-            <el-select v-model="wordForm.level" style="width: 100%">
+            <label for="violation-level" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">风险等级</label>
+            <el-select id="violation-level" v-model="wordForm.level" style="width: 100%">
               <el-option label="严重" value="critical" />
               <el-option label="高" value="high" />
               <el-option label="中" value="medium" />
@@ -463,8 +493,8 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
           </div>
         </div>
         <div v-if="editingId != null" class="space-y-2">
-          <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">状态</label>
-          <el-select v-model="wordForm.status" style="width: 100%">
+          <label for="violation-status" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">状态</label>
+          <el-select id="violation-status" v-model="wordForm.status" style="width: 100%">
             <el-option label="启用" :value="1" />
             <el-option label="禁用" :value="0" />
           </el-select>
@@ -472,8 +502,8 @@ const statusLabel = (s?: number) => (Number(s) === 1 ? '已处理' : '待处理'
       </div>
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="showWordDialog = false" class="px-6 py-2.5 rounded-xl text-sm text-on-surface-variant hover:bg-white/30 transition-all">取消</button>
-          <button @click="submitWord" :disabled="submitting" class="px-8 py-2.5 rounded-xl bg-primary text-white text-sm font-bold btn-jelly shadow-lg disabled:opacity-50">
+          <button type="button" @click="showWordDialog = false" class="px-6 py-2.5 rounded-xl text-sm text-on-surface-variant hover:bg-white/30 transition-all">取消</button>
+          <button type="button" @click="submitWord" :disabled="submitting" class="px-8 py-2.5 rounded-xl bg-primary text-white text-sm font-bold btn-jelly shadow-lg disabled:opacity-50">
             {{ editingId == null ? '确认添加' : '保存修改' }}
           </button>
         </div>

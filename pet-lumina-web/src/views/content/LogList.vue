@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { logApi } from '@/api/log'
 import { usePagination } from '@/composables/usePagination'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { LogEntry } from '@/types'
 
-const router = useRouter()
 const loading = ref(false)
 const tableData = ref<LogEntry[]>([])
 const searchText = ref('')
@@ -49,9 +48,6 @@ const handleDelete = async (log: LogEntry) => {
   } catch {}
 }
 
-const viewDetail = (log: LogEntry) => {
-  router.push(`/log/${log.id}`)
-}
 </script>
 
 <template>
@@ -95,12 +91,11 @@ const viewDetail = (log: LogEntry) => {
 
     <!-- Record Cards -->
     <div class="space-y-5 mb-8">
-      <div
+      <article
         v-for="(log, index) in tableData"
         :key="log.id"
-        class="glass-panel-heavy rounded-[32px] p-6 flex flex-col md:flex-row gap-6 depth-1 hover:depth-2 transition-all duration-400 animate-float-up cursor-pointer group"
+        class="glass-panel-heavy rounded-[32px] p-6 flex flex-col md:flex-row gap-6 depth-1 hover:depth-2 transition-all duration-400 animate-float-up cursor-pointer group relative"
         :style="{ animationDelay: `${0.15 + index * 0.06}s` }"
-        @click="viewDetail(log)"
       >
         <!-- Date Badge -->
         <div class="md:w-40 shrink-0">
@@ -118,7 +113,13 @@ const viewDetail = (log: LogEntry) => {
                 <span aria-hidden="true" class="material-symbols-outlined text-primary-container">pets</span>
               </div>
               <div>
-                <h3 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface">{{ log.title || '生活记录' }}</h3>
+                <h3 class="font-[Plus_Jakarta_Sans] font-semibold text-base text-on-surface">
+                  <!-- stretched-link：标题是真链接，::after 覆盖整卡 -->
+                  <RouterLink
+                    :to="`/log/${log.id}`"
+                    class="rounded-sm hover:underline after:absolute after:inset-0 after:content-['']"
+                  >{{ log.title || '生活记录' }}</RouterLink>
+                </h3>
                 <span class="px-3 py-1 rounded-full text-xs font-bold mt-1 inline-flex items-center gap-1"
                   :class="[typeConfig(log.type || 'other').bg, typeConfig(log.type || 'other').color]">
                   <span aria-hidden="true" class="material-symbols-outlined text-[14px]">{{ typeConfig(log.type || 'other').icon }}</span>
@@ -126,19 +127,19 @@ const viewDetail = (log: LogEntry) => {
                 </span>
               </div>
             </div>
-            <button type="button" aria-label="更多操作" class="p-2 rounded-xl bg-primary/5 text-primary hover:bg-primary hover:text-white transition-all opacity-0 group-hover:opacity-100" @click.stop>
+            <button type="button" aria-label="更多操作" class="relative z-10 p-2 rounded-xl bg-primary/5 text-primary hover:bg-primary hover:text-white transition-all opacity-0 group-hover:opacity-100 focus-visible:opacity-100" @click.stop>
               <span aria-hidden="true" class="material-symbols-outlined">more_horiz</span>
             </button>
           </div>
           <p class="text-sm text-on-surface-variant leading-relaxed line-clamp-2">{{ log.content || '暂无描述' }}</p>
           <div class="pt-2 flex justify-end">
-            <button class="flex items-center gap-2 px-5 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg shadow-primary/20 btn-jelly" @click.stop="viewDetail(log)">
+            <RouterLink :to="`/log/${log.id}`" class="relative z-10 flex items-center gap-2 px-5 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg shadow-primary/20 btn-jelly">
               查看详情
               <span aria-hidden="true" class="material-symbols-outlined text-sm">arrow_forward</span>
-            </button>
+            </RouterLink>
           </div>
         </div>
-      </div>
+      </article>
 
       <!-- Empty -->
       <div v-if="!loading && tableData.length === 0" class="glass-panel rounded-3xl p-16 text-center">

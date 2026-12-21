@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, toRef } from 'vue'
 import { userApi } from '@/api/user'
+import { useModalA11y } from '@/composables/useModalA11y'
 
 const props = defineProps<{ visible: boolean; userId: number }>()
 const emit = defineEmits(['update:visible'])
 
 const userData = ref<any>(null)
 const loading = ref(false)
+useModalA11y(toRef(props, 'visible'))
 
 watch(() => props.visible, async (val) => {
   if (val && props.userId) {
@@ -27,7 +29,7 @@ const handleClose = () => {
 </script>
 
 <template>
-  <el-drawer :model-value="visible" title="用户详情" size="500px" @close="handleClose">
+  <el-drawer :model-value="visible" title="用户详情" size="500px" append-to-body @close="handleClose">
     <div v-loading="loading" v-if="userData" class="space-y-5 p-1">
       <!-- User Info -->
       <div class="glass-panel rounded-2xl p-5">

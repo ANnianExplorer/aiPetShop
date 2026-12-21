@@ -9,17 +9,28 @@ import type { Post } from '@/types'
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
+const loadError = ref('')
 const postData = ref<Post | null>(null)
 
-const postId = computed(() => route.params.id as string)
+const postId = computed(() => String(route.params.id || ''))
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback
 
-onMounted(async () => {
+const loadPost = async () => {
   loading.value = true
+  loadError.value = ''
   try {
-    const res = await postApi.getDetail(postId.value) as any
+    // 请求拦截器已把 { code, data } 解包成 data，但 axios 类型仍声明为 AxiosResponse
+    const res = (await postApi.getDetail(postId.value)) as unknown as Post | null
     postData.value = res
-  } catch (e) { console.error(e) } finally { loading.value = false }
-})
+  } catch (e) {
+    console.error(e)
+    postData.value = null
+    loadError.value = errorMessage(e, '加载帖子详情失败')
+  } finally { loading.value = false }
+}
+
+onMounted(loadPost)
 
 const handleApprove = () => {
   ElMessage.success('帖子已通过审核')
@@ -29,18 +40,30 @@ const handleApprove = () => {
 const handleReject = async () => {
   try {
     await ElMessageBox.confirm('确定要拒绝并下架这篇帖子吗？', '拒绝审核', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
     ElMessage.success('帖子已下架')
     router.push('/post')
-  } catch {}
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '操作失败'))
+  }
 }
 
 const handleDelete = async () => {
   try {
     await ElMessageBox.confirm('确定要彻底删除这篇帖子吗？此操作不可恢复。', '删除帖子', { type: 'error' })
+  } catch {
+    return
+  }
+  try {
     await postApi.delete(Number(postId.value))
     ElMessage.success('帖子已删除')
     router.push('/post')
-  } catch {}
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '删除失败'))
+  }
 }
 
 // 后端 PostVO 直接给的是 imageList/tagList（数组），不是 JSON 字符串；
@@ -56,7 +79,7 @@ const tagList = computed(() =>
   <div v-loading="loading" class="space-y-8">
     <!-- Header -->
     <div class="flex items-center gap-4 animate-float-up">
-      <button class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel-deep text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-[1.02] transition-all" @click="router.push('/post')">
+      <button type="button" class="flex items-center gap-2 px-5 py-2.5 rounded-full glass-panel-deep text-primary text-xs font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest hover:scale-[1.02] transition-all" @click="router.push('/post')">
         <span aria-hidden="true" class="material-symbols-outlined text-lg">arrow_back</span>
         返回列表
       </button>
@@ -74,7 +97,7 @@ const tagList = computed(() =>
                 <h2 class="font-[Plus_Jakarta_Sans] text-2xl font-bold mt-2 leading-tight text-on-surface">{{ postData.content?.substring(0, 60) }}{{ (postData.content?.length || 0) > 60 ? '...' : '' }}</h2>
                 <p class="text-sm text-on-surface-variant flex items-center gap-2">
                   <span aria-hidden="true" class="material-symbols-outlined text-sm">schedule</span>
-                  发布于 {{ formatDate(postData.createTime) }}
+                  <time :datetime="postData.createTime">发布于 {{ formatDate(postData.createTime) }}</time>
                 </p>
               </div>
             </div>
@@ -98,30 +121,26 @@ const tagList = computed(() =>
           </div>
 
           <!-- Statistics -->
-          <div class="flex gap-4 animate-float-up stagger-2">
-            <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center justify-between depth-1">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                  <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">favorite</span>
-                </div>
-                <div>
-                  <p class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">点赞总数</p>
-                  <p class="font-[Plus_Jakarta_Sans] text-xl font-bold">{{ postData.likes ?? 0 }}</p>
-                </div>
+          <dl class="flex gap-4 animate-float-up stagger-2">
+            <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center gap-4 depth-1">
+              <div aria-hidden="true" class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">favorite</span>
+              </div>
+              <div>
+                <dt class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">点赞总数</dt>
+                <dd class="font-[Plus_Jakarta_Sans] text-xl font-bold">{{ postData.likes ?? 0 }}</dd>
               </div>
             </div>
-            <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center justify-between depth-1">
-              <div class="flex items-center gap-4">
-                <div class="w-12 h-12 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
-                  <span aria-hidden="true" class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">chat_bubble</span>
-                </div>
-                <div>
-                  <p class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">评论数量</p>
-                  <p class="font-[Plus_Jakarta_Sans] text-xl font-bold">{{ postData.comments ?? 0 }}</p>
-                </div>
+            <div class="flex-1 glass-panel p-6 rounded-2xl flex items-center gap-4 depth-1">
+              <div aria-hidden="true" class="w-12 h-12 rounded-xl bg-secondary/10 flex items-center justify-center text-secondary">
+                <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">chat_bubble</span>
+              </div>
+              <div>
+                <dt class="text-slate-500 text-xs font-[Plus_Jakarta_Sans] font-semibold">评论数量</dt>
+                <dd class="font-[Plus_Jakarta_Sans] text-xl font-bold">{{ postData.comments ?? 0 }}</dd>
               </div>
             </div>
-          </div>
+          </dl>
         </div>
 
         <!-- Right Column -->
@@ -132,13 +151,13 @@ const tagList = computed(() =>
             <h3 class="text-xs text-slate-500 font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest mb-6">作者信息</h3>
             <div class="flex flex-col items-center text-center relative z-10">
               <div class="relative">
-                <div class="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-gradient-to-br from-primary-container to-primary flex items-center justify-center text-white text-3xl font-bold font-[Plus_Jakarta_Sans]">
+                <div aria-hidden="true" class="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-gradient-to-br from-primary-container to-primary flex items-center justify-center text-white text-3xl font-bold font-[Plus_Jakarta_Sans]">
                   {{ (postData.user?.nickname || '?').charAt(0) }}
                 </div>
               </div>
               <h4 class="font-[Plus_Jakarta_Sans] text-xl font-bold mt-4 mb-1">{{ postData.user?.nickname || '未知用户' }}</h4>
               <p class="text-sm text-slate-500 mb-4 px-4">{{ postData.user?.bio || '-' }}</p>
-              <button @click="router.push({ path: '/post', query: { author: postData.user?.nickname } })" class="w-full py-3 rounded-xl bg-white border border-primary/20 text-primary font-bold hover:bg-primary/5 transition-all">
+              <button type="button" @click="router.push({ path: '/post', query: { author: postData.user?.nickname } })" class="w-full py-3 rounded-xl bg-white border border-primary/20 text-primary font-bold hover:bg-primary/5 transition-all">
                 查看所有帖子
               </button>
             </div>
@@ -155,16 +174,16 @@ const tagList = computed(() =>
               <p class="text-[11px] text-slate-600">系统已初步完成敏感词过滤，未发现违规项。请根据社区准则进行人工复核。</p>
             </div>
             <div class="space-y-3 pt-4">
-              <button class="w-full py-4 rounded-2xl bg-primary text-white font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-all btn-jelly" @click="handleApprove">
+              <button type="button" class="w-full py-4 rounded-2xl bg-primary text-white font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-all btn-jelly" @click="handleApprove">
                 <span aria-hidden="true" class="material-symbols-outlined">check_circle</span>
                 通过审核
               </button>
-              <button class="w-full py-4 rounded-2xl bg-white border border-tertiary/30 text-tertiary font-bold flex items-center justify-center gap-2 hover:bg-tertiary/5 transition-all" @click="handleReject">
+              <button type="button" class="w-full py-4 rounded-2xl bg-white border border-tertiary/30 text-tertiary font-bold flex items-center justify-center gap-2 hover:bg-tertiary/5 transition-all" @click="handleReject">
                 <span aria-hidden="true" class="material-symbols-outlined">block</span>
                 拒绝并下架
               </button>
               <div class="h-px bg-white/30 my-4" />
-              <button class="w-full py-4 rounded-2xl border-2 border-dashed border-error/30 text-error font-bold flex items-center justify-center gap-2 hover:bg-error/5 transition-all" @click="handleDelete">
+              <button type="button" class="w-full py-4 rounded-2xl border-2 border-dashed border-error/30 text-error font-bold flex items-center justify-center gap-2 hover:bg-error/5 transition-all" @click="handleDelete">
                 <span aria-hidden="true" class="material-symbols-outlined">delete</span>
                 彻底删除此帖
               </button>
@@ -174,10 +193,19 @@ const tagList = computed(() =>
       </div>
     </template>
 
+    <div v-else-if="loadError" role="alert" class="flex flex-col items-center justify-center py-20 text-center">
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300">error_outline</span>
+      <p class="mt-4 font-bold text-on-surface">无法加载帖子：{{ loadError }}</p>
+      <div class="mt-4 flex gap-3">
+        <button type="button" @click="loadPost" class="px-6 py-2 bg-primary text-white rounded-full btn-jelly">重新加载</button>
+        <button type="button" @click="router.push('/post')" class="px-6 py-2 glass-panel rounded-full">返回列表</button>
+      </div>
+    </div>
+
     <div v-else-if="!loading" class="flex flex-col items-center justify-center py-20">
       <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300">article</span>
-      <p class="mt-4 text-on-surface-variant">帖子不存在</p>
-      <button @click="router.push('/post')" class="mt-4 px-6 py-2 bg-primary text-white rounded-full btn-jelly">返回列表</button>
+      <p role="status" class="mt-4 text-on-surface-variant">帖子不存在</p>
+      <button type="button" @click="router.push('/post')" class="mt-4 px-6 py-2 bg-primary text-white rounded-full btn-jelly">返回列表</button>
     </div>
   </div>
 </template>

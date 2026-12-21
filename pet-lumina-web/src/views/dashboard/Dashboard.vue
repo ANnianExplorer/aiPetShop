@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { dashboardApi } from '@/api/dashboard'
 import type { DashboardStats } from '@/types'
 import VChart from 'vue-echarts'
@@ -12,6 +12,31 @@ use([CanvasRenderer, LineChart, PieChart, BarChart, GridComponent, TooltipCompon
 
 const stats = ref<DashboardStats | null>(null)
 const loading = ref(false)
+
+/** 图表替代文本与 sr-only 数据表：都从真实 stats 派生，随异步数据更新 */
+const trendRows = computed(() => (stats.value?.activeUserTrend ?? []).map(i => ({ date: i.date, count: i.count })))
+const trendAriaLabel = computed(() => {
+  if (!stats.value) return loading.value ? '每周活跃趋势图：图表加载中' : '每周活跃趋势图：暂无数据'
+  if (trendRows.value.length === 0) return '每周活跃趋势图：暂无活跃用户趋势数据'
+  return `每周活跃趋势图：${trendRows.value.map(i => `${i.date} ${i.count} 人`).join('、')}`
+})
+const PET_TYPE_LABEL: Record<string, string> = { cat: '猫', dog: '狗', other: '其他' }
+const petTypeRows = computed(() => {
+  const distribution: Record<string, number> = stats.value?.petTypeDistribution ?? {}
+  const entries = Object.entries(distribution)
+  const total = entries.reduce((sum, [, count]) => sum + count, 0)
+  return entries.map(([name, count]) => ({
+    name,
+    label: PET_TYPE_LABEL[name] ?? name,
+    count,
+    pct: total > 0 ? Math.round((count / total) * 100) : 0,
+  }))
+})
+const petTypeAriaLabel = computed(() => {
+  if (!stats.value) return loading.value ? '宠物种类占比图：图表加载中' : '宠物种类占比图：暂无数据'
+  if (petTypeRows.value.length === 0) return '宠物种类占比图：暂无宠物类型分布数据'
+  return `宠物种类占比图：${petTypeRows.value.map(i => `${i.label} ${i.count} 只（${i.pct}%）`).join('、')}`
+})
 
 onMounted(async () => {
   loading.value = true
@@ -102,7 +127,10 @@ const updateCharts = () => {
   }
 }
 
-onMounted(() => { setTimeout(updateCharts, 100) })
+// stats 异步到达（或刷新）时重算 option：旧实现只在挂载后 100ms 调一次，接口慢于 100ms 会留下空图
+watch(stats, (value) => {
+  if (value) updateCharts()
+})
 
 const statCards = [
   { key: 'userTotal', label: '用户总数', icon: 'group', color: 'primary-container', trend: '+12%', trendUp: true },
@@ -185,7 +213,24 @@ const getStatValue = (key: string) => {
             <button class="px-4 py-1.5 rounded-full text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant hover:bg-white/40 transition-all">上周</button>
           </div>
         </div>
-        <v-chart :option="lineOption" autoresize style="height: 300px" />
+        <div role="img" :aria-label="trendAriaLabel" data-testid="trend-chart">
+          <v-chart :option="lineOption" autoresize aria-hidden="true" style="height: 300px" />
+        </div>
+        <div class="sr-only">
+          <table data-testid="trend-table">
+            <caption>每周活跃趋势数据</caption>
+            <thead>
+              <tr><th scope="col">日期</th><th scope="col">活跃用户数</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in trendRows" :key="row.date">
+                <td>{{ row.date }}</td>
+                <td>{{ row.count }} 人</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="trendRows.length === 0">{{ loading ? '每周活跃趋势数据加载中' : '暂无活跃用户趋势数据' }}</p>
+        </div>
       </div>
 
       <!-- Pie Chart -->
@@ -195,7 +240,25 @@ const getStatValue = (key: string) => {
           <h3 class="font-[Plus_Jakarta_Sans] font-bold text-on-surface text-lg">宠物种类占比</h3>
         </div>
         <div class="flex-1 flex items-center justify-center">
-          <v-chart :option="pieOption" autoresize style="height: 240px; width: 100%" />
+          <div role="img" :aria-label="petTypeAriaLabel" data-testid="pet-type-chart" class="w-full">
+            <v-chart :option="pieOption" autoresize aria-hidden="true" style="height: 240px; width: 100%" />
+          </div>
+        </div>
+        <div class="sr-only">
+          <table data-testid="pet-type-table">
+            <caption>宠物种类占比数据</caption>
+            <thead>
+              <tr><th scope="col">类型</th><th scope="col">数量</th><th scope="col">占比</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in petTypeRows" :key="row.name">
+                <td>{{ row.label }}</td>
+                <td>{{ row.count }} 只</td>
+                <td>{{ row.pct }}%</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="petTypeRows.length === 0">{{ loading ? '宠物种类占比数据加载中' : '暂无宠物类型分布数据' }}</p>
         </div>
       </div>
     </div>

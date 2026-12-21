@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { notificationApi } from '@/api/notification'
 import { usePagination } from '@/composables/usePagination'
+import { closeDialogOnSelectEscape, lockModalBackgroundFor, useModalA11y } from '@/composables/useModalA11y'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatDate } from '@/utils/format'
 import type { Notification } from '@/types'
@@ -19,6 +20,15 @@ const form = ref({
   content: '',
   type: 'system',
 })
+const titleError = ref('')
+const contentError = ref('')
+useModalA11y(showDialog)
+
+// el-select 会在冒泡阶段吞掉 Esc（preventDefault + stopPropagation）；
+// 捕获阶段补一次关闭，下拉展开时由 el-select 自己先收起。
+function onFormEscape(event: KeyboardEvent) {
+  closeDialogOnSelectEscape(event, () => { showDialog.value = false })
+}
 
 const notificationTypes = [
   { value: 'system', label: '系统通知' },
@@ -67,6 +77,8 @@ const openCreate = () => {
   isEditing.value = false
   editId.value = null
   form.value = { title: '', content: '', type: 'system' }
+  titleError.value = ''
+  contentError.value = ''
   showDialog.value = true
 }
 
@@ -74,12 +86,21 @@ const openEdit = (item: Notification) => {
   isEditing.value = true
   editId.value = item.id
   form.value = { title: item.title || '', content: item.content || '', type: item.type || 'system' }
+  titleError.value = ''
+  contentError.value = ''
   showDialog.value = true
 }
 
 const handleSubmit = async () => {
-  if (!form.value.title) { ElMessage.warning('请输入通知标题'); return }
-  if (!form.value.content) { ElMessage.warning('请输入通知内容'); return }
+  const titleMissing = !form.value.title.trim()
+  const contentMissing = !form.value.content.trim()
+  titleError.value = titleMissing ? '请输入通知标题' : ''
+  contentError.value = contentMissing ? '请输入通知内容' : ''
+  if (titleMissing || contentMissing) {
+    await nextTick()
+    document.getElementById(titleMissing ? 'notification-title' : 'notification-content')?.focus()
+    return
+  }
   try {
     if (isEditing.value && editId.value) {
       await notificationApi.update({ id: editId.value, ...form.value })
@@ -94,21 +115,33 @@ const handleSubmit = async () => {
 }
 
 const handleDelete = async (item: Notification) => {
+  const bg = lockModalBackgroundFor()
   try {
     await ElMessageBox.confirm('确定要删除这条通知吗？', '确认删除', { type: 'warning' })
+  } catch {
+    return
+  } finally {
+    bg.release()
+  }
+  try {
     await notificationApi.delete(item.id)
     ElMessage.success('删除成功')
     fetchData()
-  } catch {}
+  } catch { /* 请求层已提示错误 */ }
 }
 
 const handleToggleStatus = async (item: Notification) => {
   const currentStatus = item.status == null ? 1 : Number(item.status)
   const newStatus = currentStatus === 1 ? 0 : 1
   const label = newStatus === 1 ? '发布' : '取消发布'
+  const bg = lockModalBackgroundFor()
   try {
     await ElMessageBox.confirm(`确定要${label}这条通知吗？`, '确认操作', { type: 'warning' })
-  } catch { return }
+  } catch {
+    return
+  } finally {
+    bg.release()
+  }
   try {
     await notificationApi.toggleStatus(item.id, newStatus)
     // 直接更新本地数据，确保 Vue 响应式触发
@@ -192,27 +225,48 @@ const handleToggleStatus = async (item: Notification) => {
     </div>
 
     <!-- Create/Edit Dialog -->
-    <el-dialog v-model="showDialog" :title="isEditing ? '编辑通知' : '发布新通知'" width="560px" :close-on-click-modal="false">
-      <div class="space-y-5">
+    <el-dialog v-model="showDialog" :title="isEditing ? '编辑通知' : '发布新通知'" width="560px" :close-on-click-modal="false" append-to-body>
+      <div class="space-y-5" @keydown.esc.capture="onFormEscape">
         <div class="space-y-2">
-          <label for="notification-title" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知标题</label>
-          <input id="notification-title" v-model="form.title" class="glass-input w-full rounded-xl px-4 py-3 text-sm" placeholder="输入通知标题..." />
+          <label for="notification-title" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知标题 <span class="text-error" aria-hidden="true">*</span></label>
+          <input
+            id="notification-title"
+            v-model="form.title"
+            class="glass-input w-full rounded-xl px-4 py-3 text-sm"
+            placeholder="输入通知标题..."
+            aria-required="true"
+            :aria-invalid="titleError ? 'true' : undefined"
+            :aria-describedby="titleError ? 'notification-title-error' : undefined"
+            @input="titleError = ''"
+          />
+          <p v-if="titleError" id="notification-title-error" role="alert" class="text-xs text-error">{{ titleError }}</p>
         </div>
         <div class="space-y-2">
-          <label class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知类型</label>
-          <el-select v-model="form.type" aria-label="通知类型" style="width: 100%">
+          <label for="notification-type" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知类型</label>
+          <el-select id="notification-type" v-model="form.type" aria-label="通知类型" style="width: 100%">
             <el-option v-for="t in notificationTypes" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </div>
         <div class="space-y-2">
-          <label for="notification-content" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知内容</label>
-          <textarea id="notification-content" v-model="form.content" class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none" rows="5" placeholder="输入通知内容..." />
+          <label for="notification-content" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant uppercase tracking-widest">通知内容 <span class="text-error" aria-hidden="true">*</span></label>
+          <textarea
+            id="notification-content"
+            v-model="form.content"
+            class="glass-input w-full rounded-xl px-4 py-3 text-sm resize-none"
+            rows="5"
+            placeholder="输入通知内容..."
+            aria-required="true"
+            :aria-invalid="contentError ? 'true' : undefined"
+            :aria-describedby="contentError ? 'notification-content-error' : undefined"
+            @input="contentError = ''"
+          />
+          <p v-if="contentError" id="notification-content-error" role="alert" class="text-xs text-error">{{ contentError }}</p>
         </div>
       </div>
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="showDialog = false" class="px-6 py-2.5 rounded-xl text-sm text-on-surface-variant hover:bg-white/30 transition-all">取消</button>
-          <button @click="handleSubmit" class="px-8 py-2.5 rounded-xl bg-primary text-white text-sm font-bold btn-jelly shadow-lg">
+          <button type="button" @click="showDialog = false" class="px-6 py-2.5 rounded-xl text-sm text-on-surface-variant hover:bg-white/30 transition-all">取消</button>
+          <button type="button" @click="handleSubmit" class="px-8 py-2.5 rounded-xl bg-primary text-white text-sm font-bold btn-jelly shadow-lg">
             {{ isEditing ? '保存修改' : '确认发布' }}
           </button>
         </div>

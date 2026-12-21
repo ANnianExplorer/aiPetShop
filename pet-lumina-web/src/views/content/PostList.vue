@@ -156,7 +156,7 @@ const statusTabs = [
 
     <!-- Table -->
     <div class="glass-panel rounded-3xl overflow-hidden depth-2 animate-float-up" style="animation-delay: 0.3s">
-      <el-table :data="tableData" stripe>
+      <el-table :data="tableData" stripe data-testid="post-table">
         <el-table-column label="帖子内容" min-width="250">
           <template #default="{ row }">
             <div class="flex items-center gap-3">
@@ -172,12 +172,19 @@ const statusTabs = [
         </el-table-column>
         <el-table-column label="作者" width="120">
           <template #default="{ row }">
-            <div class="flex items-center gap-2 cursor-pointer group/author" @click="row.user?.nickname && filterByAuthor(row.user.nickname)">
-              <div class="w-7 h-7 rounded-full bg-primary-container/20 flex items-center justify-center">
+            <button
+              v-if="row.user?.nickname"
+              type="button"
+              class="flex items-center gap-2 cursor-pointer group/author rounded-md"
+              :aria-label="`筛选作者 ${row.user.nickname}`"
+              @click="filterByAuthor(row.user.nickname)"
+            >
+              <span class="w-7 h-7 rounded-full bg-primary-container/20 flex items-center justify-center">
                 <span aria-hidden="true" class="material-symbols-outlined text-primary-container text-sm">person</span>
-              </div>
-              <span class="text-sm group-hover/author:text-primary group-hover/author:underline transition-colors">{{ row.user?.nickname || '-' }}</span>
-            </div>
+              </span>
+              <span class="text-sm group-hover/author:text-primary group-hover/author:underline transition-colors">{{ row.user.nickname }}</span>
+            </button>
+            <span v-else class="text-sm text-on-surface-variant">-</span>
           </template>
         </el-table-column>
         <el-table-column prop="likes" label="点赞" width="80" />

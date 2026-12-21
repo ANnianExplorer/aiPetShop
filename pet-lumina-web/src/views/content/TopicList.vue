@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, reactive } from 'vue'
+import { ref, onMounted, reactive, nextTick } from 'vue'
 import { topicApi } from '@/api/topic'
 import { usePagination } from '@/composables/usePagination'
+import { closeDialogOnSelectEscape, useModalA11y } from '@/composables/useModalA11y'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { Topic } from '@/types'
 
@@ -14,6 +15,14 @@ const { currentPage, pageSize, total, handleCurrentChange, handleSizeChange } = 
 const showDialog = ref(false)
 const isEdit = ref(false)
 const form = reactive({ id: 0, title: '', description: '', image: '', category: '' })
+const titleError = ref('')
+useModalA11y(showDialog)
+
+// el-select 会在冒泡阶段吞掉 Esc（preventDefault + stopPropagation）；
+// 捕获阶段补一次关闭，下拉展开时由 el-select 自己先收起。
+function onFormEscape(event: KeyboardEvent) {
+  closeDialogOnSelectEscape(event, () => { showDialog.value = false })
+}
 
 async function fetchData() {
   loading.value = true
@@ -34,16 +43,25 @@ const handleReset = () => { searchText.value = ''; categoryFilter.value = ''; cu
 const handleAdd = () => {
   isEdit.value = false
   Object.assign(form, { id: 0, title: '', description: '', image: '', category: '' })
+  titleError.value = ''
   showDialog.value = true
 }
 
 const handleEdit = (topic: Topic) => {
   isEdit.value = true
   Object.assign(form, { id: topic.id, title: topic.title, description: topic.description, image: topic.image, category: topic.category })
+  titleError.value = ''
   showDialog.value = true
 }
 
 const handleSubmit = async () => {
+  if (!form.title.trim()) {
+    titleError.value = '请输入话题标题'
+    await nextTick()
+    document.getElementById('topic-title')?.focus()
+    return
+  }
+  titleError.value = ''
   try {
     if (isEdit.value) {
       await topicApi.edit(form)
@@ -127,20 +145,27 @@ const handleDelete = async (topic: Topic) => {
     </div>
 
     <!-- Add/Edit Dialog -->
-    <el-dialog v-model="showDialog" :title="isEdit ? '编辑话题' : '新建话题'" width="500px" class="glass-dialog">
-      <div class="space-y-5 py-2">
+    <el-dialog v-model="showDialog" :title="isEdit ? '编辑话题' : '新建话题'" width="500px" class="glass-dialog" append-to-body>
+      <div class="space-y-5 py-2" @keydown.esc.capture="onFormEscape">
         <div>
-          <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">标题 <span class="text-error">*</span></label>
+          <label for="topic-title" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">标题 <span class="text-error" aria-hidden="true">*</span></label>
           <input
+            id="topic-title"
             v-model="form.title"
             type="text"
             placeholder="请输入话题标题"
+            aria-required="true"
+            :aria-invalid="titleError ? 'true' : undefined"
+            :aria-describedby="titleError ? 'topic-title-error' : undefined"
+            @input="titleError = ''"
             class="w-full px-4 py-3 rounded-xl bg-white/15 backdrop-blur-[10px] border border-white/30 text-on-surface placeholder-on-surface-variant/60 focus:ring-2 focus:ring-primary-container/30 focus:border-primary-container/50 outline-none transition-all text-sm"
           />
+          <p v-if="titleError" id="topic-title-error" role="alert" class="mt-1.5 text-xs text-error">{{ titleError }}</p>
         </div>
         <div>
-          <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">描述</label>
+          <label for="topic-description" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">描述</label>
           <textarea
+            id="topic-description"
             v-model="form.description"
             rows="3"
             placeholder="请输入话题描述"
@@ -148,8 +173,9 @@ const handleDelete = async (topic: Topic) => {
           />
         </div>
         <div>
-          <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">图片</label>
+          <label for="topic-image" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">图片</label>
           <input
+            id="topic-image"
             v-model="form.image"
             type="text"
             placeholder="图片URL"
@@ -157,8 +183,8 @@ const handleDelete = async (topic: Topic) => {
           />
         </div>
         <div>
-          <label class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">类别</label>
-          <el-select v-model="form.category" placeholder="选择类别" style="width: 100%">
+          <label for="topic-category" class="font-[Plus_Jakarta_Sans] text-xs font-semibold text-on-surface-variant mb-2 block uppercase tracking-wider">类别</label>
+          <el-select id="topic-category" v-model="form.category" placeholder="选择类别" style="width: 100%">
             <el-option label="综合" value="综合" />
             <el-option label="健康" value="健康" />
             <el-option label="日常" value="日常" />
@@ -167,8 +193,8 @@ const handleDelete = async (topic: Topic) => {
       </div>
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button class="glass-panel rounded-2xl px-6 py-3 text-on-surface-variant hover:bg-white/20 transition-all text-sm" @click="showDialog = false">取消</button>
-          <button class="bg-primary-container text-white rounded-2xl px-6 py-3 font-bold shadow-[0_10px_25px_-5px_rgba(109,175,146,0.4)] hover:scale-[1.02] active:scale-95 transition-all duration-200 text-sm" @click="handleSubmit">确定</button>
+          <button type="button" class="glass-panel rounded-2xl px-6 py-3 text-on-surface-variant hover:bg-white/20 transition-all text-sm" @click="showDialog = false">取消</button>
+          <button type="button" class="bg-primary-container text-white rounded-2xl px-6 py-3 font-bold shadow-[0_10px_25px_-5px_rgba(109,175,146,0.4)] hover:scale-[1.02] active:scale-95 transition-all duration-200 text-sm" @click="handleSubmit">确定</button>
         </div>
       </template>
     </el-dialog>

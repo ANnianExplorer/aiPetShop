@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fileApi } from '@/api/file'
 import { petApi } from '@/api/pet'
+import UploadTrigger from '@/components/a11y/UploadTrigger.vue'
 
 const router = useRouter()
 const form = ref({
@@ -105,15 +106,15 @@ const handleReset = () => {
             <!-- Photo Upload -->
             <div class="flex items-center gap-6">
               <input ref="photoInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onPhotoChange" />
-              <div class="relative group cursor-pointer" @click="triggerPhotoUpload">
-                <div class="w-24 h-24 rounded-2xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center">
-              <img v-if="photoPreview" :src="photoPreview" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
+              <UploadTrigger label="上传宠物照片" class="relative group cursor-pointer" @click="triggerPhotoUpload">
+                <span class="w-24 h-24 rounded-2xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center">
+                  <img v-if="photoPreview" :src="photoPreview" :alt="form.name ? `${form.name}的照片` : '宠物照片预览'" class="w-full h-full object-cover" />
                   <span aria-hidden="true" v-else class="material-symbols-outlined text-3xl text-on-surface-variant/50">add_a_photo</span>
-                </div>
-                <div class="absolute -bottom-1 -right-1 w-7 h-7 bg-primary rounded-full flex items-center justify-center shadow-md">
+                </span>
+                <span class="absolute -bottom-1 -right-1 w-7 h-7 bg-primary rounded-full flex items-center justify-center shadow-md">
                   <span aria-hidden="true" class="material-symbols-outlined text-white text-sm">edit</span>
-                </div>
-              </div>
+                </span>
+              </UploadTrigger>
               <div>
                 <p class="text-sm font-bold text-on-surface">上传宠物照片</p>
                 <p class="text-xs text-slate-400">支持 JPG, PNG, WebP (最大 5MB)</p>
@@ -144,16 +145,16 @@ const handleReset = () => {
                   <span class="text-xs text-on-surface-variant font-[Plus_Jakarta_Sans] font-semibold uppercase tracking-widest">宠物类型</span>
                   <div class="flex p-1 bg-white/20 rounded-xl border border-white/10">
                     <label class="flex-1">
-                      <input v-model="form.type" value="dog" class="hidden peer" type="radio" name="type" />
-                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">狗狗</div>
+                      <input v-model="form.type" value="dog" class="sr-only peer" type="radio" name="type" />
+                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">狗狗</div>
                     </label>
                     <label class="flex-1">
-                      <input v-model="form.type" value="cat" class="hidden peer" type="radio" name="type" />
-                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">猫咪</div>
+                      <input v-model="form.type" value="cat" class="sr-only peer" type="radio" name="type" />
+                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">猫咪</div>
                     </label>
                     <label class="flex-1">
-                      <input v-model="form.type" value="other" class="hidden peer" type="radio" name="type" />
-                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">其他</div>
+                      <input v-model="form.type" value="other" class="sr-only peer" type="radio" name="type" />
+                      <div class="text-center py-2.5 rounded-lg cursor-pointer transition-all peer-checked:bg-primary-container peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 text-xs font-[Plus_Jakarta_Sans] font-semibold text-on-surface-variant">其他</div>
                     </label>
                   </div>
                 </div>

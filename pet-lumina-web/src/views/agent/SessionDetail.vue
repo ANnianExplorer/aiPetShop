@@ -18,6 +18,7 @@ const detail = ref<AdminSessionDetail | null>(null)
 const memory = ref<AdminMemory | null>(null)
 
 const sessionId = computed(() => String(route.params.id || ''))
+const isMissing = computed(() => !loading.value && !errorText.value && !detail.value)
 
 const totalTokens = computed(() =>
   (detail.value?.runs || []).reduce((sum, run) => sum + run.total_tokens, 0),
@@ -39,6 +40,7 @@ function statusType(status: string): 'success' | 'danger' | 'warning' | 'info' {
 async function load() {
   loading.value = true
   errorText.value = ''
+  detail.value = null
   try {
     detail.value = await getAdminSessionDetail(sessionId.value)
     try {
@@ -51,11 +53,15 @@ async function load() {
       memory.value = null
     }
   } catch (error) {
-    errorText.value = (error as Error).message
+    errorText.value = error instanceof Error && error.message ? error.message : '加载会话详情失败'
     ElMessage.error(errorText.value)
   } finally {
     loading.value = false
   }
+}
+
+function goBack() {
+  router.push('/agent/sessions')
 }
 
 onMounted(load)
@@ -64,7 +70,7 @@ onMounted(load)
 <template>
   <div class="space-y-6" data-testid="admin-session-detail">
     <div class="flex items-center gap-4">
-      <el-button circle @click="router.back()">
+      <el-button circle aria-label="返回会话列表" @click="goBack">
         <span aria-hidden="true" class="material-symbols-outlined">arrow_back</span>
       </el-button>
       <div>
@@ -74,27 +80,38 @@ onMounted(load)
     </div>
 
     <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon />
+    <div
+      v-if="errorText && !loading && !detail"
+      data-testid="admin-session-error-actions"
+      class="glass-panel rounded-2xl p-8 flex flex-col items-center gap-4 text-center"
+    >
+      <p class="font-bold text-on-surface">无法加载会话 {{ sessionId }}</p>
+      <div class="flex gap-3">
+        <el-button type="primary" @click="load">重新加载</el-button>
+        <el-button @click="goBack">返回会话列表</el-button>
+      </div>
+    </div>
 
     <div v-loading="loading" class="space-y-6">
       <template v-if="detail">
-        <div class="glass-panel rounded-2xl p-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <dl class="glass-panel rounded-2xl p-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <p class="text-xs text-on-surface-variant mb-1">用户 ID</p>
-            <p class="font-bold">{{ detail.session.user_id }}</p>
+            <dt class="text-xs text-on-surface-variant mb-1">用户 ID</dt>
+            <dd class="font-bold">{{ detail.session.user_id }}</dd>
           </div>
           <div>
-            <p class="text-xs text-on-surface-variant mb-1">宠物 ID</p>
-            <p class="font-bold">{{ detail.session.pet_id || '未指定' }}</p>
+            <dt class="text-xs text-on-surface-variant mb-1">宠物 ID</dt>
+            <dd class="font-bold">{{ detail.session.pet_id || '未指定' }}</dd>
           </div>
           <div>
-            <p class="text-xs text-on-surface-variant mb-1">消息数</p>
-            <p class="font-bold">{{ detail.session.message_count }}</p>
+            <dt class="text-xs text-on-surface-variant mb-1">消息数</dt>
+            <dd class="font-bold">{{ detail.session.message_count }}</dd>
           </div>
           <div>
-            <p class="text-xs text-on-surface-variant mb-1">累计 token</p>
-            <p class="font-bold">{{ totalTokens.toLocaleString() }}</p>
+            <dt class="text-xs text-on-surface-variant mb-1">累计 token</dt>
+            <dd class="font-bold">{{ totalTokens.toLocaleString() }}</dd>
           </div>
-        </div>
+        </dl>
 
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <!-- 对话流 -->
@@ -104,8 +121,8 @@ onMounted(load)
               对话流
             </h3>
             <el-empty v-if="!detail.messages.length" description="没有消息" />
-            <div v-else class="space-y-4 max-h-[560px] overflow-y-auto pr-1">
-              <div
+            <ol v-else class="space-y-4 max-h-[560px] overflow-y-auto pr-1" aria-label="对话消息">
+              <li
                 v-for="message in detail.messages"
                 :key="message.id"
                 data-testid="admin-message"
@@ -116,7 +133,7 @@ onMounted(load)
                   <el-tag size="small" :type="message.role === 'user' ? 'info' : 'success'">
                     {{ roleLabel(message.role) }}
                   </el-tag>
-                  <span class="text-xs text-on-surface-variant">{{ message.create_time }}</span>
+                  <time :datetime="message.create_time || undefined" class="text-xs text-on-surface-variant">{{ message.create_time }}</time>
                   <span v-if="message.run_id" class="text-xs text-on-surface-variant ml-auto">
                     run {{ message.run_id }}
                   </span>
@@ -165,8 +182,8 @@ onMounted(load)
                     引用 {{ citation.label || citation.kind }} · {{ citation.id }}
                   </el-tag>
                 </div>
-              </div>
-            </div>
+              </li>
+            </ol>
           </div>
 
           <!-- 运行轨迹 -->
@@ -232,6 +249,9 @@ onMounted(load)
           </el-table>
         </div>
       </template>
+      <el-empty v-else-if="isMissing" data-testid="admin-session-empty" description="未找到该会话">
+        <el-button type="primary" @click="goBack">返回会话列表</el-button>
+      </el-empty>
     </div>
   </div>
 </template>

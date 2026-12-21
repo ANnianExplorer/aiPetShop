@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { logApi } from '@/api/log'
 import { formatDate } from '@/utils/format'
@@ -9,6 +9,7 @@ import type { LogEntry } from '@/types'
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
+const loadError = ref('')
 const record = ref<LogEntry | null>(null)
 
 const typeConfig: Record<string, { label: string; icon: string; bg: string; color: string }> = {
@@ -17,32 +18,47 @@ const typeConfig: Record<string, { label: string; icon: string; bg: string; colo
   grooming: { label: '美容记录', icon: 'content_cut', bg: 'bg-pink-50', color: 'text-pink-600' },
   medical: { label: '医疗记录', icon: 'medical_services', bg: 'bg-red-50', color: 'text-red-600' },
   daily: { label: '日常记录', icon: 'event_note', bg: 'bg-green-50', color: 'text-green-600' },
+  vaccine: { label: '疫苗记录', icon: 'vaccines', bg: 'bg-emerald-50', color: 'text-emerald-600' },
   other: { label: '其他', icon: 'note', bg: 'bg-gray-50', color: 'text-gray-600' },
 }
 
 const getType = (type: string) => typeConfig[type] || typeConfig.other
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback
 
-onMounted(async () => {
+const loadRecord = async () => {
   loading.value = true
+  loadError.value = ''
   try {
-    const id = route.params.id as string
-    record.value = await logApi.getById(id) as any
+    const id = String(route.params.id || '')
+    // 请求拦截器已把 { code, data } 解包成 data，但 axios 类型仍声明为 AxiosResponse
+    record.value = (await logApi.getById(id)) as unknown as LogEntry | null
   } catch (e) {
     console.error(e)
-    ElMessage.error('加载记录详情失败')
+    record.value = null
+    loadError.value = errorMessage(e, '加载记录详情失败')
+    ElMessage.error(loadError.value)
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadRecord)
 
 const handleDelete = async () => {
   if (!record.value) return
   try {
     await ElMessageBox.confirm('确定要删除这条记录吗？', '确认删除', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
     await logApi.delete(record.value.id)
     ElMessage.success('删除成功')
     router.push('/log')
-  } catch {}
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '删除失败'))
+  }
 }
 </script>
 
@@ -65,27 +81,29 @@ const handleDelete = async () => {
     </div>
 
     <!-- Breadcrumbs -->
-    <div class="flex items-center gap-2 text-sm text-slate-500 animate-float-up" style="animation-delay: 0.05s">
-      <span>宠物动态</span>
-      <span aria-hidden="true" class="material-symbols-outlined text-xs">chevron_right</span>
-      <span>生活记录</span>
-      <span aria-hidden="true" class="material-symbols-outlined text-xs">chevron_right</span>
-      <span class="text-primary font-bold">{{ record?.title }}</span>
-    </div>
+    <nav aria-label="面包屑" class="animate-float-up" style="animation-delay: 0.05s">
+      <ol class="flex items-center gap-2 text-sm text-slate-500">
+        <li>宠物动态</li>
+        <li aria-hidden="true" class="flex items-center"><span class="material-symbols-outlined text-xs">chevron_right</span></li>
+        <li><RouterLink to="/log" class="hover:text-primary hover:underline">生活记录</RouterLink></li>
+        <li aria-hidden="true" class="flex items-center"><span class="material-symbols-outlined text-xs">chevron_right</span></li>
+        <li aria-current="location" class="text-primary font-bold">{{ record?.title || '记录详情' }}</li>
+      </ol>
+    </nav>
 
     <!-- Content -->
     <div v-if="record" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left: Article -->
       <div class="lg:col-span-8 space-y-6">
-        <article class="glass-panel-deep rounded-[32px] p-8 depth-2 animate-float-up stagger-1">
+        <article aria-labelledby="record-title" class="glass-panel-deep rounded-[32px] p-8 depth-2 animate-float-up stagger-1">
           <!-- Title & Meta -->
           <div class="flex justify-between items-start mb-8">
             <div>
-              <h2 class="font-[Plus_Jakarta_Sans] text-3xl font-bold text-on-surface mb-3">{{ record.title }}</h2>
+              <h2 id="record-title" class="font-[Plus_Jakarta_Sans] text-3xl font-bold text-on-surface mb-3">{{ record.title }}</h2>
               <div class="flex items-center gap-4">
                 <div class="flex items-center gap-2 px-3 py-1 bg-primary/10 text-primary rounded-full border border-primary/20">
                   <span aria-hidden="true" class="material-symbols-outlined text-sm">schedule</span>
-                  <span class="text-xs font-bold">{{ formatDate(record.createTime) }}</span>
+                  <time :datetime="record.createTime" class="text-xs font-bold">{{ formatDate(record.createTime) }}</time>
                 </div>
                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="[getType(record.type).bg, getType(record.type).color]">
                   <span aria-hidden="true" class="material-symbols-outlined text-[14px] align-middle mr-1">{{ getType(record.type).icon }}</span>
@@ -147,29 +165,39 @@ const handleDelete = async () => {
             <span aria-hidden="true" class="material-symbols-outlined text-lg">analytics</span>
             记录统计
           </h3>
-          <div class="space-y-4">
+          <dl class="space-y-4">
             <div class="flex items-center justify-between p-4 rounded-2xl bg-white/10">
-              <span class="text-sm font-bold">点赞数</span>
-              <span class="font-bold text-primary">{{ record.likes }}</span>
+              <dt class="text-sm font-bold">点赞数</dt>
+              <dd class="font-bold text-primary">{{ record.likes }}</dd>
             </div>
             <div class="flex items-center justify-between p-4 rounded-2xl bg-white/10">
-              <span class="text-sm font-bold">图片数</span>
-              <span class="font-bold text-primary">{{ record.imageList?.length || 0 }}</span>
+              <dt class="text-sm font-bold">图片数</dt>
+              <dd class="font-bold text-primary">{{ record.imageList?.length || 0 }}</dd>
             </div>
             <div class="flex items-center justify-between p-4 rounded-2xl bg-white/10">
-              <span class="text-sm font-bold">标签数</span>
-              <span class="font-bold text-primary">{{ record.tagList?.length || 0 }}</span>
+              <dt class="text-sm font-bold">标签数</dt>
+              <dd class="font-bold text-primary">{{ record.tagList?.length || 0 }}</dd>
             </div>
-          </div>
+          </dl>
         </div>
       </div>
     </div>
 
+    <!-- Error state -->
+    <div v-if="loadError && !loading && !record" role="alert" class="flex flex-col items-center py-20 text-center">
+      <span aria-hidden="true" class="material-symbols-outlined text-6xl text-rose-300 mb-4">error_outline</span>
+      <p class="text-on-surface font-bold">无法加载记录：{{ loadError }}</p>
+      <div class="mt-4 flex gap-3">
+        <button type="button" class="px-6 py-2 bg-primary text-white rounded-full" @click="loadRecord">重新加载</button>
+        <button type="button" class="px-6 py-2 glass-panel rounded-full" @click="router.push('/log')">返回列表</button>
+      </div>
+    </div>
+
     <!-- Empty state -->
-    <div v-if="!loading && !record" class="flex flex-col items-center py-20">
+    <div v-else-if="!loading && !record" class="flex flex-col items-center py-20">
       <span aria-hidden="true" class="material-symbols-outlined text-6xl text-slate-300 mb-4">error_outline</span>
-      <p class="text-slate-500 text-lg">记录不存在</p>
-      <button class="mt-4 px-6 py-2 bg-primary text-white rounded-full" @click="router.push('/log')">返回列表</button>
+      <p role="status" class="text-slate-500 text-lg">记录不存在</p>
+      <button type="button" class="mt-4 px-6 py-2 bg-primary text-white rounded-full" @click="router.push('/log')">返回列表</button>
     </div>
   </div>
 </template>

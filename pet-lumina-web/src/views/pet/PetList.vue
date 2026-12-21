@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { petApi } from '@/api/pet'
 import { usePagination } from '@/composables/usePagination'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -41,10 +41,6 @@ const handleDelete = async (pet: Pet) => {
     ElMessage.success('删除成功')
     fetchData()
   } catch {}
-}
-
-const viewDetail = (pet: Pet) => {
-  router.push(`/pet/${pet.id}`)
 }
 
 const healthStatusClass = (score: number) => {
@@ -140,12 +136,11 @@ const getPetImage = (pet: Pet, index: number) => {
 
     <!-- Pet Card Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-      <div
+      <article
         v-for="(pet, index) in tableData"
         :key="pet.id"
-        class="glass-panel rounded-2xl overflow-hidden group cursor-pointer depth-1 hover:depth-3 transition-all duration-400 animate-float-up"
+        class="glass-panel rounded-2xl overflow-hidden group cursor-pointer relative depth-1 hover:depth-3 transition-all duration-400 animate-float-up"
         :style="{ animationDelay: `${0.25 + index * 0.06}s` }"
-        @click="viewDetail(pet)"
       >
         <!-- Image -->
         <div class="relative h-48 overflow-hidden">
@@ -163,10 +158,16 @@ const getPetImage = (pet: Pet, index: number) => {
         <div class="p-6">
           <div class="flex justify-between items-start mb-4">
             <div>
-              <h4 class="font-[Plus_Jakarta_Sans] text-xl font-bold text-primary mb-1">{{ pet.name }}</h4>
+              <h4 class="font-[Plus_Jakarta_Sans] text-xl font-bold text-primary mb-1">
+                <!-- stretched-link：标题是真链接，::after 覆盖整卡；鼠标点卡空白 = 点链接 -->
+                <RouterLink
+                  :to="`/pet/${pet.id}`"
+                  class="rounded-sm hover:underline after:absolute after:inset-0 after:content-['']"
+                >{{ pet.name }}</RouterLink>
+              </h4>
               <p class="text-slate-500 text-sm">{{ pet.breed || pet.type }} · {{ pet.age || '-' }} 岁</p>
             </div>
-            <button type="button" aria-label="更多操作" class="text-slate-400 hover:text-emerald-500 transition-colors" @click.stop>
+            <button type="button" aria-label="更多操作" class="relative z-10 text-slate-400 hover:text-emerald-500 transition-colors" @click.stop>
               <span aria-hidden="true" class="material-symbols-outlined">more_vert</span>
             </button>
           </div>
@@ -180,20 +181,21 @@ const getPetImage = (pet: Pet, index: number) => {
             </div>
           </div>
         </div>
-      </div>
+      </article>
 
       <!-- Add New Placeholder Card -->
-      <div
+      <RouterLink
+        to="/pet/add"
+        data-testid="add-pet-placeholder"
         class="border-2 border-dashed border-emerald-500/30 rounded-2xl flex flex-col items-center justify-center p-6 text-emerald-500 hover:bg-emerald-500/5 transition-all duration-300 cursor-pointer min-h-[350px] animate-float-up"
         :style="{ animationDelay: `${0.25 + tableData.length * 0.06}s` }"
-        @click="router.push('/pet/add')"
       >
         <div class="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mb-4">
           <span aria-hidden="true" class="material-symbols-outlined text-3xl">add</span>
         </div>
         <p class="font-semibold text-lg">点击添加新宠物</p>
         <p class="text-sm opacity-60">完善档案以获取更多服务</p>
-      </div>
+      </RouterLink>
     </div>
 
     <!-- Pagination -->

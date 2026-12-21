@@ -29,6 +29,30 @@ const summary = computed(() => {
   }
 })
 
+/** 图表替代文本：从真实 graph 数据派生；未生成/加载中也有可读说明 */
+const graphAriaLabel = computed(() => {
+  const data = graph.value
+  if (!data) return loading.value ? '知识图谱：图谱加载中' : '知识图谱尚未生成：填写用户 ID 后点击「生成图谱」'
+  const nodes = data.nodes ?? []
+  const edges = data.edges ?? []
+  if (nodes.length === 0) return '知识图谱：暂无节点数据'
+  const head = `知识图谱：共 ${nodes.length} 个节点（宠物 ${summary.value.pet}、记忆事实 ${summary.value.fact}、对话事件 ${summary.value.event}）、${edges.length} 条关系`
+  const labels = nodes.slice(0, 8).map((node) => node.label).join('；')
+  return `${head}。节点包括：${labels}${nodes.length > 8 ? `；等共 ${nodes.length} 个节点` : ''}。`
+})
+
+/** sr-only 文字替代：列表最多展示前 12 项，避免长图谱把读屏内容拖得过长 */
+const graphNodeRows = computed(() => (graph.value?.nodes ?? []).slice(0, 12))
+const graphEdgeRows = computed(() => {
+  const nodes = graph.value?.nodes ?? []
+  const labelOf = (id: string) => nodes.find((node) => node.id === id)?.label ?? id
+  return (graph.value?.edges ?? []).slice(0, 12).map((edge) => ({
+    source: labelOf(edge.source),
+    target: labelOf(edge.target),
+    label: edge.label,
+  }))
+})
+
 const option = computed(() => {
   const data = graph.value
   if (!data) return {}
@@ -163,13 +187,34 @@ function reset() {
     </div>
 
     <div class="glass-panel rounded-2xl p-4">
-      <div v-if="graph" v-loading="loading" class="h-[520px]">
-        <v-chart :option="option" autoresize style="height: 100%; width: 100%" />
+      <div v-if="graph" v-loading="loading">
+        <div role="img" :aria-label="graphAriaLabel" data-testid="graph-chart" class="h-[480px]">
+          <v-chart :option="option" autoresize aria-hidden="true" style="height: 100%; width: 100%" />
+        </div>
         <p class="text-[11px] text-on-surface-variant px-4">
           拖拽节点可调整布局；滚轮缩放。事实来自 `memory_fact`，事件来自最近的 `agent_run`（最多 3 个会话 × 每个 3 轮）。
         </p>
+        <div class="sr-only" data-testid="graph-text-summary">
+          <p>{{ graphAriaLabel }}</p>
+          <p>节点列表（前 {{ graphNodeRows.length }} 个，共 {{ (graph?.nodes ?? []).length }} 个）：</p>
+          <ul data-testid="graph-node-list">
+            <li v-for="node in graphNodeRows" :key="node.id">
+              {{ KIND_LABEL[node.kind] ?? node.kind }}：{{ node.label }}<template v-if="node.detail">——{{ node.detail }}</template>
+            </li>
+          </ul>
+          <template v-if="graphEdgeRows.length">
+            <p>关系列表（前 {{ graphEdgeRows.length }} 条，共 {{ (graph?.edges ?? []).length }} 条）：</p>
+            <ul data-testid="graph-edge-list">
+              <li v-for="(edge, index) in graphEdgeRows" :key="index">{{ edge.source }} → {{ edge.target }}<template v-if="edge.label">（{{ edge.label }}）</template></li>
+            </ul>
+          </template>
+          <p v-else>暂无关系边。</p>
+        </div>
       </div>
-      <el-empty v-else description="填用户 ID 后生成图谱" class="py-20" />
+      <div v-else>
+        <el-empty description="填用户 ID 后生成图谱" class="py-20" />
+        <p class="sr-only" data-testid="graph-empty-summary">{{ graphAriaLabel }}</p>
+      </div>
     </div>
   </div>
 </template>

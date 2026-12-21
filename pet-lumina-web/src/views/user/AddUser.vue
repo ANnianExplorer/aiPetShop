@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fileApi } from '@/api/file'
 import { userApi } from '@/api/user'
+import UploadTrigger from '@/components/a11y/UploadTrigger.vue'
 
 const router = useRouter()
 const form = ref({
@@ -122,21 +123,21 @@ const handleReset = () => {
             <!-- Avatar Upload Side -->
             <div class="col-span-12 lg:col-span-4 flex flex-col items-center">
               <input ref="avatarInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onAvatarChange" />
-              <div class="relative group cursor-pointer" @click="handleAvatarUpload">
-                <div class="w-48 h-48 rounded-3xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center transition-all duration-500 group-hover:border-primary-container/60 group-hover:shadow-[0_0_30px_rgba(109,175,146,0.2)]">
-                  <div v-if="!avatarPreview" class="w-full h-full bg-gradient-to-br from-primary-container/20 to-primary/10 flex items-center justify-center">
+              <UploadTrigger label="上传头像" class="relative group cursor-pointer" @click="handleAvatarUpload">
+                <span class="w-48 h-48 rounded-3xl overflow-hidden glass-panel border-2 border-white/40 flex items-center justify-center transition-all duration-500 group-hover:border-primary-container/60 group-hover:shadow-[0_0_30px_rgba(109,175,146,0.2)]">
+                  <span v-if="!avatarPreview" class="w-full h-full bg-gradient-to-br from-primary-container/20 to-primary/10 flex items-center justify-center">
                     <span aria-hidden="true" class="material-symbols-outlined text-white/30" style="font-size: 80px">person</span>
-                  </div>
+                  </span>
                   <img v-else :src="avatarPreview" :alt="form.nickname ? `${form.nickname}的头像` : '用户头像'" class="w-full h-full object-cover" />
-                  <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-all">
+                  <span class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-all">
                     <span aria-hidden="true" class="material-symbols-outlined text-3xl">add_a_photo</span>
                     <span class="text-xs font-bold mt-2">上传头像</span>
-                  </div>
-                </div>
-                <div class="absolute -bottom-3 -right-3 w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-lg text-white btn-jelly">
+                  </span>
+                </span>
+                <span class="absolute -bottom-3 -right-3 w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-lg text-white btn-jelly">
                   <span aria-hidden="true" class="material-symbols-outlined">edit</span>
-                </div>
-              </div>
+                </span>
+              </UploadTrigger>
               <p class="text-sm text-slate-500 mt-6 text-center px-4 leading-relaxed">
                 支持 JPG, PNG 格式<br />建议尺寸 512x512px
               </p>

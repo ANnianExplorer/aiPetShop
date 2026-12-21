@@ -1,0 +1,1 @@
+import{d as t,c as o,J as l,o as r}from"./index-Di4FfHvq.js";const n=["aria-label"],p=t({__name:"UploadTrigger",props:{label:{}},setup(e){return(a,s)=>(r(),o("button",{type:"button","aria-label":e.label},[l(a.$slots,"default")],8,n))}});export{p as _};

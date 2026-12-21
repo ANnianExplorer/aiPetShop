@@ -4,11 +4,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fileApi } from '@/api/file'
 import { userApi } from '@/api/user'
+import type { Pet, Post, User } from '@/types'
+
+type UserDetail = User & { user?: User; pets?: Pet[]; posts?: Post[] }
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const submitting = ref(false)
+const loadError = ref('')
+
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback
 
 const form = ref({
   id: '' as string,
@@ -36,7 +43,7 @@ const onAvatarChange = async (e: Event) => {
   try { avatarUrl.value = await fileApi.uploadImage(file); ElMessage.success('头像上传成功') } catch { avatarPreview.value = '' } finally { avatarUploading.value = false; input.value = '' }
 }
 
-onMounted(async () => {
+const loadUser = async () => {
   const id = String(route.params.id || '')
   if (!id) {
     ElMessage.error('缺少用户 ID')
@@ -44,10 +51,12 @@ onMounted(async () => {
     return
   }
   loading.value = true
+  loadError.value = ''
   try {
-    const detail: any = await userApi.getDetail(id)
+    // 请求拦截器已把 { code, data } 解包成 data，但 axios 类型仍声明为 AxiosResponse
+    const detail = (await userApi.getDetail(id)) as unknown as UserDetail | null
     // /admin/user/get/vo 返回 { user, pets, posts }，这里只取用户主体
-    const user = detail?.user ?? detail ?? {}
+    const user = (detail?.user ?? detail ?? {}) as User
     form.value = {
       id: String(user.id ?? id),
       nickname: user.nickname || '',
@@ -57,12 +66,16 @@ onMounted(async () => {
       status: user.status !== 0,
     }
     avatarUrl.value = user.avatar || ''
-  } catch (e: any) {
-    ElMessage.error(e?.message || '加载用户失败')
+  } catch (e) {
+    console.error(e)
+    loadError.value = errorMessage(e, '加载用户失败')
+    ElMessage.error(loadError.value)
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadUser)
 
 const handleSubmit = async () => {
   if (!form.value.nickname.trim() || !form.value.phone.trim()) {
@@ -86,8 +99,8 @@ const handleSubmit = async () => {
     })
     ElMessage.success('用户信息已更新')
     router.push('/user')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '更新失败')
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '更新失败'))
   } finally {
     submitting.value = false
   }
@@ -120,7 +133,16 @@ const handleSubmit = async () => {
             <p class="text-sm text-on-surface-variant">管理用户权限、个人资料及账户状态</p>
           </div>
 
-          <form class="space-y-8" @submit.prevent="handleSubmit">
+          <div v-if="loadError" role="alert" class="flex flex-col items-center gap-4 py-10 text-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-5xl text-error">error_outline</span>
+            <p class="font-bold text-on-surface">无法加载用户信息：{{ loadError }}</p>
+            <div class="flex gap-3">
+              <button type="button" class="px-6 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold" @click="loadUser">重新加载</button>
+              <button type="button" class="px-6 py-2.5 rounded-xl glass-panel text-xs font-semibold" @click="router.push('/user')">返回用户列表</button>
+            </div>
+          </div>
+
+          <form v-else class="space-y-8" @submit.prevent="handleSubmit">
             <!-- Avatar Section -->
             <div class="flex flex-col items-center gap-4 mb-10">
               <input ref="avatarInputRef" type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onAvatarChange" />
@@ -131,11 +153,11 @@ const handleSubmit = async () => {
                   </div>
                   <img v-else :src="avatarPreview || avatarUrl" :alt="form.nickname ? `${form.nickname}的头像` : '用户头像'" class="w-full h-full object-cover" />
                 </div>
-                <button type="button" aria-label="更换头像" @click="triggerAvatarUpload" class="absolute bottom-0 right-0 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center cursor-pointer shadow-lg hover:scale-110 transition-transform">
+                <button type="button" aria-label="更换头像" :aria-busy="avatarUploading" @click="triggerAvatarUpload" class="absolute bottom-0 right-0 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center cursor-pointer shadow-lg hover:scale-110 transition-transform">
                   <span aria-hidden="true" class="material-symbols-outlined text-xl">photo_camera</span>
                 </button>
               </div>
-              <span class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-primary">
+              <span role="status" class="text-xs font-[Plus_Jakarta_Sans] font-semibold text-primary">
                 {{ avatarUploading ? '上传中...' : '点击图标修改头像' }}
               </span>
             </div>
