@@ -468,8 +468,22 @@ class MySqlRepository:
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
                 " WHERE user_id=%s AND pet_id=%s AND is_delete=0"
-                " ORDER BY confidence DESC, update_time DESC LIMIT %s",
+                " ORDER BY confidence DESC, update_time DESC, fact_key ASC LIMIT %s",
                 (int(user_id), _pet_slot(pet_id), int(limit)),
+            )
+            rows = await cur.fetchall()
+        return [_row_to_fact(row) for row in rows]
+
+    async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
+        """该用户全部范围（通用 + 所有宠物）的事实，一条 SQL；排序同单范围。"""
+        pool = await self._ensure_pool()
+        async with pool.acquire() as conn, conn.cursor() as cur:
+            await cur.execute(
+                "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
+                "create_time,update_time FROM memory_fact"
+                " WHERE user_id=%s AND is_delete=0"
+                " ORDER BY confidence DESC, update_time DESC, fact_key ASC, pet_id ASC",
+                (int(user_id),),
             )
             rows = await cur.fetchall()
         return [_row_to_fact(row) for row in rows]
@@ -484,8 +498,8 @@ class MySqlRepository:
                 await cur.execute(
                     "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
                     "detail,occurred_at,create_time FROM memory_episode"
-                    " WHERE user_id=%s AND source_message_id=%s AND is_delete=0",
-                    (int(episode.user_id), int(episode.source_message_id)),
+                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s AND is_delete=0",
+                    (int(episode.user_id), int(episode.source_message_id), episode.kind[:32]),
                 )
                 row = await cur.fetchone()
                 if row is not None:
@@ -513,8 +527,8 @@ class MySqlRepository:
                 await cur.execute(
                     "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
                     "detail,occurred_at,create_time FROM memory_episode"
-                    " WHERE user_id=%s AND source_message_id=%s AND is_delete=0",
-                    (int(episode.user_id), int(episode.source_message_id)),
+                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s AND is_delete=0",
+                    (int(episode.user_id), int(episode.source_message_id), episode.kind[:32]),
                 )
                 row = await cur.fetchone()
                 if row is not None:

@@ -154,6 +154,16 @@ class Settings(BaseSettings):
     # ---- 可观测 ----
     log_level: str = "INFO"
 
+    # ---- 最小 OpenTelemetry trace（S1.67 B5）----
+    # OTLP/HTTP traces 地址（如 http://localhost:4318/v1/traces）；**空 = 关闭导出（默认）**，
+    # 此时只建 TracerProvider 不外发，日志里的 trace_id/span_id 仍可用。
+    otel_endpoint: str = ""
+    otel_service_name: str = "pet-agent"
+    # 额外 OTLP 请求头，`k=v,k2=v2`（如 Authorization=Bearer ...）；可能含密钥，repr=False。
+    otel_headers: str = Field(default="", repr=False)
+    # 采样比例 0–1：根 span 按比例抽，抽中的 run 整条链路（LLM/工具子 span）都记录。
+    otel_sample_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+
     @property
     def model_configured(self) -> bool:
         return bool(self.llm_api_key)

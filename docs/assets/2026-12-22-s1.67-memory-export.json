@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "exported_at": "2026-12-22T14:42:33.501Z",
+  "scopes": [
+    {
+      "pet_id": null,
+      "pet_name": "通用",
+      "facts": [
+        {
+          "id": "1797950258004000000",
+          "key": "allergy",
+          "label": "过敏",
+          "value": "百合花",
+          "confidence": 0.95,
+          "update_time": "2026-12-22 22:37:38.004562"
+        },
+        {
+          "id": "1797950258158000001",
+          "key": "food_avoid",
+          "label": "忌口",
+          "value": "洋葱",
+          "confidence": 0.9,
+          "update_time": "2026-12-22 22:37:38.158533"
+        }
+      ]
+    },
+    {
+      "pet_id": "5001",
+      "pet_name": "Lumina",
+      "facts": [
+        {
+          "id": "1797950376971000001",
+          "key": "allergy",
+          "label": "过敏",
+          "value": "鸡肉",
+          "confidence": 0.95,
+          "update_time": "2026-12-22 22:39:36.971446"
+        },
+        {
+          "id": "1797950405290000001",
+          "key": "pet_age",
+          "label": "年龄",
+          "value": "3",
+          "confidence": 0.85,
+          "update_time": "2026-12-22 22:40:05.291042"
+        }
+      ]
+    },
+    {
+      "pet_id": "5002",
+      "pet_name": "豆豆",
+      "facts": [
+        {
+          "id": "1797950258332000001",
+          "key": "allergy",
+          "label": "过敏",
+          "value": "牛肉",
+          "confidence": 0.95,
+          "update_time": "2026-12-22 22:37:38.332774"
+        },
+        {
+          "id": "1797950259148000000",
+          "key": "vaccine",
+          "label": "疫苗",
+          "value": "狂犬",
+          "confidence": 0.85,
+          "update_time": "2026-12-22 22:37:39.148640"
+        },
+        {
+          "id": "1797950258511000000",
+          "key": "food_like",
+          "label": "爱吃",
+          "value": "鸡肉",
+          "confidence": 0.75,
+          "update_time": "2026-12-22 22:37:38.511706"
+        }
+      ]
+    }
+  ]
+}

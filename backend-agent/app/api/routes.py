@@ -57,7 +57,9 @@ from .schemas import (
     MemoryEpisodesOut,
     MemoryExportOut,
     MemoryFactOut,
+    MemoryFactsOut,
     MemoryOut,
+    MemoryScopedFactOut,
     MessageOut,
     MessagesOut,
     ModelConfigIn,
@@ -323,6 +325,41 @@ async def memory_me(
             for f in facts
         ],
     )
+
+
+@router.get("/agent/memory/me/facts", response_model=MemoryFactsOut)
+async def memory_facts_all(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> MemoryFactsOut:
+    """我这个账号全部范围（通用 + 所有宠物）的长期事实，一次请求拿全。
+
+    仓储只按 `user_id` 查一次；这里按 `pet_id` 分组，每个范围最多保留 `limit` 条
+    （排序沿用单范围接口：confidence DESC → update_time DESC → key ASC）。
+    """
+    identity = await _identity(request)
+    facts = await _repo(request).list_all_memory_facts(identity.user_id)
+    per_scope: dict[str, int] = {}
+    items: list[MemoryScopedFactOut] = []
+    for f in facts:
+        pet_id = f.pet_id or None
+        slot = pet_id or ""
+        count = per_scope.get(slot, 0)
+        if count >= limit:
+            continue
+        per_scope[slot] = count + 1
+        items.append(
+            MemoryScopedFactOut(
+                id=f.id,
+                key=f.key,
+                label=label_of(f.key),
+                value=f.value,
+                confidence=f.confidence,
+                update_time=f.update_time,
+                pet_id=pet_id,
+            )
+        )
+    return MemoryFactsOut(facts=items)
 
 
 @router.delete("/agent/memory/me")

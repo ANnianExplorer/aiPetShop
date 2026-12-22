@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from ..config import Settings
+from ..core import tracing
 from ..core.circuit import CircuitBreaker, counts_as_failure
 from ..core.errors import ModelError
 from ..domain.models import Usage
@@ -160,6 +161,7 @@ class OpenAICompatModel(ChatModel):
     async def _stream_once(self, payload: dict[str, Any]) -> AsyncIterator[StreamChunk]:
         attempts = self._settings.llm_max_retries + 1
         for attempt in range(attempts):
+            tracing.note_llm_attempt()
             try:
                 async with self._client.stream("POST", self._url, json=payload) as resp:
                     if resp.status_code in _RETRY_STATUS and attempt + 1 < attempts:
@@ -189,6 +191,7 @@ class OpenAICompatModel(ChatModel):
         attempts = self._settings.llm_max_retries + 1
         last: Exception | None = None
         for attempt in range(attempts):
+            tracing.note_llm_attempt()
             try:
                 resp = await self._client.post(self._url, json=payload)
                 if resp.status_code in _RETRY_STATUS and attempt + 1 < attempts:

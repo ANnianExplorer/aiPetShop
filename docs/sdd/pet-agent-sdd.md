@@ -102,7 +102,7 @@ sequenceDiagram
 | `agent_step` | `id`, `run_id`, `seq`, `kind`, `name`, `status`, `latency_ms`, `error` | `(run_id, seq)` 连续 |
 | `tool_call_log` | `id`, `run_id`, `tool_name`, `args_digest`, `ok`, `error_code`, `latency_ms` | 只存 sha256 前 16 位摘要，不存原文 |
 | `memory_fact` | `id`, `user_id`, `pet_id`, `fact_key`, `fact_value`, `confidence`, `source` | 唯一键 `(user_id, pet_id, fact_key)`；`pet_id=0` 表示无宠物维度 |
-| `memory_episode` | `id`, `user_id`, `pet_id`, `session_id`, `kind`, `source_message_id`, `summary`, `detail`, `occurred_at` | 一条用户消息最多一个情景；唯一键 `(user_id, source_message_id)` 保证重复投递幂等；不存向量 |
+| `memory_episode` | `id`, `user_id`, `pet_id`, `session_id`, `kind`, `source_message_id`, `summary`, `detail`, `occurred_at` | 一条用户消息可含多个不同类型的情景（≤5，同 kind 只留首条）；唯一键 `(user_id, source_message_id, kind)` 保证重复投递幂等（v2.23）；不存向量 |
 
 ID：19 位雪花（毫秒 13 + 节点 2 + 序号 4），对外一律字符串，对齐 Java 的 `Long → String` 序列化。
 
@@ -157,6 +157,10 @@ SSE 里错误以 `event: error` 出现，载荷 `{code, message, retryable, deta
 | `PET_AGENT_LOG_LEVEL` | `INFO` | 日志级别 |
 | `PET_AGENT_CIRCUIT_THRESHOLD` | `5` | 连续失败多少次打开熔断 |
 | `PET_AGENT_CIRCUIT_COOLDOWN_S` | `30` | 熔断冷却期，过后放一个探测请求 |
+| `PET_AGENT_OTEL_ENDPOINT` | 空 | OTLP/HTTP traces 地址（如 `http://localhost:4318/v1/traces`）；空 = 不导出（默认） |
+| `PET_AGENT_OTEL_SERVICE_NAME` | `pet-agent` | trace 的 `service.name` |
+| `PET_AGENT_OTEL_HEADERS` | 空 | 额外 OTLP 请求头 `k=v,k2=v2`；`repr=False` |
+| `PET_AGENT_OTEL_SAMPLE_RATIO` | `1.0` | 根 span 采样比例 0–1，抽中的 run 整条链路都记录 |
 
 ## 8. 部署（dev）
 
@@ -194,6 +198,7 @@ cd ..\pet-lumina-app; npm run dev
 | 关联字段 | `request_id`（中间件生成/透传）、`user_id`、`run_id`（contextvars 自动附加） |
 | 打点位置 | HTTP 访问、run 开始/结束/失败、工具调用（含 `args_digest` 与耗时）、就绪检查 |
 | 不记录 | 消息原文、回答原文、工具参数原文、密钥（`repr=False`） |
+| Trace（S1.67） | `app/core/tracing.py`：一次 run 一条 `agent.run` 根 span，`agent.llm.call` / `agent.tool.call` 子 span；只记元数据（不记 prompt/回复/参数原文）；`PET_AGENT_OTEL_ENDPOINT` 为空只建 provider 不导出；活跃 span 内的日志自动带 `trace_id`/`span_id`；导出走 OTLP/HTTP 批量 |
 
 ### 8.3 配额、事件总线与记忆（S1.6 P1）
 
@@ -204,7 +209,7 @@ cd ..\pet-lumina-app; npm run dev
 | 事件总线 | `app/runtime/eventlog.py` | `EventStore` 协议两实现：内存（capacity 截断 + ttl 清理）与 Redis Stream（`INCR` 序号 → `XADD maxlen` → `EXPIRE`，读 `XRANGE`，坏 payload 跳过）；`after`/`Last-Event-ID` 语义两实现完全一致 |
 | 记忆写入 | `app/memory/extract.py` + `ops.py` | 规则抽取（名字/年龄/体重/过敏/忌口/爱吃/疫苗）+ 置信度阈值；`ADD/UPDATE/NOOP` 三态，重复同一句话不产生第二条 |
 | 记忆召回 | `app/memory/service.py` | 召回低置信度过滤后拼成 `标签：值` 进 system 提示；**不伪造 user 消息**；召回/写入异常一律吞掉，降级为无记忆 |
-| 情景写入/召回 | `app/memory/episodes.py` + `service.py` | 规则抽取「已发生的事」（事件类型 + 相对时间 + 来源消息 id）；召回按事件类型命中 + 字符重叠 + 新鲜度打分，阈值 0.50，最多 3 条注入 system；问句/否定/习惯不写 |
+| 情景写入/召回 | `app/memory/episodes.py` + `service.py` | 规则抽取「已发生的事」（事件类型 + 相对时间 + 来源消息 id）；一条消息按标点/并列连词切片，可抽多个不同类型（≤5，同 kind 只留首条），时间锚点可继承、否定只跳所在片段；`(user_id, source_message_id, kind)` 幂等（v2.23）；召回按事件类型命中 + 字符重叠 + 新鲜度打分，阈值 0.50，最多 3 条注入 system；问句/习惯不写 |
 | 用量 | `storage.usage_summary` | 只统计 `succeeded`，按 `agent_session.user_id` 归属，`AVG(latency_ms)` |
 
 记忆不进向量的边界：`memory_episode` 只存摘要与来源消息 id，检索用本地确定性规则（事件类型 + 字符重叠 + 新鲜度）；向量库语义检索仍留给 S2，事实记忆继续用精确键查询——记错比记不住更贵。
@@ -369,7 +374,7 @@ cd ..\pet-lumina-app; npm run dev
 | 不失控 | hop 上限 + 调用预算 + 运行超时 | `test_gateway.py` / `test_graph_l2.py` |
 | 可审计 | `agent_run/step` + `tool_call_log(args_digest)` | 审计只存摘要的断言 |
 | 可替换 | 分层 + 依赖注入 | 换 `ChatModel`/`AgentRepository` 不改业务 |
-| 可观测 | `x-request-id` + 单行 JSON 日志 + `/readyz` | `test_observability.py`（10 例）；真进程日志实测含 `request_id/user_id/run_id` |
+| 可观测 | `x-request-id` + 单行 JSON 日志（活跃 span 带 `trace_id`/`span_id`）+ `/readyz` + 可选 OTLP trace | `test_observability.py`（10 例）；真进程日志实测含 `request_id/user_id/run_id`；`test_tracing.py`（15 例，S1.67） |
 | 可追溯 | `agent.admin` 只读接口 + `admin.access` 审计 | `test_admin.py`（9 例）+ `scripts.admin_smoke`（6/6）+ 浏览器实测 |
 | 不重复计费 | 用户维度幂等键 + 回放 | `test_idempotency.py`（4 例）+ `scripts.idempotency_smoke`（8/8，真 MySQL/Redis） |
 | 故障隔离 | 熔断 + `503` 快速失败 + 探针降级 | `test_circuit.py`（8 例）+ 真机 `/readyz` 四项 check |
@@ -390,4 +395,4 @@ cd ..\pet-lumina-app; npm run dev
 - 长期记忆的向量检索与语义召回 —— S2（事实记忆已由 S1.6、情景记忆已由 S1.34 交付规则版）；
 - 文档/图片/视频 RAG —— S3；
 - 写操作真执行（现在只回 `proposal`）—— 需产品确认审批链路；
-- 管理端工作台、Langfuse 追踪、桌宠 —— 后续里程碑。
+- 管理端工作台、全量 LLM 可观测平台（Langfuse 等）、桌宠 —— 后续里程碑；最小 OTel trace 已由 S1.67 交付（见 8.2）。

@@ -1,8 +1,8 @@
 """旁路任务的消费者实现。
 
 四个 topic、四条幂等规则：
-- `agent.memory.observe`：事实按 `(user, pet, key)` upsert、情景按 `(user, source_message_id)` 去重，
-  重复消费无害；
+- `agent.memory.observe`：事实按 `(user, pet, key)` upsert、情景按
+  `(user, source_message_id, kind)` 去重，重复消费无害；一条消息可产出多个不同类型的情景；
 - `agent.audit.tool`：消息 id 直接当 `tool_call_log.id`，重复消费撞主键被忽略；
 - `agent.doc.ingest`：文档状态机幂等（ready 的文档重复消费直接跳过）；
 - `agent.profile.refresh`：重算得到的是「事实的当前快照」，重复消费只会多一个版本。
@@ -52,8 +52,8 @@ def build_handlers(
         facts_on = payload.get("facts", True) is not False
         episodes_on = payload.get("episodes", True) is not False
         facts = await memory.observe(user_id, slot, text) if facts_on else []
-        episode = (
-            await memory.record_episode(
+        episodes = (
+            await memory.record_episodes(
                 user_id,
                 slot,
                 text,
@@ -62,11 +62,12 @@ def build_handlers(
                 run_id=str(run_id) if run_id else None,
             )
             if episodes_on
-            else None
+            else []
         )
         log_event(task_log, logging.INFO, "task memory observed",
                   key=message.key, facts=len(facts),
-                  episode_id=episode.id if episode else None,
+                  episode_id=episodes[0].id if episodes else None,
+                  episode_count=len(episodes),
                   facts_enabled=facts_on, episodes_enabled=episodes_on)
         # 画像必须在事实写完之后重算：放在同一个消费者里，因果顺序天然成立；
         # 去抖交给 ProfileService（默认 5 分钟内不重复写版本）。事实开关关掉时不重算。

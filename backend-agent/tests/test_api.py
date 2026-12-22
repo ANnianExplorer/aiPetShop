@@ -311,6 +311,32 @@ async def test_conversation_recalls_episode_with_source_message_id() -> None:
     assert f"\u6765\u6e90\u6d88\u606f {episodes[0].source_message_id}" in system
 
 
+async def test_conversation_records_multiple_episode_kinds_from_one_message() -> None:
+    """C1 第二刀：一条消息两个 kind 都落库（同 source_message_id），追问只召回相关的。"""
+    repo = InMemoryRepository()
+    model = ScriptedModel()
+    async with await build_client(model, repo=repo) as client:
+        first = await chat(client, "今天给年糕洗了澡，还剪了指甲")
+        session_id = first[0]["data"]["session_id"]
+
+        episodes = await repo.list_memory_episodes("1001", None, 10)
+        assert sorted((episode.kind, episode.summary) for episode in episodes) == [
+            ("bath", "今天给年糕洗了澡"),
+            ("nails", "还剪了指甲"),
+        ]
+        messages = await repo.list_messages(session_id)
+        user_message = next(m for m in messages if m.role.value == "user")
+        assert {episode.source_message_id for episode in episodes} == {user_message.id}
+
+        await chat(client, "上次剪指甲是什么时候", session_id=session_id)
+
+    system = model.stream_calls[-1][0]["content"]
+    assert "相关的往事" in system
+    assert "（剪指甲）：还剪了指甲" in system
+    assert f"来源消息 {user_message.id}" in system
+    assert "（洗澡）" not in system
+
+
 async def test_memory_endpoint_lists_learned_facts() -> None:
     repo = InMemoryRepository()
     model = ScriptedModel()

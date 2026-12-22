@@ -111,6 +111,14 @@ class AgentRepository(Protocol):
         self, user_id: str, pet_id: str | None, limit: int = 10
     ) -> list[MemoryFact]: ...
 
+    async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
+        """一次查询列出该用户全部范围的事实（通用 + 所有宠物），供聚合接口分组截断。
+
+        排序与单范围列表一致：`confidence DESC → update_time DESC → key ASC`；
+        只返回该 `user_id` 的行，不做跨用户查询。
+        """
+        ...
+
     async def delete_memory_fact(self, user_id: str, pet_id: str | None, key: str) -> bool:
         """删除一条事实，返回是否真的删到了（False → 接口层 404）。
 
@@ -121,7 +129,7 @@ class AgentRepository(Protocol):
 
     # ---- 情景记忆 ----
     async def add_memory_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
-        """写入一条情景；同一 `(user_id, source_message_id)` 重复写入返回已有行。"""
+        """写入一条情景；同一 `(user_id, source_message_id, kind)` 重复写入返回已有行。"""
         ...
 
     async def list_memory_episodes(

@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from ..config import Settings
+from ..core import tracing
 from ..core.circuit import CircuitBreakerLike, create_breaker
 from ..core.errors import AgentError, CircuitOpen, RateLimited
 from ..core.logging import configure_logging, log_event
@@ -234,6 +235,12 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # S1.67 B5：按配置初始化最小 OTel trace（空 endpoint = 不导出；失败只告警，
+        # 绝不影响启动与对话）。放在最前面，后续启动日志就能带 trace 上下文。
+        try:
+            tracing.setup_tracing(settings)
+        except Exception as exc:  # setup 内部已兜底，这里再保一层
+            log_event(task_log, logging.WARNING, "tracing setup failed", error=type(exc).__name__)
         # 先从 DB/文件配置或 env 兜底建立运行时模型；失败不拖垮进程，
         # 管理员仍可通过 /agent/admin/model-config 修好配置后热应用。
         if model_config_service is not None:
@@ -311,6 +318,8 @@ def create_app(
                 await model.aclose()
             if http_owned:
                 await http.aclose()
+            # 最后 flush 并关闭 tracing：此前的 run / 收尾日志仍能带 trace 上下文。
+            tracing.shutdown_tracing()
 
     app = FastAPI(title="PetLumina Pet-Agent", version="0.3.0", lifespan=lifespan)
     # Starlette 的中间件是「后加的先执行」：

@@ -121,10 +121,19 @@ export interface AgentMemoryFact {
 }
 
 /**
+ * 聚合接口的一条记忆事实（GET /agent/memory/me/facts）：
+ * 在原字段之外带上所属范围，`pet_id` 为 null 表示通用（不带宠物维度）。
+ */
+export interface AgentScopedMemoryFact extends AgentMemoryFact {
+  pet_id: string | null
+}
+
+/**
  * 单个范围的记忆导出（GET /agent/memory/me/export）。
  *
  * 注意：`pet_id` 为空表示「不带宠物维度」的事实，**不是**该用户全部事实；
- * App 端会按范围各拉一次再合并，见 `utils/memoryScope.ts`。
+ * 历史接口按范围各拉一次再合并，见 `utils/memoryScope.ts`。
+ * 新聚合接口 `GET /agent/memory/me/facts` 一次返回全部范围，App 的「我的记忆」页已改用它。
  */
 export interface AgentMemoryExport {
   version: number

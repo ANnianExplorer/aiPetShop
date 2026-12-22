@@ -230,6 +230,18 @@ class MemoryOut(BaseModel):
     facts: list[MemoryFactOut]
 
 
+class MemoryScopedFactOut(MemoryFactOut):
+    """聚合接口里的事实：在单范围字段之外带上所属范围（通用为 null）。"""
+
+    pet_id: str | None = None
+
+
+class MemoryFactsOut(BaseModel):
+    """`GET /agent/memory/me/facts`：当前用户全部范围的事实（各范围已截断）。"""
+
+    facts: list[MemoryScopedFactOut]
+
+
 class MemoryExportOut(BaseModel):
     """用户数据导出：版本号是为了将来字段变更时，导入方能识别格式。"""
 

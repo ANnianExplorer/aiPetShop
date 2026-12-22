@@ -14,3 +14,8 @@ aiomysql==0.3.2
 PyMySQL==1.2.3
 pypdf==7.0.0
 python-multipart==0.0.33
+
+# 可观测（S1.67 B5）：最小 OpenTelemetry trace（span + 可选 OTLP/HTTP 导出）。
+# 未配置 PET_AGENT_OTEL_ENDPOINT 时不会创建真实导出器，默认关闭导出。
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2

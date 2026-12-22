@@ -261,6 +261,36 @@ async def test_memory_consumer_writes_episode_with_source_message() -> None:
     assert episodes[0].source_message_id == "9001"
 
 
+async def test_memory_consumer_writes_multiple_episode_kinds_from_one_message() -> None:
+    repo = InMemoryRepository()
+    memory = MemoryService(repo)
+    handlers = build_handlers(memory, repo)
+    message = TaskMessage(
+        id="1794027476119000003",
+        topic=TOPIC_MEMORY_OBSERVE,
+        key="1001:r3",
+        payload={
+            "user_id": "1001",
+            "pet_id": None,
+            "text": "今天给年糕洗了澡，还剪了指甲",
+            "session_id": "78",
+            "message_id": "9002",
+            "run_id": "r3",
+        },
+    )
+
+    await handlers[TOPIC_MEMORY_OBSERVE](message)
+    await handlers[TOPIC_MEMORY_OBSERVE](message)  # 队列重复投递：同消息同 kind 仍各只有一行
+
+    episodes = await repo.list_memory_episodes("1001", None)
+    assert sorted((episode.kind, episode.summary) for episode in episodes) == [
+        ("bath", "今天给年糕洗了澡"),
+        ("nails", "还剪了指甲"),
+    ]
+    assert {episode.source_message_id for episode in episodes} == {"9002"}
+    assert all(episode.session_id == "78" for episode in episodes)
+
+
 async def test_audit_consumer_is_idempotent_on_duplicate_delivery() -> None:
     repo = InMemoryRepository()
     memory = MemoryService(repo)

@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.27
+# 规格：Agent Runtime HTTP/SSE 契约 v1.28
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-17（v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-22（v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -253,11 +253,32 @@ data: {"text":"9月1日打过疫苗，"}
 
 约定：
 
-1. **一条用户消息最多一个情景**；`source_message_id` 是写入它的那条用户消息，`(user_id, source_message_id)` 唯一，队列重复投递不会写两行。
-2. **只记已发生的事**：问句、否定句、习惯句不记；没有时间词时必须有「了/过/刚/已经」等完成标记。相对时间（上周/上个月/N 天前）按自然日近似，`occurred_at` 只精确到日。
+1. **一条用户消息可产出多个不同类型的情景（v1.28）**：按标点/并列连词切片逐片段识别，同 kind 只留第一条、单条消息最多 5 条（`MAX_EPISODES_PER_MESSAGE`）；`source_message_id` 是写入它的那条用户消息，`(user_id, source_message_id, kind)` 唯一，队列重复投递不会重复写、同消息不同类型各一行。**已知限制**：同一条消息里同类型但不同日期的多件事只记第一条（如「昨天吐了，今天又吐了」只记昨天一条；没有 `source_index`，留给后续）。
+2. **只记已发生的事**：整句问句不记；否定只跳过所在片段（「今天没洗澡，只剪了指甲」只记剪指甲）；习惯句不记；没有时间词时必须有「了/过/刚/已经」等完成标记。相对时间（上周/上个月/N 天前）按自然日近似，`occurred_at` 只精确到日；后一片段没有自己的时间词时继承前面最近一次识别到的时间（「昨天体检了，顺便打了疫苗」→ 都是昨天）。
 3. **召回是确定性规则**：事件类型命中 + 中文字符重叠 + 90 天新鲜度，阈值 0.50（类型必须命中），最多注入 3 条；没有向量库，语义改写召回不了。
 4. **注入位置是 system prompt**：在事实块之后追加「与这次问题相关的往事」，每行带日期、类型、原话与来源消息 id；召回失败降级为不注入。
 5. **导出升 v2**：`GET /agent/memory/me/export` 返回 `{version:2, ..., facts:[...], episodes:[...]}`；v1 消费方可忽略新字段。
+
+### 6.1.2 全范围记忆事实（v1.28 / BACKLOG B7）
+
+`GET /agent/memory/me/facts?limit=`：一次返回当前用户**全部范围**（通用 + 所有宠物）的长期事实，供「我的记忆」页与导出使用，消除按宠物逐范围请求的 N+1（S1.67）。
+
+| 参数 | 默认 | 约束 |
+| --- | --- | --- |
+| `limit` | 50 | 1–200；**每个范围**最多保留 `limit` 条 |
+
+200：
+
+```json
+{ "facts": [
+  { "id": "1794025553768000002", "key": "allergy", "label": "过敏", "value": "鸡肉", "confidence": 0.95, "update_time": "2026-12-22 22:39:00", "pet_id": "5002" },
+  { "id": "1794025553768000003", "key": "allergy", "label": "过敏", "value": "百合花", "confidence": 0.95, "update_time": "2026-12-22 22:37:00", "pet_id": null }
+] }
+```
+
+- 只查 `_identity(request).user_id` 的行；`pet_id` 为 `null` 表示通用事实。**不做跨范围去重**（不同范围同名 key 是两件不同事实）。
+- 返回顺序沿用 `confidence DESC, update_time DESC, key ASC`，每范围截断到 `limit` 条；客户端可按同一规则重排后再合并。
+- 一致性语义同 6.1；不改 6.1 单范围接口的默认值/上限（仍 20 / 1–50）。
 
 ## 6.2 `GET /agent/usage/me`
 
@@ -543,6 +564,34 @@ meta        { factWatermark, builtAt }
 7. **观测**：`run started` 日志带 `flags`（`{key: bool}`，本轮三项的最终结果）；任务日志 `task memory observed` 带 `facts_enabled`/`episodes_enabled`。
 8. **非权限边界**：开关只控制记忆的读取与写入路径，不是鉴权/数据访问边界；`/agent/memory/me` 等接口的登录用户隔离与管理员审计不变。管理端功能开关页无需新增字段。
 
+## 6.13 最小 OpenTelemetry trace（S1.67 / BACKLOG B5）
+
+一次 run 一条根 span，LLM 调用与工具调用是子 span；配置 OTLP/HTTP 地址后批量导出（Jaeger / Tempo / Collector 都收 OTLP HTTP）；**不配置时默认不导出**，但 span 仍创建、JSON 日志仍带 `trace_id`/`span_id`。不引入外部平台即可按 `trace_id` 串起「一次 run 干了什么」。
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PET_AGENT_OTEL_ENDPOINT` | 空 | OTLP/HTTP traces 地址，如 `http://localhost:4318/v1/traces`；**空 = 不导出（默认）** |
+| `PET_AGENT_OTEL_SERVICE_NAME` | `pet-agent` | span 的 `service.name` 资源属性 |
+| `PET_AGENT_OTEL_HEADERS` | 空 | 额外 OTLP 请求头，`k=v,k2=v2`（如 `Authorization=Bearer ...`）；`repr=False`，不进日志 |
+| `PET_AGENT_OTEL_SAMPLE_RATIO` | `1.0` | 0–1；根 span 按比例抽，抽中的 run 整条链路（LLM/工具子 span）都记录 |
+
+Span 树（span 名为稳定契约）：
+
+| span | 父 | 关键属性 | 约定 |
+| --- | --- | --- | --- |
+| `agent.run` | 无 | `run_id`、`user_id`、`pet_id`、`route`、`session_id`、`channel`、`intent`、`model`、`prompt_version`；结束时 `outcome`（succeeded/failed/cancelled）、`error_code`、`latency_ms`、`steps`、`citations`、`prompt_tokens`、`completion_tokens` | succeeded→状态 OK；failed→ERROR（description 为 `error_code`）；cancelled 只用 `outcome` 区分 |
+| `agent.llm.call` | 当前 `agent.run` | `model`、`phase`（complete/stream）、`route`、`attempt`（≥1，重试计数） | 每次 LLM 调用一个 span，不是每个增量 chunk 一个 |
+| `agent.tool.call` | 当前 `agent.run` | `tool`、`run_id`、`channel`；结束时 `ok`、`error_code`、`args_digest`、`latency_ms` | 失败（含策略拒绝/参数不合法/预算用尽）时 status=ERROR，description 只放错误码；不记参数原文 |
+
+约定：
+
+1. **不记正文**：span 只记 id、路由、模型、耗时、token 数、参数摘要（`args_digest`）等元数据，绝不写 prompt / 回复 / 工具参数原文。
+2. **不设全局 provider**：`app/core/tracing.py` 自持可替换的 provider/tracer；测试用 `setup_tracing(settings, exporter=InMemorySpanExporter())` 注入（`SimpleSpanProcessor`，span 结束即可断言），`shutdown_tracing()` 复位。`setup_tracing` 幂等（已初始化且未显式注入时返回 False）。
+3. **启动/关闭**：`app/api/app.py` 的 lifespan 启动时 `setup_tracing(settings)`（失败只告警，不阻断启动与对话），关闭时 `shutdown_tracing()` 先 flush 再关。
+4. **日志关联**：活跃 span 内 `logging` 自动附 `trace_id`（32 位 hex）与 `span_id`（16 位 hex）；`run started` / `run finished` / 同 run 的工具日志共享同一个 `trace_id`；无活跃 span 时这两个字段不出现（与旧日志兼容）。
+5. **失败模式**：endpoint 为空时只建 `TracerProvider`（无 exporter），span 仍记录在内存但不外发；tracing 的初始化/标注/结束失败只告警，不影响 run；真实导出用 `BatchSpanProcessor` 异步批量。
+6. **本地看 trace 的最小方式**：把 `PET_AGENT_OTEL_ENDPOINT` 指向任意 OTLP/HTTP 接收端（如 Jaeger 的 `:4318/v1/traces` 或 OTel Collector）；本轮**不部署** collector，也不做管理端 trace 查询页。
+
 ## 7. 不变量（必须永远成立）
 
 | 编号 | 断言 | 验证 |
@@ -591,7 +640,7 @@ meta        { factWatermark, builtAt }
 | I41 | `?follow=1` 从任意 `after` 续传时事件 id 严格递增、不重不漏，末尾必是终止事件 | `test_reconnect.py::test_follow_returns_events_after_cursor`、`test_follow_waits_for_running_run` |
 | I42 | 不带 `follow` 的 `/events` 仍是快照语义；幂等回放路径原样转发、不接管成跟随 | `test_reconnect.py::test_snapshot_stays_snapshot_without_follow`、`test_idempotent_replay_still_forwards` |
 | I43 | `citations[].locator` 是 App 内路由（`/` 开头），前端据此跳转；`doc` 例外（文档内定位串） | `test_citations.py::test_every_locator_is_an_app_route`、`citationRoute.spec.ts` |
-| I44 | 情景按 `(user_id, source_message_id)` 幂等；同一消息重复投递只一行，不同用户/宠物互不可见 | `test_memory_episodes.py::test_record_episode_is_idempotent_by_source_message`、`test_repository_contract.py::test_memory_episode_dedupes_by_source_message` |
+| I44 | 情景按 `(user_id, source_message_id, kind)` 幂等；同一消息重复投递不重复写、同消息不同类型各一行、同 kind 只留第一条；不同用户/宠物互不可见 | `test_memory_episodes.py::test_record_episodes_saves_all_kinds_and_is_idempotent`、`test_memory_episodes.py::test_record_episode_is_idempotent_by_source_message`、`test_repository_contract.py::test_memory_episode_dedupes_by_source_message_and_kind` |
 | I45 | 回忆往事必须带发生日期与来源消息 id，且只注入类型命中的情景；问句/否定/习惯不写入 | `test_api.py::test_conversation_recalls_episode_with_source_message_id`、`test_memory_episodes.py::test_episode_lines_recall_matching_event_only` |
 | I46 | `error.code` 是稳定契约：App 对已知 code 用 `agentError.*` 本地化，未知 code 才展示服务端 message；`retry_after_s` 向上取整 | `agentError.spec.ts`、`ChatView.error.spec.ts` |
 | I47 | `by_model` 与顶层用量同口径：各行 runs/token 之和等于总量，空模型归 `unknown`；未配置单价时 `cost_usd=null`（不按 0 计） | `test_admin.py::test_admin_usage_overview`、`test_admin.py::test_admin_usage_by_model_cost` |
@@ -603,6 +652,9 @@ meta        { factWatermark, builtAt }
 | I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶 | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
 | I54 | 功能开关求值确定且失败关闭：同一 `(key,user_id,channel,region,device)` 恒定；未知 key/未启用/`percent=0` 为 false；清单非空而上下文缺失为 false；存储从未读到过时全 false，配置错误不阻断启动与对话 | `test_feature_flags.py`（`stable_bucket` 确定性、`evaluate_*` 顺序、冷启动 `unavailable`） |
 | I55 | 服务端开关消费：未配置的 key 用消费点默认值（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile` 默认 true），配置后严格按 6.12.2 求值且默认值不参与；每个 run 只求值一次、在途 run 用启动快照、下一次 run 见热改；`decide` 异常/服务未注入回默认值不阻断对话；关 facts/episodes/profile 各自只跳对应召回与写入（facts 关时不重算画像）；旁路任务载荷带 `facts`/`episodes`，旧载荷缺字段按 true 兼容 | `test_server_flag_consumption.py`（`test_decide_*`、`test_facts_flag_off_*`、`test_episodes_flag_off_*`、`test_profile_flag_off_*`、`test_all_memory_flags_off_*`、`test_channel_targeting_*`、`test_hot_change_*`、`test_inflight_run_*`、`test_consumer_*`、`test_task_payload_*`） |
+| I56 | 全范围事实聚合 `GET /agent/memory/me/facts` 一次返回本人（通用 + 所有宠物）的事实且各带 `pet_id`；每范围最多 `limit` 条（1–200，默认 50）、排序同 6.1、只查本人；不改 6.1 单范围接口 | `test_memory_api.py::test_aggregate_facts_returns_general_and_all_pets_in_one_call`、`test_aggregate_facts_limit_applies_per_scope`、`test_aggregate_facts_empty_and_isolated_between_users`、`test_repository_contract.py::test_list_all_memory_facts_covers_all_scopes_sorted` |
+| I57 | 同一条消息可抽多个不同类型情景（≤5 条、同 kind 只留首条、时间锚点可继承、否定只跳过所在片段、整句问句不记）| `test_memory_episodes.py::test_extract_episodes_returns_each_distinct_kind`、`test_extract_episodes_inherits_latest_time_anchor`、`test_extract_episodes_skips_negated_fragment_only`、`test_extract_episodes_caps_at_max_per_message` |
+| I58 | 最小 OTel trace：一次 run 恰好一条根 span `agent.run`，LLM/工具调用为其子 span（`agent.llm.call` / `agent.tool.call`，父子正确）；未配 endpoint 不导出也不崩；span 只记元数据不记正文；活跃 span 内日志带 `trace_id`/`span_id` | `test_tracing.py::test_real_run_emits_root_llm_and_tool_spans`、`test_setup_tracing_default_off_is_idempotent`、`test_exporter_failure_does_not_break_chat`、`test_json_formatter_adds_trace_context_only_with_active_span` |
 
 ## 8. 验收用例（可执行）
 
@@ -611,7 +663,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 452 项：S1.62（2026-12-19，未开 DSN/Redis）449 passed + 3 skipped；只开 MySQL DSN（临时库）426 passed + 2 skipped（S1.58 历史，未复跑）；Redis 变体未复跑
+.\.venv\Scripts\python -m pytest              # 497 项：S1.67（2026-12-22，未开 DSN/Redis，本轮实测）494 passed + 3 skipped；S1.62 历史 452 项 449 passed + 3 skipped；只开 MySQL DSN（临时库）426 passed + 2 skipped（S1.58 历史，未复跑）；Redis 变体未复跑
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -656,3 +708,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.25 | 2026-12-10 | 增 6.12 通用功能开关：`GET /agent/features` 与管理员 `GET/PUT/DELETE /agent/admin/feature-flags`；按 key 的总开关、稳定百分比、渠道/地域/设备允许清单；文件/MySQL 双存储、保存即生效、TTL 收敛、读失败保留最后好值/冷启动失败关闭；新增表 `agent_feature_flag`（`v2.22`）；增 I54；验收 392 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 33 例、ruff 全绿（BACKLOG D5 第四刀 / S1.56） |
 | v1.26 | 2026-12-17 | **无接口形状变更**：增 6.12.5 客户端消费约定——App 上下文口径、响应校验、失败关闭、`app.memory_entry` 入口与路由门控、非权限边界、管理端配置页；验收 App 40 files / 272 tests + `vue-tsc -b` 0 + build 0、管理端 `vue-tsc -b` 0 + build 0、backend 392 passed + 3 skipped（未开 DSN/Redis）、`mvn test` 33 例、e2e 7 passed（BACKLOG D5 第五刀 / S1.57） |
 | v1.27 | 2026-12-17 | **无接口形状变更**：增 6.12.6 服务端消费约定——`FeatureFlagService.decide()`（未配置走消费点默认、配置后严格 6.12.2）、`SERVER_FLAGS` 登记记忆三开关（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile`，存量默认 true）、每 run 一次快照、异常回默认、召回/写入/画像注入与旁路任务载荷按开关分流（旧载荷缺字段按 true）、`run started` 日志带 `flags`；增 I55；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验）；验收 backend-agent 410 passed + 3 skipped（未开 DSN/Redis，本轮实测）、只开 MySQL DSN（临时库）426 passed + 2 skipped、共 413 项、`mvn test` 33 例、`ruff` 全绿（BACKLOG D5 第六刀 / S1.58） |
+| v1.28 | 2026-12-22 | 增 6.1.2 全范围事实聚合 `GET /agent/memory/me/facts`（默认 50、1–200、每范围上限、带 `pet_id`、只查本人）；6.1.1 情景改为同消息可多事件（切片逐段、同 kind 只留首条、≤5 条、时间锚点继承、否定只跳所在片段、幂等键 `(user_id, source_message_id, kind)`、迁移 v2.23）；增 6.13 最小 OTel trace（4 个 `PET_AGENT_OTEL_*` 配置、`agent.run`/`agent.llm.call`/`agent.tool.call`、日志 `trace_id`/`span_id`、默认不导出、不记正文）；增 I56–I58；验收 494 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 34 例、`ruff` 全绿、App 40 files / 277 tests + `vue-tsc -b` 0 + build 0（BACKLOG B7 · C1 · B5 / S1.67） |

@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 11 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；D11 管理端无障碍已交付两刀（S1.63、S1.64–S1.66）；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 11 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；D11 管理端无障碍已交付两刀（S1.63、S1.64–S1.66）；B5/B7/C1 已由 S1.67 收尾（最小 trace / 全范围聚合 / 同消息多事件）；P3 含待真机读屏验收的 D10），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.27 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭/服务端消费 `decide` 与记忆三开关分流）的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.28 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）、全范围记忆事实聚合（`/agent/memory/me/facts`）、同消息多情景（I44 三元幂等键）、最小 OpenTelemetry trace（6.13）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭/服务端消费 `decide` 与记忆三开关分流）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -117,6 +117,7 @@
 | [plans/2026-12-21-s1.64-admin-a11y-detail.md](plans/2026-12-21-s1.64-admin-a11y-detail.md) | S1.64 管理端无障碍带参详情：6 条带参路由纳入真实 AX 审计 + 编辑页上传/单选键盘化 + 会话详情 | 已完成 |
 | [plans/2026-12-21-s1.65-admin-a11y-dialog.md](plans/2026-12-21-s1.65-admin-a11y-dialog.md) | S1.65 管理端无障碍弹窗抽屉：可访问名、初始焦点、Tab 圈闭、Esc 回焦、表单错误播报 + 健康图表摘要 | 已完成 |
 | [plans/2026-12-21-s1.66-admin-a11y-keyboard.md](plans/2026-12-21-s1.66-admin-a11y-keyboard.md) | S1.66 管理端无障碍键盘化与图表替代文本：拉伸链接、作者筛选 button、radio 键盘化、Dashboard/Graph 数据摘要 | 已完成 |
+| [plans/2026-12-22-s1.67-memory-trace.md](plans/2026-12-22-s1.67-memory-trace.md) | S1.67 夜间维护三刀：B7 记忆全范围聚合接口 + App 单请求加载 / C1 同消息多事件（唯一键升 v2.23） / B5 最小 OpenTelemetry trace | 已完成 |
 
 ### REPORT
 
@@ -189,6 +190,7 @@
 | [reports/2026-12-21-s1.64-admin-a11y-detail.md](reports/2026-12-21-s1.64-admin-a11y-detail.md) | S1.64 管理端无障碍 6 个带参详情路由 | `admin-a11y-detail` 4 例 + 原审计 3 例 = 7 passed (1.2m)；6 view 修复 + `UploadTrigger`；vue-tsc 0 + build 0；真机 4 图 |
 | [reports/2026-12-21-s1.65-admin-a11y-dialog.md](reports/2026-12-21-s1.65-admin-a11y-dialog.md) | S1.65 管理端无障碍弹窗 / 抽屉与焦点圈闭 | 5 view + `useModalA11y`；`admin-a11y-dialog` 6 passed (47.6s)、原审计 3 passed (42.0s)；vue-tsc 0 + build 0；真机 1 图 |
 | [reports/2026-12-21-s1.66-admin-a11y-keyboard.md](reports/2026-12-21-s1.66-admin-a11y-keyboard.md) | S1.66 管理端无障碍键盘化与图表替代文本 | 7 view + `UploadTrigger`；`admin-a11y-keyboard` 7 passed (34.4s)、原审计 3 passed (41.2s)；vue-tsc 0 + build 0；真机 3 图 |
+| [reports/2026-12-22-s1.67-memory-trace.md](reports/2026-12-22-s1.67-memory-trace.md) | S1.67 夜间维护三刀：B7 记忆全范围聚合 + App 单请求 / C1 同消息多事件 / B5 最小 OTel trace | pytest 494 passed + 3 skipped · ruff 全绿 · mvn 34 · App 277 tests + vue-tsc 0 + build 0 · 真机 7 图 |
 
 ## 3. 新增文档怎么起头
 

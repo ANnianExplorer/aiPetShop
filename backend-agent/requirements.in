@@ -12,3 +12,6 @@ aiomysql>=0.2
 # 文档问答（RAG）：PDF 解析 + multipart 上传
 pypdf>=7.0
 python-multipart>=0.0.9
+# 可观测（S1.67 B5）：最小 OpenTelemetry trace + OTLP/HTTP 导出（精确 pin，见 requirements.txt）
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2

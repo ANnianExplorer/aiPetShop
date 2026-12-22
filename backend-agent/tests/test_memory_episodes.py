@@ -1,4 +1,4 @@
-"""C1 第一刀：情景记忆的抽取、幂等、召回与隔离。
+"""C1 第一刀 + 第二刀：情景记忆的抽取（单/多事件）、幂等、召回与隔离。
 
 这里只测规则与服务层；HTTP 形状在 `test_memory_api.py`，跨轮注入在 `test_api.py`。
 """
@@ -10,7 +10,9 @@ from datetime import datetime
 from app.domain.models import MemoryEpisode
 from app.memory.episodes import (
     EPISODE_KINDS,
+    MAX_EPISODES_PER_MESSAGE,
     extract_episode,
+    extract_episodes,
     format_episode_line,
     label_of_kind,
     score_episode,
@@ -69,6 +71,194 @@ def test_unknown_event_is_not_an_episode() -> None:
     assert extract_episode("昨天带它去公园了", now=NOW) is None
 
 
+# ---------------------------------------------------------------- C1 第二刀：一条消息多事件
+
+
+def test_extract_episodes_returns_each_distinct_kind() -> None:
+    events = extract_episodes("今天给年糕洗了澡，还剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert [event.label for event in events] == ["洗澡", "剪指甲"]
+    assert [event.summary for event in events] == ["今天给年糕洗了澡", "还剪了指甲"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.time_word for event in events] == ["今天", "今天"]
+
+
+def test_extract_episodes_splits_on_clause_punctuation_and_newline() -> None:
+    events = extract_episodes("昨天吐了；还拉稀了\n今天洗澡了", now=NOW)
+    assert [event.kind for event in events] == ["vomit", "diarrhea", "bath"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.time_word for event in events] == ["昨天", "昨天", "今天"]
+
+
+def test_extract_episodes_splits_on_conjunctions_without_punctuation() -> None:
+    events = extract_episodes("今天洗了澡然后驱虫了", now=NOW)
+    assert [event.kind for event in events] == ["bath", "deworm"]
+    assert [event.summary for event in events] == ["今天洗了澡", "然后驱虫了"]
+
+    events = extract_episodes("今天给年糕洗了澡还剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert [event.summary for event in events] == ["今天给年糕洗了澡", "还剪了指甲"]
+
+    # 「也」后面也是独立事件时照样切；后段无时间词就继承前段的「昨天」。
+    events = extract_episodes("昨天洗澡了也剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-18 00:00:00",
+    ]
+
+
+def test_extract_episodes_keeps_event_noun_before_conjunction() -> None:
+    # 「事件名词 + 连词 + 动词」切开会把完成体「了」丢给右段，整条没有时间词时
+    # 左段会因缺完成体被跳过、右段又没有类型：这类句子必须保持旧版整句行为。
+    events = extract_episodes("体检也做了", now=NOW)
+    assert [(event.kind, event.occurred_at, event.summary) for event in events] == [
+        ("checkup", "2026-11-19 00:00:00", "体检也做了")
+    ]
+    assert [event.kind for event in extract_episodes("疫苗又打了", now=NOW)] == ["vaccine"]
+    # 右侧虽无事件类型但带否定时仍切：否定只跳后段，前段的正事件保留。
+    events = extract_episodes("今天洗澡了但没洗干净", now=NOW)
+    assert [(event.kind, event.summary) for event in events] == [("bath", "今天洗澡了")]
+
+
+def test_extract_episodes_inherits_latest_time_anchor() -> None:
+    events = extract_episodes("昨天带它去体检了，今天又吐了，还拉稀了", now=NOW)
+    assert [event.kind for event in events] == ["checkup", "vomit", "diarrhea"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.time_word for event in events] == ["昨天", "今天", "今天"]
+
+
+def test_extract_episodes_anchor_survives_negated_or_unmatched_fragments() -> None:
+    # 被否定的片段不产出情景，但它识别到的时间仍是后续片段的锚点。
+    events = extract_episodes("昨天没洗澡，只剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["nails"]
+    assert events[0].occurred_at == "2026-11-18 00:00:00"
+    assert events[0].time_word == "昨天"
+
+    # 未命中类型但带时间词的片段也推进锚点；后面的「还洗了澡」继承「今天」。
+    events = extract_episodes("昨天带它去公园了，今天剪了指甲，还洗了澡", now=NOW)
+    assert [event.kind for event in events] == ["nails", "bath"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+
+    # 一个片段命中多个类型时仍按 EPISODE_KINDS 顺序只取第一个。
+    assert extract_episodes("今天洗澡了还剪了指甲", now=NOW)[0].kind == "bath"
+
+
+def test_extract_episodes_skips_negated_fragment_only() -> None:
+    events = extract_episodes("今天给年糕洗了澡，但是没剪指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath"]
+    assert len(events) == 1
+
+    events = extract_episodes("今天没洗澡，还剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["nails"]
+
+    # 「了」不能把否定片段并进前段：前段的洗澡仍要记，后段的驱虫被跳过。
+    events = extract_episodes("今天洗澡了还没驱虫", now=NOW)
+    assert [event.kind for event in events] == ["bath"]
+    assert events[0].summary == "今天洗澡了"
+
+
+def test_extract_episodes_whole_question_or_blank_returns_empty() -> None:
+    assert extract_episodes("今天洗澡了，还剪了指甲吗？", now=NOW) == []
+    assert extract_episodes("今天洗澡了吗", now=NOW) == []
+    assert extract_episodes("  ", now=NOW) == []
+    assert extract_episodes("", now=NOW) == []
+
+
+def test_extract_episodes_dedupes_same_kind_and_keeps_first() -> None:
+    events = extract_episodes("昨天洗澡了，今天又洗澡了，还剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert events[0].summary == "昨天洗澡了"
+    assert events[0].occurred_at == "2026-11-18 00:00:00"
+    assert events[1].occurred_at == "2026-11-19 00:00:00"
+
+
+def test_extract_episodes_without_time_requires_completion_or_inherits_anchor() -> None:
+    # 无时间词、无完成体 → 不记（旧规则）
+    assert extract_episodes("它洗澡特别乖", now=NOW) == []
+    # 无时间词、有完成体 → 默认今天
+    events = extract_episodes("刚给豆豆洗了澡", now=NOW)
+    assert [(event.kind, event.occurred_at) for event in events] == [
+        ("bath", "2026-11-19 00:00:00")
+    ]
+    # 前一段有时间锚点时，后一段没有时间词/完成体也继承今天
+    events = extract_episodes("今天洗了澡还剪指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert events[1].occurred_at == "2026-11-19 00:00:00"
+    # 整条没有时间词：每段各凭完成体标记（「刚」/「了」）记，默认今天；
+    # 默认今天不设锚点，后段「还剪指甲」没有完成体标记所以不记
+    events = extract_episodes("刚洗了澡还剪了指甲", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.kind for event in extract_episodes("刚洗了澡还剪指甲", now=NOW)] == ["bath"]
+
+
+def test_extract_episodes_caps_at_max_per_message() -> None:
+    text = "今天洗澡了，还剪了指甲，还驱虫了，还打疫苗了，还体检了，还绝育了"
+    events = extract_episodes(text, now=NOW)
+    assert MAX_EPISODES_PER_MESSAGE == 5
+    assert [event.kind for event in events] == [
+        "bath",
+        "nails",
+        "deworm",
+        "vaccine",
+        "checkup",
+    ]
+    assert all(event.occurred_at == "2026-11-19 00:00:00" for event in events)
+
+
+def test_extract_episodes_normalizes_whitespace_and_truncates_summary() -> None:
+    events = extract_episodes("  今天   洗澡了，\n 还剪了指甲  ", now=NOW)
+    assert [event.summary for event in events] == ["今天 洗澡了", "还剪了指甲"]
+
+    long_tail = "还剪了指甲" + "啊" * 300
+    events = extract_episodes(f"今天洗澡了，{long_tail}", now=NOW)
+    assert [event.kind for event in events] == ["bath", "nails"]
+    assert len(events[1].summary) == 180
+    assert events[1].summary == long_tail[:180]
+
+
+def test_extract_episodes_does_not_split_protected_haiyou() -> None:
+    # 「还有」不是并列连词：不切分，整条只按 EPISODE_KINDS 顺序取第一个命中。
+    events = extract_episodes("今天洗澡了还有驱虫", now=NOW)
+    assert [event.kind for event in events] == ["bath"]
+    assert events[0].summary == "今天洗澡了还有驱虫"
+
+
+def test_extract_episode_is_first_candidate_compat_wrapper() -> None:
+    texts = (
+        "上周给豆豆洗澡了",
+        "今天给年糕洗了澡，还剪了指甲",
+        "上次洗澡是什么时候？",
+        "今天没洗澡",
+        "   ",
+    )
+    for text in texts:
+        events = extract_episodes(text, now=NOW)
+        single = extract_episode(text, now=NOW)
+        assert single == (events[0] if events else None)
+    first = extract_episode("今天给年糕洗了澡，还剪了指甲", now=NOW)
+    assert first is not None
+    assert first.kind == "bath"
+
+
 def test_label_of_kind_falls_back_to_raw_kind() -> None:
     assert label_of_kind("bath") == "洗澡"
     assert label_of_kind("unknown") == "unknown"
@@ -100,6 +290,89 @@ async def test_record_episode_skips_question() -> None:
     saved = await service.record_episode("1001", None, "上次洗澡是什么时候", now=NOW)
     assert saved is None
     assert await repo.list_memory_episodes("1001", None, 10) == []
+
+
+async def test_record_episodes_saves_all_kinds_and_is_idempotent() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    text = "今天给豆豆洗了澡，还剪了指甲"
+    first = await service.record_episodes(
+        "1001", None, text, session_id="11", message_id="9001", now=NOW
+    )
+    assert [episode.kind for episode in first] == ["bath", "nails"]
+    assert [episode.summary for episode in first] == ["今天给豆豆洗了澡", "还剪了指甲"]
+    assert all(episode.source_message_id == "9001" for episode in first)
+    assert all(episode.session_id == "11" for episode in first)
+    assert [episode.detail.get("time_word") for episode in first] == ["今天", "今天"]
+    assert len({episode.id for episode in first}) == 2
+
+    # 同消息重复投递：同 kind 命中已有行，不新增
+    second = await service.record_episodes(
+        "1001", None, text, session_id="11", message_id="9001", now=NOW
+    )
+    assert [episode.id for episode in second] == [episode.id for episode in first]
+    episodes = await repo.list_memory_episodes("1001", None, 10)
+    assert sorted(episode.kind for episode in episodes) == ["bath", "nails"]
+    assert len(episodes) == 2
+
+    # 不同消息、同类型：是两条独立情景（幂等键只在同一 source_message_id 内生效）
+    third = await service.record_episodes(
+        "1001", None, "今天又给豆豆洗了澡", session_id="12", message_id="9002", now=NOW
+    )
+    assert [episode.kind for episode in third] == ["bath"]
+    assert third[0].id not in {episode.id for episode in first}
+    episodes = await repo.list_memory_episodes("1001", None, 10)
+    assert sorted((episode.source_message_id, episode.kind) for episode in episodes) == [
+        ("9001", "bath"),
+        ("9001", "nails"),
+        ("9002", "bath"),
+    ]
+
+
+async def test_record_episodes_returns_empty_for_non_episode_message() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    assert await service.record_episodes("1001", None, "上次洗澡是什么时候", now=NOW) == []
+    assert await service.record_episodes("1001", None, "今天没洗澡", now=NOW) == []
+    assert await repo.list_memory_episodes("1001", None, 10) == []
+
+
+async def test_record_episode_compat_wrapper_returns_first_and_saves_all() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    first = await service.record_episode(
+        "1001", None, "今天给豆豆洗了澡，还剪了指甲", message_id="9001", now=NOW
+    )
+    assert first is not None
+    assert first.kind == "bath"
+    episodes = await repo.list_memory_episodes("1001", None, 10)
+    assert sorted(episode.kind for episode in episodes) == ["bath", "nails"]
+
+
+async def test_record_episodes_same_kind_dedupes_within_one_message() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    saved = await service.record_episodes(
+        "1001", None, "昨天洗澡了，今天又洗澡了，还剪了指甲", message_id="9001", now=NOW
+    )
+    assert [episode.kind for episode in saved] == ["bath", "nails"]
+    assert [episode.occurred_at for episode in saved] == [
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert len(await repo.list_memory_episodes("1001", None, 10)) == 2
+
+
+async def test_episode_lines_recall_new_kind_from_multi_episode_message() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    await service.record_episodes(
+        "1001", None, "今天给豆豆洗了澡，还剪了指甲", message_id="9001", now=NOW
+    )
+    nails_lines = await service.episode_lines("1001", None, "上次剪指甲是什么时候", now=NOW)
+    assert nails_lines == ["- 2026-11-19（剪指甲）：还剪了指甲（来源消息 9001）"]
+    bath_lines = await service.episode_lines("1001", None, "上次洗澡是什么时候", now=NOW)
+    assert bath_lines == ["- 2026-11-19（洗澡）：今天给豆豆洗了澡（来源消息 9001）"]
 
 
 async def test_episode_lines_recall_matching_event_only() -> None:

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentMemoryFact } from '@/types/agent'
+import type { AgentMemoryFact, AgentScopedMemoryFact } from '@/types/agent'
 import {
   buildMemoryExport,
+  buildMemoryExportFromAggregated,
+  buildMemoryRowsFromAggregated,
   confidenceLevel,
   filterMemoryRows,
+  groupAggregatedFacts,
   memoryExportFilename,
   mergeMemoryFacts,
 } from './memoryScope'
@@ -154,5 +157,146 @@ describe('buildMemoryExport / memoryExportFilename', () => {
         { pet_id: '5001', pet_name: '豆豆', facts: [] },
       ],
     })
+  })
+})
+
+const scopes = [
+  { petId: null, petName: '通用' },
+  { petId: '5001', petName: '豆豆' },
+  { petId: '5002', petName: '花花' },
+]
+
+function scopedFact(
+  petId: string | null,
+  overrides: Partial<AgentMemoryFact> = {},
+): AgentScopedMemoryFact {
+  return { ...fact(overrides), pet_id: petId }
+}
+
+describe('groupAggregatedFacts', () => {
+  it('按当前 scopes 归组：null 归通用，保持 scopes 顺序，未知 pet_id 忽略，空范围补空数组', () => {
+    const grouped = groupAggregatedFacts(
+      [
+        scopedFact('5002', { key: 'pet_name', value: '花花', confidence: 0.9 }),
+        scopedFact('9999', { key: 'pet_name', value: '别人家', confidence: 0.99 }),
+        scopedFact(null, { key: 'user.city', value: '杭州', confidence: 0.72 }),
+        scopedFact('5001', { key: 'allergy', value: '牛奶', confidence: 0.95 }),
+      ],
+      scopes,
+    )
+
+    expect(grouped.map(item => item.scope.petId)).toEqual([null, '5001', '5002'])
+    expect(grouped.map(item => item.facts.map(f => f.value))).toEqual([['杭州'], ['牛奶'], ['花花']])
+    // 归组后的事实不再带 pet_id
+    expect(grouped[1].facts[0]).toEqual(fact({ key: 'allergy', value: '牛奶', confidence: 0.95 }))
+    expect('pet_id' in grouped[1].facts[0]).toBe(false)
+
+    const withEmpty = groupAggregatedFacts(
+      [scopedFact('5001', { key: 'allergy' })],
+      [...scopes, { petId: '5003', petName: '团子' }],
+    )
+    expect(withEmpty.map(item => item.facts.length)).toEqual([0, 1, 0, 0])
+  })
+})
+
+describe('buildMemoryRowsFromAggregated', () => {
+  it('复用 mergeMemoryFacts：全局置信度降序、行带范围、同范围重复取高置信度、跨范围同 key 都保留', () => {
+    const rows = buildMemoryRowsFromAggregated(
+      [
+        scopedFact(null, { id: 'g1', key: 'user.city', value: '杭州', confidence: 0.72 }),
+        scopedFact('5001', { id: 'p1', key: 'pet_name', value: '豆豆', confidence: 0.9 }),
+        scopedFact('5002', { id: 'p2', key: 'pet_name', value: '花花', confidence: 0.9 }),
+        scopedFact('5001', { id: 'p1-low', key: 'pet_name', value: '旧名字', confidence: 0.5 }),
+        scopedFact('9999', { id: 'x', key: 'pet_name', value: '别人家', confidence: 0.99 }),
+      ],
+      scopes,
+    )
+
+    expect(rows.map(row => `${row.petId ?? 'general'}:${row.value}`)).toEqual([
+      '5001:豆豆',
+      '5002:花花',
+      'general:杭州',
+    ])
+    expect(rows[0].petName).toBe('豆豆')
+    expect(rows[2].petName).toBe('通用')
+    expect('pet_id' in rows[0]).toBe(false)
+  })
+
+  it('同一范围同 key 只留置信度更高的一条（与 mergeMemoryFacts 一致），平局按 update_time DESC → key ASC', () => {
+    const rows = buildMemoryRowsFromAggregated(
+      [
+        scopedFact('5001', {
+          id: 'a',
+          key: 'beta',
+          value: '旧',
+          confidence: 0.8,
+          update_time: '2026-11-10T00:00:00',
+        }),
+        scopedFact('5001', {
+          id: 'a2',
+          key: 'beta',
+          value: '更高',
+          confidence: 0.95,
+          update_time: '2026-11-09T00:00:00',
+        }),
+        scopedFact('5001', {
+          id: 'b',
+          key: 'gamma',
+          value: '新',
+          confidence: 0.8,
+          update_time: '2026-11-17T00:00:00',
+        }),
+        scopedFact('5001', {
+          id: 'c',
+          key: 'alpha',
+          value: '同',
+          confidence: 0.8,
+          update_time: '2026-11-17T00:00:00',
+        }),
+      ],
+      scopes,
+    )
+
+    expect(rows.map(row => `${row.key}:${row.value}`)).toEqual(['beta:更高', 'alpha:同', 'gamma:新'])
+  })
+})
+
+describe('buildMemoryExportFromAggregated', () => {
+  it('用聚合事实拼 version 1 导出：scopes 顺序为 通用→宠物，未知宠物忽略，事实与列表同源（去重/排序/去 pet_id）', () => {
+    const now = new Date('2026-11-17T14:05:00.000Z')
+    const file = buildMemoryExportFromAggregated(
+      [
+        scopedFact('5002', { id: 'p2', key: 'pet_name', value: '花花', confidence: 0.9 }),
+        scopedFact(null, { id: 'g1', key: 'user.city', value: '杭州', confidence: 0.72 }),
+        scopedFact('5001', { id: 'p1', key: 'allergy', value: '牛奶', confidence: 0.95 }),
+        scopedFact('5001', { id: 'p1b', key: 'pet_name', value: '豆豆', confidence: 0.8 }),
+        scopedFact('5001', { id: 'p1-dup', key: 'allergy', value: '鸡蛋', confidence: 0.4 }),
+        scopedFact('9999', { id: 'x', key: 'pet_name', value: '别人家', confidence: 0.99 }),
+      ],
+      scopes,
+      now,
+    )
+
+    expect(file.version).toBe(1)
+    expect(file.exported_at).toBe('2026-11-17T14:05:00.000Z')
+    expect(file.scopes.map(scope => [scope.pet_id, scope.pet_name])).toEqual([
+      [null, '通用'],
+      ['5001', '豆豆'],
+      ['5002', '花花'],
+    ])
+    expect(file.scopes.map(scope => scope.facts.map(item => item.value))).toEqual([
+      ['杭州'],
+      ['牛奶', '豆豆'],
+      ['花花'],
+    ])
+    // 文件事实只含原标题字段，不带聚合接口的 pet_id
+    expect(Object.keys(file.scopes[1].facts[0]).sort()).toEqual([
+      'confidence',
+      'id',
+      'key',
+      'label',
+      'update_time',
+      'value',
+    ])
   })
 })

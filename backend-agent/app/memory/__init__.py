@@ -5,8 +5,10 @@
 
 from .episodes import (
     EPISODE_KINDS,
+    MAX_EPISODES_PER_MESSAGE,
     EpisodeCandidate,
     extract_episode,
+    extract_episodes,
     format_episode_line,
     label_of_kind,
     select_episodes,
@@ -18,6 +20,7 @@ from .service import MemoryService
 __all__ = [
     "EPISODE_KINDS",
     "FACT_LABELS",
+    "MAX_EPISODES_PER_MESSAGE",
     "Decision",
     "EpisodeCandidate",
     "MemoryCandidate",
@@ -26,6 +29,7 @@ __all__ = [
     "decide",
     "extract",
     "extract_episode",
+    "extract_episodes",
     "format_episode_line",
     "label_of",
     "label_of_kind",

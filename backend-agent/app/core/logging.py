@@ -15,6 +15,8 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from opentelemetry import trace
+
 # 请求级上下文：由中间件/运行时写入，JsonFormatter 兜底附加到每条日志
 request_id_var: ContextVar[str] = ContextVar("request_id", default="")
 user_id_var: ContextVar[str] = ContextVar("user_id", default="")
@@ -75,9 +77,27 @@ class JsonFormatter(logging.Formatter):
             value = var.get()
             if value:
                 payload[key] = value
+        _attach_trace_context(payload)
         if record.exc_info:
             payload["exc"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False, default=str)
+
+
+def _attach_trace_context(payload: dict[str, Any]) -> None:
+    """活跃 span 存在时附 `trace_id`（32 位 hex）与 `span_id`（16 位 hex）。
+
+    OTel 的当前 span 来自 contextvars：同一 run 的日志（run started/finished、tool done
+    等）只要在根 span 激活期间打印，就自动带同一个 trace_id。无活跃 span（INVALID）时
+    什么都不加，保持现有日志字段兼容；显式 ctx 里已有的同名字段优先。
+    """
+    try:
+        span_context = trace.get_current_span().get_span_context()
+    except Exception:  # tracing 绝不能把日志本身弄挂
+        return
+    if not span_context.is_valid:
+        return
+    payload.setdefault("trace_id", format(span_context.trace_id, "032x"))
+    payload.setdefault("span_id", format(span_context.span_id, "016x"))
 
 
 def configure_logging(level: str = "INFO") -> None:

@@ -97,7 +97,7 @@ PetLumina 是面向宠物主人的智能生活管理与社区平台：App 记录
 
 - 13 个用户端 Controller + 8 个管理端 Controller：认证、用户、宠物、帖子、评论、话题、关注、健康、提醒、通知、生活记录、文件上传 + 全部管理端查询 / 审核
 - 约定：`BaseResponse` 统一响应、Sa-Token 鉴权、Long→String 防精度丢失、逻辑删除、统一异常处理、验证码 / 限流、COS 上传魔数校验
-- 数据：`backend/sql/init.sql` 全量 schema（30 表）+ `seed.sql` + 增量迁移 `v2.10`…`v2.22`
+- 数据：`backend/sql/init.sql` 全量 schema（30 表）+ `seed.sql` + 增量迁移 `v2.10`…`v2.23`
 
 ### AI Agent 运行时（`backend-agent/`）
 
@@ -106,7 +106,7 @@ PetLumina 是面向宠物主人的智能生活管理与社区平台：App 记录
 - **长期记忆**：`memory_fact` 事实（三态算子）+ `memory_episode` 情景 + `profile_snapshot` 宠物画像（版本化、可 diff）
 - **文档问答**：`doc_file` / `doc_chunk`、解析（文本 / PDF / OCR / 视频抽帧）+ `search_docs`，引用 `citation.kind=doc` 可回跳
 - **韧性**：用户级配额（429 + `Retry-After`）、幂等键、LLM / 后端双熔断（可跨副本共享）、旁路 TaskQueue（内存 / Redis）+ 退避重试 / 死信重放 / 启动补偿
-- **可观测**：单行 JSON 日志 + `x-request-id`、`/readyz` 四检、`/metrics` 8 组指标
+- **可观测**：单行 JSON 日志 + `x-request-id`、`/readyz` 四检、`/metrics` 8 组指标 + 可选 OTLP trace（一次 run 一条 `agent.run`，LLM / 工具调用为子 span，日志带 `trace_id` / `span_id`；`PET_AGENT_OTEL_ENDPOINT` 为空默认不导出）
 - **契约**：SSE 五事件（route / tool / delta / done / error）+ `id:` 游标续传；`follow=1` 挂到终态，App 断线自动重连
 - **配置**：功能开关（key / 百分比 / 渠道 / 地域 / 设备，管理端热配置，App 门控 + 服务端 `decide()`）；提示词版本化 + 灰度 + 热配置；管理端统一模型配置
 
@@ -136,8 +136,8 @@ cp .env.example .env      # 填 LLM key 与后端地址；不配 key 则只有 /
 ```
 
 - **种子账号**：管理员 `13800000001 / 123456`；普通用户 `13800000002 ~ 13800000007 / 123456`
-- **Agent 关键环境变量**（一律 `PET_AGENT_` 前缀，全量见 `backend-agent/README.md`）：`LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`（默认 `deepseek-chat`）、`BACKEND_BASE_URL`（默认 `http://localhost:8080/api/v1`）、`REPO_BACKEND=memory|mysql`、`EVENT_BACKEND` / `RATE_LIMIT_BACKEND` / `TASK_BACKEND`（生产切 `redis`）、`ENV=dev|prod`
-- **已有库升级**：按版本顺序跑 `sql/v2.10-agent.sql` … `sql/v2.22-agent-feature-flag.sql`（全新库不用）；`v2.21` 会重建 5 张历史表统一 collation，先备份
+- **Agent 关键环境变量**（一律 `PET_AGENT_` 前缀，全量见 `backend-agent/README.md`）：`LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`（默认 `deepseek-chat`）、`BACKEND_BASE_URL`（默认 `http://localhost:8080/api/v1`）、`REPO_BACKEND=memory|mysql`、`EVENT_BACKEND` / `RATE_LIMIT_BACKEND` / `TASK_BACKEND`（生产切 `redis`）、`ENV=dev|prod`、`OTEL_ENDPOINT` / `OTEL_SERVICE_NAME` / `OTEL_HEADERS` / `OTEL_SAMPLE_RATIO`（可选 trace，默认不导出）
+- **已有库升级**：按版本顺序跑 `sql/v2.10-agent.sql` … `sql/v2.23-agent-episode-multi.sql`（全新库不用）；`v2.21` 会重建 5 张历史表统一 collation，先备份；`v2.23` 把 `memory_episode` 唯一键从 `(user_id, source_message_id)` 升级为 `(user_id, source_message_id, kind)`，只执行一次
 - **探活**：`GET :8099/healthz`（存活）· `GET :8099/readyz`（依赖就绪 + 熔断状态）
 
 ## 项目结构
@@ -155,20 +155,20 @@ aiPetShop/
 
 ## 质量门禁
 
-| 范围 | 命令 | 最近实测（2026-12-21） |
+| 范围 | 命令 | 最近实测（2026-12-22） |
 |---|---|---|
-| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **449 passed + 3 skipped**（未设 MySQL DSN / Redis；`ruff check .` 全绿） |
+| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **494 passed + 3 skipped**（未设 MySQL DSN / Redis；`ruff check .` 全绿） |
 | Agent 评测 / 冒烟 | `python -m evals.run`、`scripts.*_smoke` | 69 条评测（routing 15 / safety 6 / memory 48）+ 9 个真进程冒烟脚本 |
-| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **272 passed** · build 0 |
+| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **277 passed** · build 0 |
 | 管理端 | `cd pet-lumina-web && npm run typecheck && npm run build` | `vue-tsc -b` 0 · build 0 |
-| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **30 passed**（2.8m，Playwright + 系统 Edge） |
-| 后端 | `cd backend && mvn test` | 33 tests，0 failures / 0 errors，BUILD SUCCESS |
+| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **30 passed**（2.8m，Playwright + 系统 Edge；2026-12-21 最近实测，本轮未复跑） |
+| 后端 | `cd backend && mvn test` | 34 tests，0 failures / 0 errors，BUILD SUCCESS |
 | 文档 | `cd backend-agent && python scripts/check_docs_consistency.py` | 7 项一致性检查通过（链接 / 索引 / 元信息 / 引用 / BACKLOG / 两份摘要） |
 
 - CI（每次 push 自动跑）：`agent-ci`（ruff + pytest + evals + 镜像构建）、`app-ci`、`web-ci`、`backend-ci`、`e2e-ci`（Playwright + msedge）、`deploy`（GitHub Pages）
 - 可选加跑：`PET_AGENT_TEST_MYSQL_DSN` → MySQL 契约变体；`PET_AGENT_TEST_REDIS_URL` → 跨副本熔断真机用例（DB 15）
 
-文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`））。
+文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件））。
 
 ## 更新日志
 
@@ -176,6 +176,7 @@ aiPetShop/
 
 ### 2026-12
 
+- **12-22 · S1.67 夜间维护三刀（B7 / C1 / B5）**：`GET /agent/memory/me/facts` 全范围聚合 + App「我的记忆」单请求（N+1 消除）；情景记忆同消息多事件（切片 / 时间锚点继承 / 否定只跳片段 / ≤5 条，唯一键升 `(user_id, source_message_id, kind)`，迁移 v2.23）；最小 OpenTelemetry trace（`agent.run` → `agent.llm.call` / `agent.tool.call`，4 个 `PET_AGENT_OTEL_*` 配置，日志带 `trace_id` / `span_id`，默认不导出）。→ B5 / B7 / C1 三处「待办」清零；pytest 494 passed + 3 skipped，App 277 tests，真机 7 图。
 - **12-21 · S1.64–S1.66 管理端无障碍第二批次**：6 个带参详情路由入真实 AX 审计；弹窗 / 抽屉可访问名、初始焦点、Tab 圈闭、Esc 回焦、表单错误播报；页面级 `div @click` 键盘化与图表数据摘要；桩补管理端 seed。→ 读屏 / 键盘用户能走完管理端详情与弹窗；修 Vite 配置被 `vite.config.js` 遮蔽导致的 e2e 偶发 reload，全量 e2e 30 passed。
 - **12-20 · S1.63 管理端无障碍第一刀**：外壳 / 路由标题 / 可访问名 + 22 条无参路由自动审计。→ 管理端无障碍有了基线和回归断言。
 - **12-19 · S1.62 e2e-ci 首跑验收**：Actions 首跑 success（3m14s）+ 文档观察项清零。→ e2e 门禁在 CI 真正落地。

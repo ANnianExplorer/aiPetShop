@@ -1,12 +1,15 @@
 /**
  * 「我的记忆」的纯函数：合并多范围事实、过滤、置信度分档、导出文件拼装。
  *
- * 为什么要多范围合并：后端 `GET /agent/memory/me` 的 `pet_id` 为空表示
- * 「不带宠物维度」的事实，**不是**该用户全部事实。想看全部只能按范围各拉一次，
- * 这里负责去重、排序和拼导出文件，UI 不写业务规则。
+ * 背景：旧接口 `GET /agent/memory/me` 的 `pet_id` 为空表示「不带宠物维度」的事实，
+ * **不是**该用户全部事实，App 只能按范围各拉一次再合并（`mergeMemoryFacts` /
+ * `buildMemoryExport` 仍保留以兼容旧调用与旧测试）。B7 聚合接口
+ * `GET /agent/memory/me/facts` 一次返回带 `pet_id` 的全部范围事实，这里新增
+ * `groupAggregatedFacts` / `buildMemoryRowsFromAggregated` /
+ * `buildMemoryExportFromAggregated`，归组后复用同一套去重、排序规则。
  */
 
-import type { AgentMemoryExport, AgentMemoryFact } from '@/types/agent'
+import type { AgentMemoryExport, AgentMemoryFact, AgentScopedMemoryFact } from '@/types/agent'
 
 /** 一个查询范围；`petId=null` 表示通用（无宠物维度） */
 export interface MemoryScope {
@@ -83,6 +86,47 @@ export function mergeMemoryFacts(results: MemoryScopeFacts[]): MemoryRow[] {
   return [...merged.values()].sort(compareRows)
 }
 
+/** 聚合接口的事实（或列表行）→ 单范围事实（去掉范围字段，行/导出都只保留原字段） */
+function toPlainFact(fact: AgentMemoryFact): AgentMemoryFact {
+  return {
+    id: fact.id,
+    key: fact.key,
+    label: fact.label,
+    value: fact.value,
+    confidence: fact.confidence,
+    update_time: fact.update_time,
+  }
+}
+
+/**
+ * 把聚合接口的 facts 按当前 scopes 归组（输出顺序与 scopes 一致，通用 → 宠物）。
+ *
+ * - `pet_id` 为 null 的归通用范围；
+ * - `pet_id` 不在当前 scopes 里（例如已删宠物、别的范围）的事实直接忽略，与旧行为一致；
+ * - 同范围同 key 的异常重复留给下游 `mergeMemoryFacts` 兜底去重。
+ */
+export function groupAggregatedFacts(
+  facts: AgentScopedMemoryFact[],
+  scopes: MemoryScope[],
+): MemoryScopeFacts[] {
+  const buckets = new Map<string | null, AgentMemoryFact[]>()
+  for (const scope of scopes) buckets.set(scope.petId, [])
+  for (const fact of facts) {
+    const bucket = buckets.get(fact.pet_id)
+    if (!bucket) continue
+    bucket.push(toPlainFact(fact))
+  }
+  return scopes.map(scope => ({ scope, facts: buckets.get(scope.petId) ?? [] }))
+}
+
+/** 聚合接口 → 列表行：按 scopes 归组后复用 `mergeMemoryFacts` 的置信度去重 + 排序。 */
+export function buildMemoryRowsFromAggregated(
+  facts: AgentScopedMemoryFact[],
+  scopes: MemoryScope[],
+): MemoryRow[] {
+  return mergeMemoryFacts(groupAggregatedFacts(facts, scopes))
+}
+
 export function filterMemoryRows(rows: MemoryRow[], filter: MemoryScopeFilter): MemoryRow[] {
   if (filter === 'all') return rows
   return rows.filter(row => row.petId === filter)
@@ -116,6 +160,31 @@ export function buildMemoryExport(
       pet_id: scope.petId,
       pet_name: scope.petName,
       facts: payload.facts ?? [],
+    })),
+  }
+}
+
+/**
+ * 用聚合接口的全量数据（App 传 limit=200）拼导出文件。
+ *
+ * 文件形状与 `buildMemoryExport` 一致（version 1，scopes 顺序 = 传入 scopes：
+ * 通用 → 各宠物），未知 pet_id 忽略；`pet_name` 只为可读性。
+ * 每个 scope 的 facts 与页面列表同源（`buildMemoryRowsFromAggregated`），因此
+ * 置信度去重、排序口径与列表完全一致，导出条数 = 页面「N 条记忆」。
+ */
+export function buildMemoryExportFromAggregated(
+  facts: AgentScopedMemoryFact[],
+  scopes: MemoryScope[],
+  now: Date,
+): MemoryExportFile {
+  const rows = buildMemoryRowsFromAggregated(facts, scopes)
+  return {
+    version: 1,
+    exported_at: now.toISOString(),
+    scopes: scopes.map(scope => ({
+      pet_id: scope.petId,
+      pet_name: scope.petName,
+      facts: rows.filter(row => row.petId === scope.petId).map(toPlainFact),
     })),
   }
 }

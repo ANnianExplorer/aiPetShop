@@ -14,6 +14,7 @@ import type {
   AgentFeatures,
   AgentMemoryExport,
   AgentMemoryFact,
+  AgentScopedMemoryFact,
   AgentMessage,
   AgentSessionPage,
   DoneEvent,
@@ -234,7 +235,8 @@ export async function uploadDocument(file: File, petId: string | null = null): P
 //
 // 契约（docs/spec/agent-runtime-api.md 6.1）：
 // `pet_id` 为空表示「不带宠物维度」的事实，不是「全部事实」；
-// 想看全部必须对「通用 + 每只宠物」各拉一次，合并规则见 utils/memoryScope.ts。
+// 单范围接口保留兼容；想一次拿全部范围用 `fetchAllMemoryFacts`（B7 聚合接口），
+// 分组/合并规则见 utils/memoryScope.ts。
 
 function memoryQuery(petId: string | null, extra: Record<string, string> = {}): string {
   const query = new URLSearchParams(extra)
@@ -253,6 +255,23 @@ export async function fetchMemoryFacts(
   })
   await assertOk(response)
   const payload = (await response.json()) as { facts?: AgentMemoryFact[] }
+  return payload.facts ?? []
+}
+
+/**
+ * 当前账号全部范围（通用 + 所有宠物）的记忆事实：一次请求拿全。
+ *
+ * 每个范围最多返回 limit 条（default 50，契约上限 200，越界由后端 422 拒绝）；
+ * 排序沿用单范围接口（confidence DESC → update_time DESC → key ASC）。
+ * 「我的记忆」页一次加载即用它；导出时用 limit=200 再拉一次全量再拼导出文件。
+ */
+export async function fetchAllMemoryFacts(limit = 50): Promise<AgentScopedMemoryFact[]> {
+  const query = new URLSearchParams({ limit: String(limit) })
+  const response = await fetch(`${agentBaseUrl()}/agent/memory/me/facts?${query}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  })
+  await assertOk(response)
+  const payload = (await response.json()) as { facts?: AgentScopedMemoryFact[] }
   return payload.facts ?? []
 }
 

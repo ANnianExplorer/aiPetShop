@@ -202,9 +202,54 @@ async def test_memory_fact_is_scoped_by_pet_and_user(repo: AgentRepository) -> N
     assert await repo.get_memory_fact("1001", "5001", "missing") is None
 
 
+async def test_list_all_memory_facts_covers_all_scopes_sorted(repo: AgentRepository) -> None:
+    """聚合查询：一次拿通用 + 所有宠物，置信度降序，且只返回本用户。"""
+    from app.domain.models import MemoryFact
+
+    user_id = _unique_id(31)
+    other_user = _unique_id(32)
+    pet_a = _unique_id(33)
+    pet_b = _unique_id(34)
+
+    await repo.upsert_memory_fact(
+        MemoryFact(id="", user_id=user_id, pet_id=None, key="user_city", value="杭州", confidence=0.8)
+    )
+    await repo.upsert_memory_fact(
+        MemoryFact(id="", user_id=user_id, pet_id=pet_a, key="pet_name", value="豆豆", confidence=0.95)
+    )
+    await repo.upsert_memory_fact(
+        MemoryFact(id="", user_id=user_id, pet_id=pet_b, key="allergy", value="花生", confidence=0.9)
+    )
+    await repo.upsert_memory_fact(
+        MemoryFact(id="", user_id=user_id, pet_id=pet_a, key="food_like", value="冻干", confidence=0.7)
+    )
+    await repo.upsert_memory_fact(
+        MemoryFact(
+            id="", user_id=other_user, pet_id=pet_a, key="pet_name", value="别人家的", confidence=0.99
+        )
+    )
+
+    facts = await repo.list_all_memory_facts(user_id)
+    # 通用与两只宠物都在同一结果里；跨范围按置信度降序（置信度各不相同，顺序确定）。
+    assert [(f.pet_id, f.key) for f in facts] == [
+        (pet_a, "pet_name"),
+        (pet_b, "allergy"),
+        (None, "user_city"),
+        (pet_a, "food_like"),
+    ]
+    assert [f.value for f in facts] == ["豆豆", "花生", "杭州", "冻干"]
+    assert all(f.user_id == user_id for f in facts)
+    assert all(f.update_time for f in facts)
+
+    assert [f.value for f in await repo.list_all_memory_facts(other_user)] == ["别人家的"]
+    assert await repo.list_all_memory_facts(_unique_id(35)) == []
+
+
 # ---------------------------------------------------------------- 情景记忆（两套实现同一套断言）
 
-async def test_memory_episode_dedupes_by_source_message(repo: AgentRepository) -> None:
+async def test_memory_episode_dedupes_by_source_message_and_kind(
+    repo: AgentRepository,
+) -> None:
     from app.domain.models import MemoryEpisode
 
     user_id = _unique_id(1)
@@ -237,7 +282,100 @@ async def test_memory_episode_dedupes_by_source_message(repo: AgentRepository) -
     assert first.id and second.id == first.id
     assert first.detail.get("time_word") == "上周"
     assert len(await repo.list_memory_episodes(user_id, pet_id)) == 1
+
+    # 同一 source_message_id、不同 kind：是两条独立的情景（新幂等键含 kind）
+    other_kind = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_id,
+            pet_id=pet_id,
+            session_id="11",
+            source_message_id=source_id,
+            kind="nails",
+            summary="还剪了指甲",
+            occurred_at="2026-11-12 00:00:00",
+        )
+    )
+    assert other_kind.id and other_kind.id != first.id
+    assert other_kind.kind == "nails"
+
+    # 同消息同 kind 再写一次仍命中已有行（nails 维度也幂等）
+    again = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_id,
+            pet_id=pet_id,
+            source_message_id=source_id,
+            kind="nails",
+            summary="还剪了指甲",
+            occurred_at="2026-11-12 00:00:00",
+        )
+    )
+    assert again.id == other_kind.id
+    listed = await repo.list_memory_episodes(user_id, pet_id)
+    assert len(listed) == 2
+    assert {episode.kind for episode in listed} == {"bath", "nails"}
+    assert all(episode.source_message_id == source_id for episode in listed)
+
     assert await repo.delete_memory_episode(user_id, pet_id, first.id) is True
+    remaining = await repo.list_memory_episodes(user_id, pet_id)
+    assert [episode.kind for episode in remaining] == ["nails"]
+    assert await repo.delete_memory_episode(user_id, pet_id, other_kind.id) is True
+    assert await repo.list_memory_episodes(user_id, pet_id) == []
+
+
+async def test_memory_episode_same_source_is_isolated_by_user(repo: AgentRepository) -> None:
+    from app.domain.models import MemoryEpisode
+
+    user_a, user_b = _unique_id(12), _unique_id(13)
+    pet_id = _unique_id(14)
+    source_id = _unique_id(15)
+    mine = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_a,
+            pet_id=pet_id,
+            source_message_id=source_id,
+            kind="bath",
+            summary="我的洗澡",
+            occurred_at="2026-11-12 00:00:00",
+        )
+    )
+    other_user = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_b,
+            pet_id=pet_id,
+            source_message_id=source_id,
+            kind="bath",
+            summary="别人的洗澡",
+            occurred_at="2026-11-13 00:00:00",
+        )
+    )
+    # 唯一键带 user_id：不同用户撞同一个 source_message_id / kind 仍是两行，互不可见。
+    assert other_user.id and other_user.id != mine.id
+    assert [episode.summary for episode in await repo.list_memory_episodes(user_a, pet_id)] == [
+        "我的洗澡"
+    ]
+    assert [episode.summary for episode in await repo.list_memory_episodes(user_b, pet_id)] == [
+        "别人的洗澡"
+    ]
+    again = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_a,
+            pet_id=pet_id,
+            source_message_id=source_id,
+            kind="bath",
+            summary="我的洗澡",
+            occurred_at="2026-11-12 00:00:00",
+        )
+    )
+    assert again.id == mine.id
+    assert len(await repo.list_memory_episodes(user_a, pet_id)) == 1
+    assert await repo.delete_memory_episode(user_a, pet_id, mine.id) is True
+    assert len(await repo.list_memory_episodes(user_b, pet_id)) == 1
+    assert await repo.delete_memory_episode(user_b, pet_id, other_user.id) is True
 
 
 async def test_memory_episode_is_scoped_and_deletable(repo: AgentRepository) -> None:

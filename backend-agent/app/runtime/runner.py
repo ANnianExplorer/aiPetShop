@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import Settings
+from ..core import tracing
 from ..core.errors import AgentError, ModelNotConfigured, RunTimeout
 from ..core.logging import log_event, run_id_var, user_id_var
 from ..core.metrics import RUNS, TOKENS, metrics
@@ -79,6 +80,8 @@ class _StreamContext:
 
     run_id: str | None = None
     replay_only: bool = False
+    # 根 span `agent.run`：`_drive` 里建出来，交给 `_drain` 在后台任务里激活
+    span: Any = None
 
 
 class AgentRunner:
@@ -145,7 +148,9 @@ class AgentRunner:
         run_id = ctx.run_id
         # 先托管、再交付首事件：客户端可能收到 route 就断（切后台），
         # 若先 yield 再 spawn，那一瞬间的断开仍会把 run 冲掉——窗口小，但不是零。
-        self._supervisor.spawn(self._drain(drive, run_id), name=f"run:{run_id}")
+        self._supervisor.spawn(
+            self._drain(drive, run_id, span=ctx.span), name=f"run:{run_id}"
+        )
         yield first
         async for event in follow_events(
             self._eventlog,
@@ -157,7 +162,9 @@ class AgentRunner:
         ):
             yield event
 
-    async def _drain(self, drive: AsyncIterator[Event], run_id: str) -> None:
+    async def _drain(
+        self, drive: AsyncIterator[Event], run_id: str, *, span: Any = None
+    ) -> None:
         """后台把运行跑完：事件由 `_record` 直接写进日志，这里只负责推进执行。
 
         绝不能在客户端断开时被取消——"运行的生命周期属于 run，不属于这条连接"。
@@ -165,8 +172,11 @@ class AgentRunner:
         run 收成 cancelled，不留 `running` 僵尸。
         """
         try:
-            async for _event in drive:
-                pass
+            # 根 span 必须在真正执行 run 的后台任务里设为 current：LLM / 工具子 span
+            # 与 run started/finished 日志的 trace 上下文都从这里继承。
+            with tracing.activate_span(span):
+                async for _event in drive:
+                    pass
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # `_drive` 已把 AgentError 转成 error 事件，这里只兜底
@@ -221,6 +231,12 @@ class AgentRunner:
         decision = classify(cmd.message)
         run_id: str | None = None
         terminal = False
+        # S1.67 B5：一次 run 一条根 span `agent.run`；成功 / 失败 / 取消都在 finally 收尾。
+        run_span: Any = None
+        outcome = "cancelled"
+        error_code: str | None = None
+        latency_ms: int | None = None
+        span_stats: dict[str, int] = {}
 
         try:
             session = await self._repo.get_or_create_session(
@@ -291,23 +307,36 @@ class AgentRunner:
             ctx.run_id = run_id
             self._gateway.reset_run(run_id)
             run_id_var.set(run_id)
-            log_event(
-                run_log,
-                logging.INFO,
-                "run started",
+            run_span = tracing.start_run_span(
+                run_id=run_id,
                 user_id=caller.user_id,
-                session_id=session.id,
+                pet_id=cmd.pet_id,
                 route=decision.route.value,
-                intent=decision.intent.value,
+                session_id=session.id,
                 channel=cmd.channel,
-                msg_chars=len(cmd.message),
-                memory_facts=len(memory_lines),
-                memory_episodes=len(episode_lines),
+                intent=decision.intent.value,
+                model=model.name,
                 prompt_version=prompt.version,
-                prompt_canary=prompt.canary,
-                prompt_bucket=prompt.bucket,
-                flags=flags,
             )
+            ctx.span = run_span
+            with tracing.activate_span(run_span):
+                log_event(
+                    run_log,
+                    logging.INFO,
+                    "run started",
+                    user_id=caller.user_id,
+                    session_id=session.id,
+                    route=decision.route.value,
+                    intent=decision.intent.value,
+                    channel=cmd.channel,
+                    msg_chars=len(cmd.message),
+                    memory_facts=len(memory_lines),
+                    memory_episodes=len(episode_lines),
+                    prompt_version=prompt.version,
+                    prompt_canary=prompt.canary,
+                    prompt_bucket=prompt.bucket,
+                    flags=flags,
+                )
 
             yield await self._record(
                 run_id,
@@ -384,12 +413,19 @@ class AgentRunner:
 
             parts: list[str] = []
             stream_usage = Usage()
-            async for chunk in model.stream(answer_messages):
-                if chunk.text:
-                    parts.append(chunk.text)
-                    yield await self._record(run_id, Event(EventType.DELTA, {"text": chunk.text}))
-                if chunk.usage is not None:
-                    stream_usage = chunk.usage
+            # 最终流式生成同样是一个 LLM 调用子 span（整段流只开一个，不是每个 delta 一个）。
+            with tracing.llm_call_span(
+                model=model.name, phase="stream", route=decision.route.value
+            ) as llm_span:
+                async for chunk in model.stream(answer_messages):
+                    if chunk.text:
+                        parts.append(chunk.text)
+                        yield await self._record(run_id, Event(EventType.DELTA, {"text": chunk.text}))
+                    if chunk.usage is not None:
+                        stream_usage = chunk.usage
+                llm_span.set_attribute("answer_chars", sum(len(part) for part in parts))
+                llm_span.set_attribute("prompt_tokens", stream_usage.prompt_tokens)
+                llm_span.set_attribute("completion_tokens", stream_usage.completion_tokens)
 
             answer = "".join(parts).strip() or FALLBACK_ANSWER
             citations = dedupe_citations(list(result.get("citations") or []))
@@ -442,6 +478,13 @@ class AgentRunner:
                 answer_chars=len(answer),
                 latency_ms=latency_ms,
             )
+            outcome = "succeeded"
+            span_stats = {
+                "steps": len(steps),
+                "citations": len(citations),
+                "prompt_tokens": usage.prompt_tokens,
+                "completion_tokens": usage.completion_tokens,
+            }
 
             await self._observe(
                 caller.user_id,
@@ -480,10 +523,14 @@ class AgentRunner:
 
         except AgentError as exc:
             terminal = True
+            outcome = "failed"
+            error_code = exc.code
             await self._finish_failed(run_id, exc, started)
             yield await self._record(run_id, Event(EventType.ERROR, exc.to_payload()))
         except Exception as exc:  # 兜底：任何未预期异常都要落一条可排查的错误
             terminal = True
+            outcome = "failed"
+            error_code = "internal_error"
             await self._finish_failed(run_id, AgentError(f"{type(exc).__name__}: {exc}"), started)
             yield await self._record(
                 run_id,
@@ -500,6 +547,16 @@ class AgentRunner:
                         int((time.perf_counter() - started) * 1000),
                         "客户端断开或任务被取消",
                     )
+            # 成功 / AgentError / 未预期异常 / 取消（含任务被 cancel）都从这里结束根 span。
+            tracing.finish_run_span(
+                run_span,
+                outcome=outcome,
+                error_code=error_code,
+                latency_ms=latency_ms
+                if latency_ms is not None
+                else int((time.perf_counter() - started) * 1000),
+                **span_stats,
+            )
 
     # ------------------------------------------------------------------ 回放
     async def _replay(self, session_id: str, run: Run) -> AsyncIterator[Event]:
@@ -660,7 +717,7 @@ class AgentRunner:
                 await self._memory.observe(user_id, pet_id, text)
         if episodes:
             with contextlib.suppress(Exception):
-                await self._memory.record_episode(
+                await self._memory.record_episodes(
                     user_id,
                     pet_id,
                     text,

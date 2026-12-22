@@ -1,9 +1,13 @@
 """情景记忆：把用户说过的「已经发生的事」抽成一段可召回的往事。
 
 边界（与事实记忆一致，测试盯着）：
-1. 只抽用户明确说过已经发生的事；问句、否定句、习惯句不抽；
-2. 一条消息最多产出一个情景，事件类型按 `EPISODE_KINDS` 的顺序取第一个命中；
-3. 发生时间只精确到日，时间部分固定 `00:00:00`；相对时间按自然日近似；
+1. 只抽用户明确说过已经发生的事；整句问句不抽，否定只跳过所在片段，习惯句不抽；
+2. 一条消息可抽出多个不同类型的情景（`extract_episodes`）：按标点/并列连词切片，
+   片段内按 `EPISODE_KINDS` 的顺序取第一个命中；同 kind 只留第一条，最多
+   `MAX_EPISODES_PER_MESSAGE` 条。`extract_episode` 是只取首条的兼容包装；
+3. 发生时间只精确到日，时间部分固定 `00:00:00`；相对时间按自然日近似；后一片段
+   没有自己的时间词时继承前面最近一次识别到的时间，整条没有时间词则沿用旧规则
+   （片段带完成体标记才记、默认今天）；
 4. 召回是确定性规则打分，不依赖向量库；召回失败不影响对话主链路。
 """
 
@@ -45,6 +49,38 @@ _ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
 _QUESTION_MARKERS = ("?", "？", "吗", "什么", "啥", "哪", "怎么", "多少", "是否", "多久")
 _NEGATION_MARKERS = ("没", "未", "不用", "不要", "不需要", "还没")
 _COMPLETION_MARKERS = ("了", "过", "刚", "已经")
+
+# 一条消息最多记 5 条情景：防「报菜名」式长消息把情景记忆灌爆。
+MAX_EPISODES_PER_MESSAGE = 5
+
+# 分句标点：先把消息切成候选片段（换行也算），再在片段内做连词细切。
+_CLAUSE_SPLIT_RE = re.compile(r"[，,。；;！!？?\n\r、…]+")
+# 并列/转折连词：只有左侧已经命中事件类型、且右侧还像一件事（命中类型或带否定）
+# 才在此切分。这样「它又吐了」「今天又吐了」「今天天气不错还给它洗了澡」不会被切坏，
+# 「体检也做了」「疫苗又打了」这类「事件名词 + 连词 + 动词」也不会把完成体切丢。
+# 「还」在「还有/还要/还能」等固定搭配里不切；但「还没/没有」不保护——它们应该
+# 作为后一片段的否定被跳过，而不是并回前段把前面的正事件也一起否定掉。
+_CONJUNCTIONS: tuple[str, ...] = (
+    "然后",
+    "接着",
+    "并且",
+    "顺便",
+    "而且",
+    "但是",
+    "可是",
+    "不过",
+    "然而",
+    "只是",
+    "还",
+    "又",
+    "但",
+    "只",
+    "也",
+)
+_CONJUNCTION_WORDS = tuple(sorted(_CONJUNCTIONS, key=len, reverse=True))
+_HAI_PROTECT_NEXT = "有要能在算得可想欠愿"
+_HAI_PROTECT_PREV = "归偿返退交奉送借"
+
 _CN_NUMBERS = {
     "一": 1,
     "二": 2,
@@ -84,29 +120,118 @@ def label_of_kind(kind: str) -> str:
     return EPISODE_KINDS.get(kind, kind)
 
 
-def extract_episode(text: str, *, now: datetime | None = None) -> EpisodeCandidate | None:
-    """从一句用户消息里抽情景；没有可记的内容返回 None。"""
-    raw = _SPACE_RE.sub(" ", (text or "")).strip()
-    if not raw or _looks_like_question(raw) or _is_negated(raw):
-        return None
-    kind = _match_kind(raw)
-    if kind is None:
-        return None
+def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeCandidate]:
+    """从一条用户消息里抽 0..N 个不同类型的情景（同 kind 只留第一条）。
 
+    切分：先按标点切成片段，再在「左侧已命中事件类型、右侧仍像事件（命中类型或带
+    否定）」的连词前细切；切不出多个片段时整条按旧规则处理（summary 也保持原文），
+    单事件消息行为与旧版一致。
+    时间：片段自带相对时间就用它并更新锚点；没有就继承最近一次识别到的时间；
+    没有可继承的锚点时沿用旧规则——片段带「了/过/刚/已经」才记、默认今天。
+    """
+    source = (text or "").strip()
+    raw = _SPACE_RE.sub(" ", source).strip()
+    if not raw or _looks_like_question(raw):
+        return []
     moment = now or datetime.now()
-    relative = _relative_date(raw, moment)
-    if relative is None and not any(marker in raw for marker in _COMPLETION_MARKERS):
-        # 没有时间词、也没有「了/过/刚/已经」：更像习惯（"它洗澡特别乖"），不记。
-        return None
-    occurred, time_word = relative or (moment.date(), "今天")
-    occurred_at = datetime.combine(occurred, datetime.min.time()).strftime("%Y-%m-%d %H:%M:%S")
-    return EpisodeCandidate(
-        kind=kind,
-        label=label_of_kind(kind),
-        summary=raw[:180],
-        occurred_at=occurred_at,
-        time_word=time_word,
-    )
+    fragments = _split_fragments(source)
+    if len(fragments) <= 1:
+        fragments = [raw]
+
+    candidates: list[EpisodeCandidate] = []
+    seen: set[str] = set()
+    anchor: tuple[date, str] | None = None
+    for fragment in fragments:
+        relative = _relative_date(fragment, moment)
+        if relative is not None:
+            # 任一前序片段（哪怕没命中类型或被否定）识别到时间，都作为后续片段的锚点：
+            # 「昨天没洗澡，只剪了指甲」里的剪指甲也应落在昨天。
+            anchor = relative
+        kind = _match_kind(fragment)
+        if kind is None or _is_negated(fragment) or kind in seen:
+            continue
+        if relative is None:
+            relative = anchor
+        if relative is None and not any(marker in fragment for marker in _COMPLETION_MARKERS):
+            # 没有时间词、也没有可继承的锚点：更像习惯（"它洗澡特别乖"），不记。
+            continue
+        occurred, time_word = relative or (moment.date(), "今天")
+        occurred_at = datetime.combine(occurred, datetime.min.time()).strftime("%Y-%m-%d %H:%M:%S")
+        candidates.append(
+            EpisodeCandidate(
+                kind=kind,
+                label=label_of_kind(kind),
+                summary=fragment[:180],
+                occurred_at=occurred_at,
+                time_word=time_word,
+            )
+        )
+        seen.add(kind)
+        if len(candidates) >= MAX_EPISODES_PER_MESSAGE:
+            break
+    return candidates
+
+
+def extract_episode(text: str, *, now: datetime | None = None) -> EpisodeCandidate | None:
+    """单事件兼容包装：返回 `extract_episodes` 的首条；没有可记的内容返回 None。"""
+    candidates = extract_episodes(text, now=now)
+    return candidates[0] if candidates else None
+
+
+def _split_fragments(source: str) -> list[str]:
+    """按标点与并列/转折连词把消息切成候选片段（保留原词，只去首尾空白）。"""
+    fragments: list[str] = []
+    for chunk in _CLAUSE_SPLIT_RE.split(source):
+        chunk = _SPACE_RE.sub(" ", chunk).strip()
+        if chunk:
+            fragments.extend(_split_conjunctions(chunk))
+    return fragments
+
+
+def _split_conjunctions(chunk: str) -> list[str]:
+    """在左侧已命中事件类型、右侧仍像事件（命中类型或带否定）的连词前切。
+
+    连词留在后一片段里（如「还剪了指甲」）；右侧既无类型又无否定时不切，避免把
+    「体检也做了」切成「体检」+「也做了」而丢掉完成体「了」。
+    """
+    parts: list[str] = []
+    start = 0
+    index = 0
+    while index < len(chunk):
+        word = next((item for item in _CONJUNCTION_WORDS if chunk.startswith(item, index)), None)
+        if word is not None:
+            if (
+                _can_split_before(chunk, index, word)
+                and _match_kind(chunk[start:index]) is not None
+                and (_match_kind(chunk[index:]) is not None or _is_negated(chunk[index:]))
+            ):
+                left = chunk[start:index].strip()
+                if left:
+                    parts.append(left)
+                    start = index
+            index += len(word)
+            continue
+        index += 1
+    tail = chunk[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _can_split_before(chunk: str, index: int, word: str) -> bool:
+    """「还/但」作固定搭配的一部分时不是连词，不切（如「还有」「不但」）。"""
+    if word == "还":
+        nxt = chunk[index + 1 : index + 2]
+        prev = chunk[index - 1 : index] if index > 0 else ""
+        if nxt and nxt in _HAI_PROTECT_NEXT:
+            return False
+        if prev and prev in _HAI_PROTECT_PREV:
+            return False
+    if word == "但":
+        prev = chunk[index - 1 : index] if index > 0 else ""
+        if prev and prev in "不非":
+            return False
+    return True
 
 
 def score_episode(
@@ -159,9 +284,22 @@ def _is_negated(text: str) -> bool:
     return any(marker in text for marker in _NEGATION_MARKERS)
 
 
+def _alias_hit(text: str, alias: str) -> bool:
+    """别名命中；允许在首字后插入一个「了」（剪指甲 / 剪了指甲、剃毛 / 剃了毛）。
+
+    旧别名表只收「剪指甲」不收「剪了指甲」，导致「还剪了指甲」这类最常见的
+    完成体说法命中不了 nails；这里统一兜住，`_match_kind` 与 `_kind_hit` 共用。
+    """
+    if alias in text:
+        return True
+    if len(alias) < 2 or "了" in alias or "过" in alias:
+        return False
+    return f"{alias[0]}了{alias[1:]}" in text
+
+
 def _match_kind(text: str) -> str | None:
     for kind, aliases in _ALIASES:
-        if any(alias in text for alias in aliases):
+        if any(_alias_hit(text, alias) for alias in aliases):
             return kind
     return None
 
@@ -210,7 +348,7 @@ def _kind_hit(question: str, episode: MemoryEpisode) -> bool:
     if label_of_kind(episode.kind) in question:
         return True
     for kind, aliases in _ALIASES:
-        if kind == episode.kind and any(alias in question for alias in aliases):
+        if kind == episode.kind and any(_alias_hit(question, alias) for alias in aliases):
             return True
     return False
 

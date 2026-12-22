@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from ..core import tracing
 from ..core.errors import BudgetExceeded
 from ..domain.models import Citation, Route, Step, StepKind, StepStatus, ToolResult
 from ..domain.router import classify
@@ -85,7 +86,18 @@ def make_nodes(
     async def agent_node(state: AgentState) -> dict[str, Any]:
         started = time.perf_counter()
         messages = list(state["messages"])
-        reply = await model.complete(messages, gateway.schemas_for(state["channel"]))
+        route = state.get("route")
+        # 每次「模型决策」一个 agent.llm.call 子 span（不是每个 chunk 一个）；只记元数据。
+        with tracing.llm_call_span(
+            model=model.name,
+            phase="complete",
+            route=route.value if hasattr(route, "value") else route,
+        ) as llm_span:
+            reply = await model.complete(messages, gateway.schemas_for(state["channel"]))
+            llm_span.set_attribute("tool_calls", len(reply.tool_calls))
+            if reply.usage.prompt_tokens or reply.usage.completion_tokens:
+                llm_span.set_attribute("prompt_tokens", reply.usage.prompt_tokens)
+                llm_span.set_attribute("completion_tokens", reply.usage.completion_tokens)
 
         spent = (
             int(state.get("prompt_tokens") or 0)

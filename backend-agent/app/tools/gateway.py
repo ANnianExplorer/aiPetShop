@@ -22,6 +22,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ..core import tracing
 from ..core.errors import AgentError
 from ..core.logging import log_event
 from ..core.metrics import TOOL_CALLS, metrics
@@ -99,6 +100,25 @@ class ToolGateway:
 
     # ---------------------------------------------------------------- 执行
     async def invoke(
+        self,
+        name: str,
+        raw_args: Mapping[str, Any],
+        ctx: ToolContext,
+        channel: str = "app",
+    ) -> ToolResult:
+        """`agent.tool.call` 子 span 包住一次网关调用（含策略拒绝 / 预算 / 参数错误）。"""
+        with tracing.tool_call_span(tool=name, run_id=ctx.run_id, channel=channel) as span:
+            result = await self._invoke(name, raw_args, ctx, channel)
+            tracing.mark_tool_span(
+                span,
+                ok=result.ok,
+                error_code=result.code,
+                args_digest=_digest(raw_args),
+                latency_ms=result.latency_ms,
+            )
+            return result
+
+    async def _invoke(
         self,
         name: str,
         raw_args: Mapping[str, Any],

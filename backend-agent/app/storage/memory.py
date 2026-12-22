@@ -40,7 +40,7 @@ class InMemoryRepository:
         self._tool_calls: list[dict[str, Any]] = []
         self._audit_ids: set[str] = set()
         self._facts: dict[tuple[str, str, str], MemoryFact] = {}
-        # 情景记忆：id -> episode；幂等索引模拟 (user_id, source_message_id) 唯一键
+        # 情景记忆：id -> episode；幂等索引模拟 (user_id, source_message_id, kind) 唯一键
         self._episodes: dict[str, MemoryEpisode] = {}
         # 幂等键索引：(session_id, key) -> run_id，模拟库上的唯一键
         self._idem: dict[tuple[str, str], str] = {}
@@ -319,8 +319,12 @@ class InMemoryRepository:
             for (uid, pid, _key), f in self._facts.items()
             if uid == user_id and pid == (pet_id or "")
         ]
-        items.sort(key=lambda f: (f.confidence, f.update_time or ""), reverse=True)
-        return items[:limit]
+        return _sort_memory_facts(items)[:limit]
+
+    async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
+        """该用户全部范围（通用 + 所有宠物）的事实，一次遍历；排序同单范围。"""
+        items = [f for (uid, _pid, _key), f in self._facts.items() if uid == user_id]
+        return _sort_memory_facts(items)
 
     # ------------------------------------------------------------ 情景记忆
     async def add_memory_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
@@ -329,6 +333,7 @@ class InMemoryRepository:
                 if (
                     existing.user_id == episode.user_id
                     and existing.source_message_id == episode.source_message_id
+                    and existing.kind == episode.kind
                 ):
                     return existing
         if not episode.id:
@@ -582,3 +587,10 @@ def _now() -> str:
     # 微秒精度：内存实现没有数据库的 NOW()，同一秒内多次写入必须可区分，
     # 否则「画像是否过期」「同秒会话排序」这类比较会失真。
     return datetime.now().strftime(_TIME_FMT)
+
+
+def _sort_memory_facts(items: list[MemoryFact]) -> list[MemoryFact]:
+    """稳定排序：confidence DESC → update_time DESC（空值最后）→ key ASC → pet_id ASC。"""
+    items.sort(key=lambda f: (f.key, f.pet_id or ""))
+    items.sort(key=lambda f: (f.confidence, f.update_time or ""), reverse=True)
+    return items

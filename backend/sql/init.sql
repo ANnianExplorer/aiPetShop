@@ -1,12 +1,12 @@
 -- ============================================================
--- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.22）
+-- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.23）
 -- 用法: mysql -u root -p < backend/sql/init.sql
 --
 -- 约定：
 --   1. 本文件 = 全新环境的完整 schema，跑完即得当前版本（30 张表）。
 --   2. 已有库不要用本文件做升级：CREATE TABLE IF NOT EXISTS 不会补列。
 --      升级请按版本顺序执行 backend/sql/v2.*.sql。
---   3. v2.10–v2.22 迁移脚本保留，用于已有环境升级与历史追溯。
+--   3. v2.10–v2.23 迁移脚本保留，用于已有环境升级与历史追溯。
 --   4. 种子敏感词随表写入（INSERT IGNORE），重复执行不会重复插入。
 -- ============================================================
 
@@ -370,6 +370,7 @@ CREATE TABLE IF NOT EXISTS `memory_fact` (
 
 -- 情景记忆：一次值得记住的事件（不参与精确问答，用于"上次那件事"类回忆）
 -- kind / source_message_id 是 v2.19 补的事件类型与来源消息
+-- v2.23 起幂等键升级为 (user_id, source_message_id, kind)：同一条消息可记多个不同类型的情景
 CREATE TABLE IF NOT EXISTS `memory_episode` (
     `id` BIGINT NOT NULL COMMENT '情景ID(雪花)',
     `user_id` BIGINT NOT NULL COMMENT '所属用户ID',
@@ -384,7 +385,7 @@ CREATE TABLE IF NOT EXISTS `memory_episode` (
     `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_source_message` (`user_id`, `source_message_id`),
+    UNIQUE KEY `uk_source_message_kind` (`user_id`, `source_message_id`, `kind`),
     KEY `idx_user_occurred` (`user_id`, `pet_id`, `occurred_at`),
     KEY `idx_session` (`session_id`),
     KEY `idx_user_kind` (`user_id`, `pet_id`, `kind`)

@@ -4,15 +4,15 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/stores/user'
-import { deleteMemoryFact, exportMemory, fetchMemoryFacts, AgentRequestError } from '@/api/agent'
+import { deleteMemoryFact, fetchAllMemoryFacts, AgentRequestError } from '@/api/agent'
 import { translateAgentError } from '@/utils/agentError'
 import { downloadTextFile } from '@/utils/download'
 import {
-  buildMemoryExport,
+  buildMemoryExportFromAggregated,
+  buildMemoryRowsFromAggregated,
   confidenceLevel,
   filterMemoryRows,
   memoryExportFilename,
-  mergeMemoryFacts,
   type MemoryRow,
   type MemoryScope,
 } from '@/utils/memoryScope'
@@ -22,7 +22,7 @@ const { t } = useI18n()
 const { showToast } = useToast()
 const userStore = useUserStore()
 
-/** 查询范围：通用 + 每只宠物（后端 pet_id 为空不是「全部」，只能逐个拉） */
+/** 展示范围：通用 + 每只宠物；一次聚合接口拉全范围后，按这些 scopes 归组 */
 const scopes = computed<MemoryScope[]>(() => [
   { petId: null, petName: t('memory.scopeGeneral') },
   ...userStore.pets.map(pet => ({ petId: pet.id, petName: pet.name })),
@@ -37,7 +37,6 @@ interface ScopeChip {
 const rows = ref<MemoryRow[]>([])
 const loading = ref(true)
 const loadError = ref('')
-const failedScopes = ref(0)
 const activeFilter = ref<string | null>('all')
 const pendingDelete = ref<MemoryRow | null>(null)
 const deleting = ref(false)
@@ -66,14 +65,6 @@ const visibleRows = computed(() => filterMemoryRows(rows.value, activeFilter.val
 
 function scopeKey(petId: string | null): string {
   return petId ?? 'general'
-}
-
-function isFulfilled<T>(result: PromiseSettledResult<T>): result is PromiseFulfilledResult<T> {
-  return result.status === 'fulfilled'
-}
-
-function isRejected(result: PromiseSettledResult<unknown>): result is PromiseRejectedResult {
-  return result.status === 'rejected'
 }
 
 function reasonText(reason: unknown): string {
@@ -117,20 +108,17 @@ function goBack() {
 async function loadMemory() {
   loading.value = true
   loadError.value = ''
-  failedScopes.value = 0
-  const settled = await Promise.allSettled(
-    scopes.value.map(async scope => ({ scope, facts: await fetchMemoryFacts(scope.petId) })),
-  )
-  const fulfilled = settled.filter(isFulfilled).map(result => result.value)
-  const rejected = settled.filter(isRejected)
-  failedScopes.value = rejected.length
-  if (fulfilled.length === 0) {
+  try {
+    // 一次请求拿全范围（通用 + 所有宠物）；未知/已删宠物的范围由归组函数忽略。
+    const facts = await fetchAllMemoryFacts(50)
+    rows.value = buildMemoryRowsFromAggregated(facts, scopes.value)
+  } catch (error) {
+    // 单请求语义下没有「部分分组失败」：整体失败就清空并展示错误态 + 重试。
     rows.value = []
-    loadError.value = reasonText(rejected[0]?.reason)
-  } else {
-    rows.value = mergeMemoryFacts(fulfilled)
+    loadError.value = reasonText(error)
+  } finally {
+    loading.value = false
   }
-  loading.value = false
 }
 
 function askDelete(row: MemoryRow) {
@@ -161,21 +149,13 @@ async function handleExport() {
   if (exporting.value || loading.value) return
   exporting.value = true
   try {
-    const settled = await Promise.allSettled(
-      scopes.value.map(async scope => ({ scope, payload: await exportMemory(scope.petId) })),
-    )
-    const fulfilled = settled.filter(isFulfilled).map(result => result.value)
-    if (fulfilled.length === 0) {
-      showToast(t('memory.exportFailed'), 'error')
-      return
-    }
+    // 导出走同一个聚合接口，limit=200 拿每范围全量；scopes 顺序仍是 通用 → 宠物。
+    const facts = await fetchAllMemoryFacts(200)
     const now = new Date()
-    const file = buildMemoryExport(fulfilled, now)
+    const file = buildMemoryExportFromAggregated(facts, scopes.value, now)
     downloadTextFile(memoryExportFilename(now), JSON.stringify(file, null, 2))
-    const count = fulfilled.reduce((sum, item) => sum + item.payload.facts.length, 0)
+    const count = file.scopes.reduce((sum, scope) => sum + scope.facts.length, 0)
     showToast(t('memory.exportSuccess', { count }), 'success')
-    const failed = settled.length - fulfilled.length
-    if (failed > 0) showToast(t('memory.partialExport', { count: failed }), 'warning')
   } catch (error) {
     showToast(`${t('memory.exportFailed')}：${reasonText(error)}`, 'error')
   } finally {
@@ -247,10 +227,6 @@ onMounted(loadMemory)
       </div>
 
       <template v-else>
-        <p v-if="failedScopes > 0" class="text-xs text-amber-700 dark:text-amber-300 mb-3">
-          {{ t('memory.partial', { count: failedScopes }) }}
-        </p>
-
         <div v-if="visibleRows.length === 0" class="bg-surface-container-low rounded-xl p-6 text-center">
           <span aria-hidden="true" class="material-symbols-outlined text-outline text-3xl mb-2">psychology</span>
           <p class="text-sm text-on-surface mb-1">{{ t('memory.empty') }}</p>

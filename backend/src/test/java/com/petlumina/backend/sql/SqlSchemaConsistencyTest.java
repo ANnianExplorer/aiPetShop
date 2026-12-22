@@ -42,6 +42,8 @@ class SqlSchemaConsistencyTest {
             "(?is)\\bADD\\s+COLUMN\\s+`?(\\w+)`?");
     private static final Pattern ADD_INDEX = Pattern.compile(
             "(?is)\\bADD\\s+(?:UNIQUE\\s+)?(?:KEY|INDEX)\\s+`?(\\w+)`?");
+    private static final Pattern DROP_INDEX = Pattern.compile(
+            "(?is)\\bDROP\\s+(?:KEY|INDEX)\\s+`?(\\w+)`?");
     private static final Pattern CANONICAL_COLLATION = Pattern.compile(
             "(?i)\\bCOLLATE\\s*=\\s*utf8mb4_unicode_ci\\b");
     private static final Pattern FORBIDDEN_COLLATION = Pattern.compile(
@@ -111,6 +113,24 @@ class SqlSchemaConsistencyTest {
                 .find();
     }
 
+    /** 被后续迁移 DROP 掉的索引：init.sql 应反映最终 schema，不再包含它们。 */
+    private static Set<String> droppedIndexes() throws IOException {
+        Set<String> dropped = new TreeSet<>();
+        for (Path migration : migrations()) {
+            for (String statement : statements(read(migration))) {
+                Matcher alter = ALTER_TABLE.matcher(statement);
+                if (!alter.find()) {
+                    continue;
+                }
+                Matcher drop = DROP_INDEX.matcher(alter.group(2));
+                while (drop.find()) {
+                    dropped.add(drop.group(1));
+                }
+            }
+        }
+        return dropped;
+    }
+
     @Test
     @DisplayName("init.sql 包含迁移脚本创建的全部表")
     void initContainsAllMigratedTables() throws IOException {
@@ -127,9 +147,10 @@ class SqlSchemaConsistencyTest {
     }
 
     @Test
-    @DisplayName("init.sql 包含迁移脚本 ADD COLUMN / ADD KEY 的全部对象")
+    @DisplayName("init.sql 包含迁移脚本 ADD COLUMN 与未被后续 DROP 的 ADD KEY 的全部对象")
     void initContainsAllMigratedColumnsAndIndexes() throws IOException {
         Map<String, String> initTables = parseCreateTables(read(SQL_DIR.resolve("init.sql")));
+        Set<String> dropped = droppedIndexes();
         List<String> missing = new ArrayList<>();
         for (Path migration : migrations()) {
             for (String statement : statements(read(migration))) {
@@ -152,13 +173,46 @@ class SqlSchemaConsistencyTest {
                 }
                 Matcher index = ADD_INDEX.matcher(body);
                 while (index.find()) {
-                    if (!containsIdentifier(block, index.group(1))) {
-                        missing.add(migration.getFileName() + " -> " + table + " 索引 " + index.group(1));
+                    String name = index.group(1);
+                    if (dropped.contains(name)) {
+                        continue;
+                    }
+                    if (!containsIdentifier(block, name)) {
+                        missing.add(migration.getFileName() + " -> " + table + " 索引 " + name);
                     }
                 }
             }
         }
         assertTrue(missing.isEmpty(), "init.sql 缺少迁移脚本新增的列/索引: " + missing);
+    }
+
+    @Test
+    @DisplayName("memory_episode 幂等键为 (user_id, source_message_id, kind)，旧单列唯一键已移除")
+    void episodeIdempotencyKeyIncludesKind() throws IOException {
+        String table = parseCreateTables(read(SQL_DIR.resolve("init.sql"))).get("memory_episode");
+        assertTrue(table != null, "init.sql 缺少 memory_episode");
+        assertTrue(containsIdentifier(table, "uk_source_message_kind"),
+                "init.sql 的 memory_episode 缺少 uk_source_message_kind");
+        assertTrue(Pattern.compile(
+                        "(?is)UNIQUE\\s+KEY\\s+`?uk_source_message_kind`?\\s*"
+                                + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,\\s*`?kind`?\\s*\\)")
+                        .matcher(table).find(),
+                "uk_source_message_kind 必须覆盖 (user_id, source_message_id, kind) 三列");
+        assertTrue(!containsIdentifier(table, "uk_source_message"),
+                "init.sql 不应再保留旧的 (user_id, source_message_id) 唯一键，否则同消息多 kind 会被拦");
+
+        Path migration = SQL_DIR.resolve("v2.23-agent-episode-multi.sql");
+        assertTrue(Files.isRegularFile(migration), "缺少 v2.23-agent-episode-multi.sql");
+        String sql = read(migration);
+        boolean dropsOldKey = statements(sql).stream()
+                .anyMatch(statement -> Pattern.compile("(?i)DROP\\s+(?:INDEX|KEY)\\s+`?uk_source_message`?\\b")
+                        .matcher(statement).find());
+        assertTrue(dropsOldKey, "v2.23 必须 DROP 旧唯一键 uk_source_message");
+        assertTrue(Pattern.compile(
+                        "(?is)ADD\\s+UNIQUE\\s+KEY\\s+`?uk_source_message_kind`?\\s*"
+                                + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,\\s*`?kind`?\\s*\\)")
+                        .matcher(sql).find(),
+                "v2.23 必须 ADD UNIQUE KEY uk_source_message_kind (user_id, source_message_id, kind)");
     }
 
     @Test
