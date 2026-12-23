@@ -327,6 +327,7 @@ class InMemoryRepository:
         return _sort_memory_facts(items)
 
     # ------------------------------------------------------------ 情景记忆
+    # 幂等键：同一 (user, source_message, kind, source_index) 只落一行。
     async def add_memory_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
         if episode.source_message_id:
             for existing in self._episodes.values():
@@ -334,6 +335,7 @@ class InMemoryRepository:
                     existing.user_id == episode.user_id
                     and existing.source_message_id == episode.source_message_id
                     and existing.kind == episode.kind
+                    and existing.source_index == episode.source_index
                 ):
                     return existing
         if not episode.id:

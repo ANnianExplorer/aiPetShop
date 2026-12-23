@@ -496,10 +496,16 @@ class MySqlRepository:
             if episode.source_message_id:
                 # 先查一次，覆盖任务队列「至少一次」的重复消费；并发穿透由唯一键兜底。
                 await cur.execute(
-                    "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
-                    "detail,occurred_at,create_time FROM memory_episode"
-                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s AND is_delete=0",
-                    (int(episode.user_id), int(episode.source_message_id), episode.kind[:32]),
+                    "SELECT id,user_id,pet_id,session_id,source_message_id,source_index,kind,"
+                    "summary,detail,occurred_at,create_time FROM memory_episode"
+                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s"
+                    " AND source_index=%s AND is_delete=0",
+                    (
+                        int(episode.user_id),
+                        int(episode.source_message_id),
+                        episode.kind[:32],
+                        episode.source_index,
+                    ),
                 )
                 row = await cur.fetchone()
                 if row is not None:
@@ -507,14 +513,15 @@ class MySqlRepository:
             try:
                 await cur.execute(
                     "INSERT INTO memory_episode (id,user_id,pet_id,session_id,"
-                    "source_message_id,kind,summary,detail,occurred_at)"
-                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    "source_message_id,source_index,kind,summary,detail,occurred_at)"
+                    " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (
                         episode_id,
                         int(episode.user_id),
                         _pet_slot(episode.pet_id),
                         int(episode.session_id) if episode.session_id else None,
                         int(episode.source_message_id) if episode.source_message_id else None,
+                        episode.source_index,
                         episode.kind[:32],
                         episode.summary[:512],
                         json.dumps(episode.detail or {}, ensure_ascii=False),
@@ -525,18 +532,24 @@ class MySqlRepository:
                 if not _is_duplicate(exc) or not episode.source_message_id:
                     raise
                 await cur.execute(
-                    "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
-                    "detail,occurred_at,create_time FROM memory_episode"
-                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s AND is_delete=0",
-                    (int(episode.user_id), int(episode.source_message_id), episode.kind[:32]),
+                    "SELECT id,user_id,pet_id,session_id,source_message_id,source_index,kind,"
+                    "summary,detail,occurred_at,create_time FROM memory_episode"
+                    " WHERE user_id=%s AND source_message_id=%s AND kind=%s"
+                    " AND source_index=%s AND is_delete=0",
+                    (
+                        int(episode.user_id),
+                        int(episode.source_message_id),
+                        episode.kind[:32],
+                        episode.source_index,
+                    ),
                 )
                 row = await cur.fetchone()
                 if row is not None:
                     return _row_to_episode(row)
                 raise
             await cur.execute(
-                "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
-                "detail,occurred_at,create_time FROM memory_episode WHERE id=%s",
+                "SELECT id,user_id,pet_id,session_id,source_message_id,source_index,kind,"
+                "summary,detail,occurred_at,create_time FROM memory_episode WHERE id=%s",
                 (episode_id,),
             )
             row = await cur.fetchone()
@@ -550,8 +563,8 @@ class MySqlRepository:
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
-                "SELECT id,user_id,pet_id,session_id,source_message_id,kind,summary,"
-                "detail,occurred_at,create_time FROM memory_episode"
+                "SELECT id,user_id,pet_id,session_id,source_message_id,source_index,kind,"
+                "summary,detail,occurred_at,create_time FROM memory_episode"
                 " WHERE user_id=%s AND pet_id=%s AND is_delete=0"
                 " ORDER BY occurred_at DESC, create_time DESC, id DESC LIMIT %s",
                 (int(user_id), _pet_slot(pet_id), int(limit)),
@@ -1109,7 +1122,7 @@ def _row_to_fact(row: Any) -> MemoryFact:
 
 
 def _row_to_episode(row: Any) -> MemoryEpisode:
-    (rid, uid, pid, sid, source_id, kind, summary, detail, occurred, created) = row
+    (rid, uid, pid, sid, source_id, source_index, kind, summary, detail, occurred, created) = row
     parsed: dict[str, Any] = {}
     if detail:
         try:
@@ -1125,6 +1138,7 @@ def _row_to_episode(row: Any) -> MemoryEpisode:
         session_id=str(sid) if sid else None,
         source_message_id=str(source_id) if source_id else None,
         kind=kind or "",
+        source_index=int(source_index or 0),
         summary=summary,
         detail=parsed,
         occurred_at=str(occurred) if occurred else "",

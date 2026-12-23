@@ -385,6 +385,7 @@ def _episode_out(episode) -> MemoryEpisodeOut:
         summary=episode.summary,
         occurred_at=episode.occurred_at,
         source_message_id=episode.source_message_id,
+        source_index=episode.source_index,
         session_id=episode.session_id,
         create_time=episode.create_time,
     )

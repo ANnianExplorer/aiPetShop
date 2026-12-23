@@ -187,19 +187,24 @@ class SqlSchemaConsistencyTest {
     }
 
     @Test
-    @DisplayName("memory_episode 幂等键为 (user_id, source_message_id, kind)，旧单列唯一键已移除")
-    void episodeIdempotencyKeyIncludesKind() throws IOException {
+    @DisplayName("memory_episode 幂等键为 (user_id, source_message_id, kind, source_index)，旧键已移除")
+    void episodeIdempotencyKeyIncludesSourceIndex() throws IOException {
         String table = parseCreateTables(read(SQL_DIR.resolve("init.sql"))).get("memory_episode");
         assertTrue(table != null, "init.sql 缺少 memory_episode");
-        assertTrue(containsIdentifier(table, "uk_source_message_kind"),
-                "init.sql 的 memory_episode 缺少 uk_source_message_kind");
+        assertTrue(containsIdentifier(table, "source_index"),
+                "init.sql 的 memory_episode 缺少 source_index 列");
+        assertTrue(containsIdentifier(table, "uk_source_message_kind_index"),
+                "init.sql 的 memory_episode 缺少 uk_source_message_kind_index");
         assertTrue(Pattern.compile(
-                        "(?is)UNIQUE\\s+KEY\\s+`?uk_source_message_kind`?\\s*"
-                                + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,\\s*`?kind`?\\s*\\)")
+                        "(?is)UNIQUE\\s+KEY\\s+`?uk_source_message_kind_index`?\\s*"
+                                + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,"
+                                + "\\s*`?kind`?\\s*,\\s*`?source_index`?\\s*\\)")
                         .matcher(table).find(),
-                "uk_source_message_kind 必须覆盖 (user_id, source_message_id, kind) 三列");
+                "uk_source_message_kind_index 必须覆盖 (user_id, source_message_id, kind, source_index) 四列");
         assertTrue(!containsIdentifier(table, "uk_source_message"),
                 "init.sql 不应再保留旧的 (user_id, source_message_id) 唯一键，否则同消息多 kind 会被拦");
+        assertTrue(!containsIdentifier(table, "uk_source_message_kind"),
+                "init.sql 不应再保留 v2.23 的三列唯一键，否则同消息同 kind 的多次发生会被拦");
 
         Path migration = SQL_DIR.resolve("v2.23-agent-episode-multi.sql");
         assertTrue(Files.isRegularFile(migration), "缺少 v2.23-agent-episode-multi.sql");
@@ -213,6 +218,28 @@ class SqlSchemaConsistencyTest {
                                 + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,\\s*`?kind`?\\s*\\)")
                         .matcher(sql).find(),
                 "v2.23 必须 ADD UNIQUE KEY uk_source_message_kind (user_id, source_message_id, kind)");
+
+        Path sourceIndexMigration = SQL_DIR.resolve("v2.24-agent-episode-source-index.sql");
+        assertTrue(Files.isRegularFile(sourceIndexMigration),
+                "缺少 v2.24-agent-episode-source-index.sql");
+        String sourceIndexSql = read(sourceIndexMigration);
+        boolean addsSourceIndex = statements(sourceIndexSql).stream()
+                .anyMatch(statement -> Pattern.compile(
+                                "(?is)\\bADD\\s+COLUMN\\s+`?source_index`?\\b")
+                        .matcher(statement).find());
+        assertTrue(addsSourceIndex, "v2.24 必须 ADD COLUMN source_index");
+        boolean dropsKindKey = statements(sourceIndexSql).stream()
+                .anyMatch(statement -> Pattern.compile(
+                                "(?i)\\bDROP\\s+(?:INDEX|KEY)\\s+`?uk_source_message_kind`?\\b")
+                        .matcher(statement).find());
+        assertTrue(dropsKindKey, "v2.24 必须 DROP v2.23 的旧唯一键 uk_source_message_kind");
+        assertTrue(Pattern.compile(
+                        "(?is)ADD\\s+UNIQUE\\s+KEY\\s+`?uk_source_message_kind_index`?\\s*"
+                                + "\\(\\s*`?user_id`?\\s*,\\s*`?source_message_id`?\\s*,"
+                                + "\\s*`?kind`?\\s*,\\s*`?source_index`?\\s*\\)")
+                        .matcher(sourceIndexSql).find(),
+                "v2.24 必须 ADD UNIQUE KEY uk_source_message_kind_index "
+                        + "(user_id, source_message_id, kind, source_index)");
     }
 
     @Test

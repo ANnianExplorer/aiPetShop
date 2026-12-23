@@ -1,12 +1,12 @@
 -- ============================================================
--- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.23）
+-- PetLumina 数据库初始化脚本（全量 schema，对齐 v2.24）
 -- 用法: mysql -u root -p < backend/sql/init.sql
 --
 -- 约定：
 --   1. 本文件 = 全新环境的完整 schema，跑完即得当前版本（30 张表）。
 --   2. 已有库不要用本文件做升级：CREATE TABLE IF NOT EXISTS 不会补列。
 --      升级请按版本顺序执行 backend/sql/v2.*.sql。
---   3. v2.10–v2.23 迁移脚本保留，用于已有环境升级与历史追溯。
+--   3. v2.10–v2.24 迁移脚本保留，用于已有环境升级与历史追溯。
 --   4. 种子敏感词随表写入（INSERT IGNORE），重复执行不会重复插入。
 -- ============================================================
 
@@ -371,6 +371,7 @@ CREATE TABLE IF NOT EXISTS `memory_fact` (
 -- 情景记忆：一次值得记住的事件（不参与精确问答，用于"上次那件事"类回忆）
 -- kind / source_message_id 是 v2.19 补的事件类型与来源消息
 -- v2.23 起幂等键升级为 (user_id, source_message_id, kind)：同一条消息可记多个不同类型的情景
+-- v2.24 起幂等键再补 source_index：同一条消息、同 kind 的多次发生按出现顺序各记一行
 CREATE TABLE IF NOT EXISTS `memory_episode` (
     `id` BIGINT NOT NULL COMMENT '情景ID(雪花)',
     `user_id` BIGINT NOT NULL COMMENT '所属用户ID',
@@ -378,6 +379,7 @@ CREATE TABLE IF NOT EXISTS `memory_episode` (
     `session_id` BIGINT DEFAULT NULL COMMENT '来源会话ID',
     `kind` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '事件类型：bath/deworm/vaccine/...',
     `source_message_id` BIGINT NULL COMMENT '写入这条往事的用户消息 id',
+    `source_index` INT NOT NULL DEFAULT 0 COMMENT '同消息内同 kind 的出现序号(0起)',
     `summary` VARCHAR(512) NOT NULL COMMENT '一句话摘要(给模型读)',
     `detail` JSON DEFAULT NULL COMMENT '结构化细节: {key: value}',
     `occurred_at` DATETIME NOT NULL COMMENT '事件发生时间(不是入库时间)',
@@ -385,7 +387,7 @@ CREATE TABLE IF NOT EXISTS `memory_episode` (
     `is_delete` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_source_message_kind` (`user_id`, `source_message_id`, `kind`),
+    UNIQUE KEY `uk_source_message_kind_index` (`user_id`, `source_message_id`, `kind`, `source_index`),
     KEY `idx_user_occurred` (`user_id`, `pet_id`, `occurred_at`),
     KEY `idx_session` (`session_id`),
     KEY `idx_user_kind` (`user_id`, `pet_id`, `kind`)

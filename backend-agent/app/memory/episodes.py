@@ -2,9 +2,10 @@
 
 边界（与事实记忆一致，测试盯着）：
 1. 只抽用户明确说过已经发生的事；整句问句不抽，否定只跳过所在片段，习惯句不抽；
-2. 一条消息可抽出多个不同类型的情景（`extract_episodes`）：按标点/并列连词切片，
-   片段内按 `EPISODE_KINDS` 的顺序取第一个命中；同 kind 只留第一条，最多
-   `MAX_EPISODES_PER_MESSAGE` 条。`extract_episode` 是只取首条的兼容包装；
+2. 一条消息可抽出多个情景（`extract_episodes`）：按标点/并列连词切片，片段内按
+   `EPISODE_KINDS` 的顺序取第一个命中；同 kind 可多次记录（按出现顺序带
+   `source_index`，0 起），最多 `MAX_EPISODES_PER_MESSAGE` 条（按总候选计）。
+   `extract_episode` 是只取首条的兼容包装；
 3. 发生时间只精确到日，时间部分固定 `00:00:00`；相对时间按自然日近似；后一片段
    没有自己的时间词时继承前面最近一次识别到的时间，整条没有时间词则沿用旧规则
    （片段带完成体标记才记、默认今天）；
@@ -114,6 +115,7 @@ class EpisodeCandidate:
     summary: str
     occurred_at: str
     time_word: str
+    source_index: int = 0
 
 
 def label_of_kind(kind: str) -> str:
@@ -121,11 +123,13 @@ def label_of_kind(kind: str) -> str:
 
 
 def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeCandidate]:
-    """从一条用户消息里抽 0..N 个不同类型的情景（同 kind 只留第一条）。
+    """从一条用户消息里抽 0..N 个情景（同 kind 可按出现顺序多次记录）。
 
     切分：先按标点切成片段，再在「左侧已命中事件类型、右侧仍像事件（命中类型或带
     否定）」的连词前细切；切不出多个片段时整条按旧规则处理（summary 也保持原文），
     单事件消息行为与旧版一致。
+    序号：同一条消息内同 kind 的候选按出现顺序编号（`source_index` 从 0 起），
+    不同 kind 各自从 0 起；上限按总候选数计，重复 kind 也占名额。
     时间：片段自带相对时间就用它并更新锚点；没有就继承最近一次识别到的时间；
     没有可继承的锚点时沿用旧规则——片段带「了/过/刚/已经」才记、默认今天。
     """
@@ -139,7 +143,7 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
         fragments = [raw]
 
     candidates: list[EpisodeCandidate] = []
-    seen: set[str] = set()
+    counts: dict[str, int] = {}
     anchor: tuple[date, str] | None = None
     for fragment in fragments:
         relative = _relative_date(fragment, moment)
@@ -148,7 +152,7 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
             # 「昨天没洗澡，只剪了指甲」里的剪指甲也应落在昨天。
             anchor = relative
         kind = _match_kind(fragment)
-        if kind is None or _is_negated(fragment) or kind in seen:
+        if kind is None or _is_negated(fragment):
             continue
         if relative is None:
             relative = anchor
@@ -157,6 +161,7 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
             continue
         occurred, time_word = relative or (moment.date(), "今天")
         occurred_at = datetime.combine(occurred, datetime.min.time()).strftime("%Y-%m-%d %H:%M:%S")
+        source_index = counts.get(kind, 0)
         candidates.append(
             EpisodeCandidate(
                 kind=kind,
@@ -164,9 +169,10 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
                 summary=fragment[:180],
                 occurred_at=occurred_at,
                 time_word=time_word,
+                source_index=source_index,
             )
         )
-        seen.add(kind)
+        counts[kind] = source_index + 1
         if len(candidates) >= MAX_EPISODES_PER_MESSAGE:
             break
     return candidates

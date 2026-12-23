@@ -312,14 +312,58 @@ async def test_memory_episode_dedupes_by_source_message_and_kind(
         )
     )
     assert again.id == other_kind.id
+
+    # 同消息同 kind 的下一次发生带 source_index=1：是新行，不再被同 kind 去重吃掉。
+    repeated_bath = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_id,
+            pet_id=pet_id,
+            session_id="11",
+            source_message_id=source_id,
+            kind="bath",
+            source_index=1,
+            summary="今天又给豆豆洗澡了",
+            occurred_at="2026-11-13 00:00:00",
+        )
+    )
+    assert repeated_bath.id and repeated_bath.id != first.id
+    assert repeated_bath.source_index == 1
+    assert repeated_bath.occurred_at == "2026-11-13 00:00:00"
+
+    # 四元组（含 source_index）才幂等：index=1 重放返回同一条，不新增。
+    repeated_again = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_id,
+            pet_id=pet_id,
+            source_message_id=source_id,
+            kind="bath",
+            source_index=1,
+            summary="内容不同也不会覆盖已有行",
+            occurred_at="2026-11-13 00:00:00",
+        )
+    )
+    assert repeated_again.id == repeated_bath.id
+    assert repeated_again.source_index == 1
+    assert repeated_again.summary == "今天又给豆豆洗澡了"
+
     listed = await repo.list_memory_episodes(user_id, pet_id)
-    assert len(listed) == 2
-    assert {episode.kind for episode in listed} == {"bath", "nails"}
+    assert len(listed) == 3
+    assert {(episode.kind, episode.source_index) for episode in listed} == {
+        ("bath", 0),
+        ("bath", 1),
+        ("nails", 0),
+    }
     assert all(episode.source_message_id == source_id for episode in listed)
 
     assert await repo.delete_memory_episode(user_id, pet_id, first.id) is True
     remaining = await repo.list_memory_episodes(user_id, pet_id)
-    assert [episode.kind for episode in remaining] == ["nails"]
+    assert {(episode.kind, episode.source_index) for episode in remaining} == {
+        ("bath", 1),
+        ("nails", 0),
+    }
+    assert await repo.delete_memory_episode(user_id, pet_id, repeated_bath.id) is True
     assert await repo.delete_memory_episode(user_id, pet_id, other_kind.id) is True
     assert await repo.list_memory_episodes(user_id, pet_id) == []
 

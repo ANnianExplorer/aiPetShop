@@ -208,7 +208,10 @@ class MemoryFactOut(BaseModel):
 
 
 class MemoryEpisodeOut(BaseModel):
-    """一条情景往事：`source_message_id` 是写入它的那条用户消息，便于核对。"""
+    """一条情景往事：`source_message_id` 是写入它的那条用户消息，便于核对。
+
+    `source_index` 是同消息内同 kind 的出现序号（0 起）；同一消息同 kind 可有多条。
+    """
 
     id: str
     kind: str
@@ -216,6 +219,7 @@ class MemoryEpisodeOut(BaseModel):
     summary: str
     occurred_at: str
     source_message_id: str | None = None
+    source_index: int = 0
     session_id: str | None = None
     create_time: str | None = None
 

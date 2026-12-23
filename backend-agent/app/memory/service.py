@@ -5,8 +5,9 @@
 2. 写入幂等：同一句话重复说，第二次是 NOOP，不会产生重复行；
 3. 召回只读已确认的事实（confidence ≥ 阈值），不把"猜测"塞进系统提示；
 4. 记忆写入失败绝不能影响对话本身——调用方必须容错，这里也吞掉异常只记日志；
-5. 情景记忆只抢救「发生过的事」；一条消息可产出多个不同类型的情景（最多 5 条），
-   按 `(user_id, source_message_id, kind)` 幂等，同 kind 只留第一条。
+5. 情景记忆只抢救「发生过的事」；一条消息可产出多个情景（最多 5 条，重复 kind
+   也占名额），按 `(user_id, source_message_id, kind, source_index)` 幂等；
+   同消息同 kind 可多次发生，各带从 0 起的出现序号。
 """
 
 from __future__ import annotations
@@ -80,8 +81,9 @@ class MemoryService:
     ) -> list[MemoryEpisode]:
         """把这条消息里的「已发生事件」逐条写成情景；返回落库后的列表（0..N 条）。
 
-        每个候选依次 `add_memory_episode`（仓储按 `(user_id, source_message_id, kind)`
-        幂等）并逐条记 `memory episode written` 日志；同消息重复投递不会新增行。
+        每个候选依次 `add_memory_episode`（仓储按
+        `(user_id, source_message_id, kind, source_index)` 幂等）并逐条记
+        `memory episode written` 日志；同消息重复投递不会新增行。
         """
         saved_episodes: list[MemoryEpisode] = []
         for candidate in extract_episodes(text, now=now):
@@ -92,6 +94,7 @@ class MemoryService:
                 session_id=session_id,
                 source_message_id=message_id,
                 kind=candidate.kind,
+                source_index=candidate.source_index,
                 summary=candidate.summary,
                 occurred_at=candidate.occurred_at,
                 detail={

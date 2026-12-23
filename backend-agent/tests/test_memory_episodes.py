@@ -179,12 +179,34 @@ def test_extract_episodes_whole_question_or_blank_returns_empty() -> None:
     assert extract_episodes("", now=NOW) == []
 
 
-def test_extract_episodes_dedupes_same_kind_and_keeps_first() -> None:
+def test_extract_episodes_keeps_same_kind_occurrences_with_source_index() -> None:
     events = extract_episodes("昨天洗澡了，今天又洗澡了，还剪了指甲", now=NOW)
-    assert [event.kind for event in events] == ["bath", "nails"]
-    assert events[0].summary == "昨天洗澡了"
-    assert events[0].occurred_at == "2026-11-18 00:00:00"
-    assert events[1].occurred_at == "2026-11-19 00:00:00"
+    assert [event.kind for event in events] == ["bath", "bath", "nails"]
+    assert [event.summary for event in events] == [
+        "昨天洗澡了",
+        "今天又洗澡了",
+        "还剪了指甲",
+    ]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.source_index for event in events] == [0, 1, 0]
+
+
+def test_extract_episodes_source_index_is_per_kind_in_appearance_order() -> None:
+    events = extract_episodes(
+        "昨天洗澡了，今天又洗澡了，还剪了指甲，今天又剪了指甲", now=NOW
+    )
+    assert [event.kind for event in events] == ["bath", "bath", "nails", "nails"]
+    assert [event.source_index for event in events] == [0, 1, 0, 1]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
 
 
 def test_extract_episodes_without_time_requires_completion_or_inherits_anchor() -> None:
@@ -222,6 +244,20 @@ def test_extract_episodes_caps_at_max_per_message() -> None:
         "checkup",
     ]
     assert all(event.occurred_at == "2026-11-19 00:00:00" for event in events)
+
+
+def test_extract_episodes_cap_counts_repeated_kinds() -> None:
+    text = "昨天洗澡了，今天又洗澡了，还洗澡了，又洗澡了，还洗澡了，又洗澡了"
+    events = extract_episodes(text, now=NOW)
+    assert [event.kind for event in events] == ["bath"] * MAX_EPISODES_PER_MESSAGE
+    assert [event.source_index for event in events] == [0, 1, 2, 3, 4]
+    assert [event.occurred_at for event in events] == [
+        "2026-11-18 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
 
 
 def test_extract_episodes_normalizes_whitespace_and_truncates_summary() -> None:
@@ -349,18 +385,43 @@ async def test_record_episode_compat_wrapper_returns_first_and_saves_all() -> No
     assert sorted(episode.kind for episode in episodes) == ["bath", "nails"]
 
 
-async def test_record_episodes_same_kind_dedupes_within_one_message() -> None:
+async def test_record_episodes_same_kind_occurrences_get_distinct_rows() -> None:
     repo = InMemoryRepository()
     service = MemoryService(repo)
     saved = await service.record_episodes(
         "1001", None, "昨天洗澡了，今天又洗澡了，还剪了指甲", message_id="9001", now=NOW
     )
-    assert [episode.kind for episode in saved] == ["bath", "nails"]
+    assert [episode.kind for episode in saved] == ["bath", "bath", "nails"]
+    assert [episode.source_index for episode in saved] == [0, 1, 0]
     assert [episode.occurred_at for episode in saved] == [
         "2026-11-18 00:00:00",
         "2026-11-19 00:00:00",
+        "2026-11-19 00:00:00",
     ]
-    assert len(await repo.list_memory_episodes("1001", None, 10)) == 2
+    assert len({episode.id for episode in saved}) == 3
+    listed = await repo.list_memory_episodes("1001", None, 10)
+    assert len(listed) == 3
+
+    # 同一条消息重放：四元组幂等命中已有行，不新增也不改日期。
+    replay = await service.record_episodes(
+        "1001", None, "昨天洗澡了，今天又洗澡了，还剪了指甲", message_id="9001", now=NOW
+    )
+    assert [episode.id for episode in replay] == [episode.id for episode in saved]
+    assert len(await repo.list_memory_episodes("1001", None, 10)) == 3
+
+
+async def test_episode_lines_recall_includes_same_kind_occurrences() -> None:
+    repo = InMemoryRepository()
+    service = MemoryService(repo)
+    await service.record_episodes(
+        "1001", None, "昨天洗澡了，今天又洗澡了，还剪了指甲", message_id="9001", now=NOW
+    )
+    lines = await service.episode_lines("1001", None, "上次洗澡是什么时候", now=NOW)
+    assert len(lines) == 2
+    assert {
+        "- 2026-11-18（洗澡）：昨天洗澡了（来源消息 9001）",
+        "- 2026-11-19（洗澡）：今天又洗澡了（来源消息 9001）",
+    } <= set(lines)
 
 
 async def test_episode_lines_recall_new_kind_from_multi_episode_message() -> None:
@@ -433,3 +494,26 @@ def test_select_episodes_requires_kind_match() -> None:
     picked = select_episodes("上次洗澡是什么时候", [old, unrelated], now=NOW)
     assert [episode.id for episode in picked] == ["1"]
     assert score_episode("上次洗澡是什么时候", old, now=NOW) >= 0.5
+
+
+def test_select_episodes_keeps_multiple_same_kind_candidates() -> None:
+    older = MemoryEpisode(
+        id="1",
+        user_id="1001",
+        summary="昨天洗澡了",
+        occurred_at="2026-11-18 00:00:00",
+        kind="bath",
+        source_message_id="9001",
+        source_index=0,
+    )
+    newer = MemoryEpisode(
+        id="2",
+        user_id="1001",
+        summary="今天又洗澡了",
+        occurred_at="2026-11-19 00:00:00",
+        kind="bath",
+        source_message_id="9001",
+        source_index=1,
+    )
+    picked = select_episodes("上次洗澡是什么时候", [older, newer], now=NOW)
+    assert {episode.id for episode in picked} == {"1", "2"}

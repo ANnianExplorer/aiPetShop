@@ -116,7 +116,7 @@ async def test_episodes_are_isolated_between_users(ctx) -> None:
 
 
 async def test_episodes_from_one_message_share_source_but_differ_by_kind(ctx) -> None:
-    """C1 第二刀：同一 source_message_id 的 bath + nails 两行都能列出/导出/单独删除。"""
+    """C1 残留：同一 source 的 bath(0) + bath(1) + nails(0) 都能列出/导出/单独删除。"""
     client, repo = ctx
     bath = await _seed_episode(repo)
     nails = await repo.add_memory_episode(
@@ -131,25 +131,51 @@ async def test_episodes_from_one_message_share_source_but_differ_by_kind(ctx) ->
         )
     )
     assert nails.id != bath.id
+    later_bath = await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id="1001",
+            pet_id=None,
+            summary="今天又给豆豆洗澡了",
+            occurred_at="2026-11-13 00:00:00",
+            kind="bath",
+            source_message_id="9001",
+            source_index=1,
+        )
+    )
+    assert later_bath.id not in {bath.id, nails.id}
 
     listed = (
         await client.get("/agent/memory/me/episodes", headers=AUTH_HEADERS)
     ).json()["episodes"]
     assert {
-        (item["id"], item["kind"], item["label"], item["source_message_id"])
+        (
+            item["id"],
+            item["kind"],
+            item["label"],
+            item["source_message_id"],
+            item["source_index"],
+        )
         for item in listed
     } == {
-        (bath.id, "bath", "洗澡", "9001"),
-        (nails.id, "nails", "剪指甲", "9001"),
+        (bath.id, "bath", "洗澡", "9001", 0),
+        (later_bath.id, "bath", "洗澡", "9001", 1),
+        (nails.id, "nails", "剪指甲", "9001", 0),
     }
+    # 发生时间倒序：较新的同类型第二次洗澡排在首条 bath 前面。
+    assert listed[0]["id"] == later_bath.id
 
     exported = (
         await client.get("/agent/memory/me/export", headers=AUTH_HEADERS)
     ).json()["episodes"]
-    assert {item["id"] for item in exported} == {bath.id, nails.id}
-    assert {item["kind"] for item in exported} == {"bath", "nails"}
+    assert {item["id"] for item in exported} == {bath.id, later_bath.id, nails.id}
+    assert {(item["kind"], item["source_index"]) for item in exported} == {
+        ("bath", 0),
+        ("bath", 1),
+        ("nails", 0),
+    }
 
-    # 删掉其中一条，同消息的另一条仍在（两种 kind 是独立行）
+    # 删掉首条 bath，同消息的 bath(index=1) 与 nails 仍在。
     deleted = await client.delete(
         f"/agent/memory/me/episodes/{bath.id}", headers=AUTH_HEADERS
     )
@@ -157,11 +183,14 @@ async def test_episodes_from_one_message_share_source_but_differ_by_kind(ctx) ->
     remaining = (
         await client.get("/agent/memory/me/episodes", headers=AUTH_HEADERS)
     ).json()["episodes"]
-    assert [(item["id"], item["kind"]) for item in remaining] == [(nails.id, "nails")]
+    assert [(item["id"], item["kind"], item["source_index"]) for item in remaining] == [
+        (later_bath.id, "bath", 1),
+        (nails.id, "nails", 0),
+    ]
     after_export = (
         await client.get("/agent/memory/me/export", headers=AUTH_HEADERS)
     ).json()["episodes"]
-    assert [item["id"] for item in after_export] == [nails.id]
+    assert {item["id"] for item in after_export} == {later_bath.id, nails.id}
 
 
 async def test_delete_then_export_is_empty(ctx) -> None:

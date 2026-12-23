@@ -129,7 +129,9 @@ class AgentRepository(Protocol):
 
     # ---- 情景记忆 ----
     async def add_memory_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
-        """写入一条情景；同一 `(user_id, source_message_id, kind)` 重复写入返回已有行。"""
+        """写入一条情景；同一
+        `(user_id, source_message_id, kind, source_index)` 重复写入返回已有行。
+        """
         ...
 
     async def list_memory_episodes(
