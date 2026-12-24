@@ -31,6 +31,9 @@ jobs:
     # 这里起两个一次性 service 容器，pytest 步骤注入 PET_AGENT_TEST_REDIS_URL / PET_AGENT_TEST_MYSQL_DSN；
     # 本地同参数（临时 MySQL 库 + 本机 Redis DB 15）实测 523 passed / 0 skipped（S1.69）。容器端口只绑 runner 本机，
     # job 结束随 runner 销毁，不涉及任何持久数据。
+    # 首次推送（run 59）踩坑：service 的 options 是 docker create 的 flag，不是容器命令行 —— 在里面写
+    # --default-authentication-plugin 会让 docker create 报 unknown flag（exit 125）。现改用 MySQL 8 默认的
+    # caching_sha2_password，认证所需 cryptography 见 requirements.txt（本地 caching_sha2 用户实测通过）。
     services:
       redis:
         image: redis:7-alpine
@@ -53,7 +56,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-          --default-authentication-plugin=mysql_native_password
     steps:
       - uses: actions/checkout@v4
 

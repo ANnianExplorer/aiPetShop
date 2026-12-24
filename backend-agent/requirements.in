@@ -9,6 +9,8 @@ pydantic>=2.7
 pydantic-settings>=2.3
 redis>=5
 aiomysql>=0.2
+# MySQL 8 默认 caching_sha2_password 认证（S1.69，agent-ci mysql:8.0 service）
+cryptography>=43
 # 文档问答（RAG）：PDF 解析 + multipart 上传
 pypdf>=7.0
 python-multipart>=0.0.9

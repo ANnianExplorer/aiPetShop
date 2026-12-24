@@ -12,6 +12,8 @@ langchain-core==1.7.6
 redis==8.1.0
 aiomysql==0.3.2
 PyMySQL==1.2.3
+# MySQL 8 默认认证 caching_sha2_password：PyMySQL/aiomysql 走 RSA 全量认证需要 cryptography（S1.69）
+cryptography==51.0.1
 pypdf==7.0.0
 python-multipart==0.0.33
 
