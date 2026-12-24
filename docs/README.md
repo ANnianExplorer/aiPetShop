@@ -194,7 +194,7 @@
 | [reports/2026-12-21-s1.66-admin-a11y-keyboard.md](reports/2026-12-21-s1.66-admin-a11y-keyboard.md) | S1.66 管理端无障碍键盘化与图表替代文本 | 7 view + `UploadTrigger`；`admin-a11y-keyboard` 7 passed (34.4s)、原审计 3 passed (41.2s)；vue-tsc 0 + build 0；真机 3 图 |
 | [reports/2026-12-22-s1.67-memory-trace.md](reports/2026-12-22-s1.67-memory-trace.md) | S1.67 夜间维护三刀：B7 记忆全范围聚合 + App 单请求 / C1 同消息多事件 / B5 最小 OTel trace | pytest 494 passed + 3 skipped · ruff 全绿 · mvn 34 · App 277 tests + vue-tsc 0 + build 0 · 真机 7 图 |
 | [reports/2026-12-23-s1.68.md](reports/2026-12-23-s1.68.md) | S1.68 夜间维护：C1 同消息同类型多情景 `source_index` + 真机迁移 v2.24 / DSN 契约 + 上一轮记忆 e2e 回归 | pytest 498 passed + 3 skipped · DSN 516 passed + 2 skipped · ruff 全绿 · mvn 34 · App 277 tests + vue-tsc 0 + build 0 · e2e 32 passed · MySQL 临时库 v2.23→v2.24 演练 |
-| [reports/2026-12-24-s1.69-ci-replay-memory.md](reports/2026-12-24-s1.69-ci-replay-memory.md) | S1.69 夜间维护：agent-ci 真依赖（Redis 7 + MySQL 8.0）/ 幂等回放不建空会话与 answer 归属 / 情景抽取边界 | pytest 503 passed + 3 skipped · 全开 523 passed, 0 skipped · ruff 全绿 · 文档守卫 7 组 · agent-ci 待回填 |
+| [reports/2026-12-24-s1.69-ci-replay-memory.md](reports/2026-12-24-s1.69-ci-replay-memory.md) | S1.69 夜间维护：agent-ci 真依赖（Redis 7 + MySQL 8.0）/ 幂等回放不建空会话与 answer 归属 / 情景抽取边界 | pytest 503 passed + 3 skipped · 全开 523 passed, 0 skipped · ruff 全绿 · 文档守卫 7 组 · agent-ci run 60 success（`51608758847`；run 59 failed → caching_sha2 + cryptography 修复） |
 
 ## 3. 新增文档怎么起头
 
