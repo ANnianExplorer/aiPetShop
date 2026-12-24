@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.29
+# 规格：Agent Runtime HTTP/SSE 契约 v1.30
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-23（v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-24（v1.30 夜间维护：agent-ci 真依赖 / 幂等回放归属 / 情景抽取边界；v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -114,11 +114,11 @@ Base URL：dev `http://localhost:8099`；路径前缀 `/`（不带 `/api/v1`，�
 | 场景 | 行为 |
 | --- | --- |
 | 首次请求带 `client_message_id` | 正常执行；`done` 事件里**没有** `replayed` 字段 |
-| 同用户、同 key 再次请求 | 不新建消息、不调模型、不计费；回放已有 run 的事件流，`done.replayed=true`，`run_id` 与首次相同 |
+| 同用户、同 key 再次请求 | 不新建会话、不新建消息、不调模型、不计费；回放已有 run 的事件流，`done.replayed=true`，`run_id` 与首次相同（不带 `session_id` 的顺序重试也直接回放，`done.session_id` 为原 run 的会话） |
 | 并发两个同 key 请求 | 库层唯一键 `(user_id, idempotency_key)` 兜底：败者走回放，不重复执行 |
-| 事件日志已过期（TTL/进程重启） | 退化为按库内消息重建 `route` + `done`（`replay_mode="from_db"`），**不报错**；版本字段只在能确认消息属于本 run 时回填，否则为 `null` |
+| 事件日志已过期（TTL/进程重启） | 退化为按库内消息重建 `route` + `done`（`replay_mode="from_db"`），**不报错**；版本字段只在能确认消息属于本 run 时回填，否则为 `null`；`answer` 也只在 assistant 属于本 run 时取，否则为空串 `""`（不借用同会话后一轮的回答） |
 
-去重维度是**用户**不是会话：首次请求可能失败在「会话还没建出来」之前，此时客户端只有 key、没有 `session_id`。
+去重维度是**用户**不是会话：首次请求可能失败在「会话还没建出来」之前，此时客户端只有 key、没有 `session_id`；这种重试必须先按 key 回放、**不得先新建会话**（v1.30）。
 不同用户用同一个 key 互不影响。
 
 每条事件：
@@ -153,6 +153,7 @@ data: {"text":"9月1日打过疫苗，"}
 `prompt_version` / `prompt_canary`（v1.24）：本次 run 实际注入 system 的提示词版本与是否命中金丝雀。
 事件日志回放原样保留这两个字段，不重新分桶；`replay_mode="from_db"` 时只从能确认属于本 run 的 assistant `meta` 回填，
 无法确认（例如同会话之后又跑了别的 run）时两者为 `null`，`message_id` 也为 `null`，不猜测、不借用后一轮的版本。
+**`answer` 同归属（v1.30 / S1.69）**：只在能确认属于本 run 的 assistant 存在时取它的正文，否则为空串 `""`，不借用同会话后一轮的回答。
 
 #### 4.3.1 错误码与客户端展示（v1.17 / S1.36）
 
@@ -238,7 +239,7 @@ data: {"text":"9月1日打过疫苗，"}
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/agent/memory/me/episodes?pet_id=&limit=` | 本人（可限定宠物）的往事，按 `occurred_at DESC, create_time DESC`；`limit` 1–50，默认 20 |
-| DELETE | `/agent/memory/me/episodes/{episode_id}?pet_id=` | 删除本人一条往事；不存在/不属于本人 → `404 not_found` |
+| DELETE | `/agent/memory/me/episodes/{episode_id}?pet_id=` | 删除本人一条往事；不存在/不属于本人/`episode_id` 非数字 → `404 not_found`（不得 500） |
 
 200（列表）：
 
@@ -253,8 +254,8 @@ data: {"text":"9月1日打过疫苗，"}
 
 约定：
 
-1. **一条用户消息可产出多个情景（v1.28 / v1.29）**：按标点/并列连词切片逐片段识别，单条消息最多 5 条（`MAX_EPISODES_PER_MESSAGE`，按总候选计数、重复 kind 占名额）。`source_message_id` 是写入它的那条用户消息；`source_index` 是同消息内**同 kind** 的出现序号（从 0 起，不同 kind 各自从 0 起），同一条消息里同 kind 的多次发生各记一行（如「昨天吐了，今天又吐了」→ 两条 `vomit`，`source_index` 0/1，时间各自按片段锚点）。幂等键为 `(user_id, source_message_id, kind, source_index)`（v2.24；v2.23 曾升至三元键；迁移前旧行 `source_index=0`）：队列重复投递不会重复写；同消息不同 kind、同 kind 不同 index 各一行；无 `source_message_id` 的手工情景不参与去重。同 kind 多条都参与召回候选，排序仍按 `occurred_at DESC`。
-2. **只记已发生的事**：整句问句不记；否定只跳过所在片段（「今天没洗澡，只剪了指甲」只记剪指甲）；习惯句不记；没有时间词时必须有「了/过/刚/已经」等完成标记。相对时间（上周/上个月/N 天前）按自然日近似，`occurred_at` 只精确到日；后一片段没有自己的时间词时继承前面最近一次识别到的时间（「昨天体检了，顺便打了疫苗」→ 都是昨天）。
+1. **一条用户消息可产出多个情景（v1.28 / v1.29）**：按标点/并列连词切片逐片段识别，单条消息最多 5 条（`MAX_EPISODES_PER_MESSAGE`，按总候选计数、重复 kind 占名额）。`source_message_id` 是写入它的那条用户消息；`source_index` 是同消息内**同 kind** 的出现序号（从 0 起，不同 kind 各自从 0 起），同一条消息里同 kind 的多次发生各记一行（如「昨天吐了，今天又吐了」→ 两条 `vomit`，`source_index` 0/1，时间各自按片段锚点）。幂等键为 `(user_id, source_message_id, kind, source_index)`（v2.24；v2.23 曾升至三元键；迁移前旧行 `source_index=0`）：队列重复投递不会重复写；同消息不同 kind、同 kind 不同 index 各一行；无 `source_message_id` 的手工情景不参与去重。同 kind 多条都参与召回候选，排序仍按 `occurred_at DESC`。**v1.30 边界**：无标点连词切分时前段末尾的时间词归后一段（「昨天吐了今天又吐了」→ 11-18 / 11-19）；`N 天前` 支持多位数字（`100天前`）；周/月词含 `上上上周`、`上上上个月`、`这周`、`本周`。
+2. **只记已发生的事**：整句问句不记；否定只跳过所在片段（「今天没洗澡，只剪了指甲」只记剪指甲）；习惯句不记；没有时间词时必须有「了/过/刚/已经」等完成标记。相对时间（上周/上个月/N 天前）按自然日近似，`occurred_at` 只精确到日；后一片段没有自己的时间词时继承前面最近一次识别到的时间（「昨天体检了，顺便打了疫苗」→ 都是昨天）。**v1.30 问句判定**：先抹除 `没什么` / `没怎么` / `哪里都` 等非疑问搭配，再看是否含疑问词、疑问结构（`是不是`、`有没有`、`能不能`、`要不要`、`会不会`、`可不可以`、`该不该`、`行不行`、`用不用`）或句尾 `几次` / `几天`；「吐了几次了」是陈述。
 3. **召回是确定性规则**：事件类型命中 + 中文字符重叠 + 90 天新鲜度，阈值 0.50（类型必须命中），最多注入 3 条；没有向量库，语义改写召回不了。
 4. **注入位置是 system prompt**：在事实块之后追加「与这次问题相关的往事」，每行带日期、类型、原话与来源消息 id；召回失败降级为不注入。
 5. **导出升 v2**：`GET /agent/memory/me/export` 返回 `{version:2, ..., facts:[...], episodes:[...]}`；v1 消费方可忽略新字段。
@@ -641,7 +642,7 @@ Span 树（span 名为稳定契约）：
 | I42 | 不带 `follow` 的 `/events` 仍是快照语义；幂等回放路径原样转发、不接管成跟随 | `test_reconnect.py::test_snapshot_stays_snapshot_without_follow`、`test_idempotent_replay_still_forwards` |
 | I43 | `citations[].locator` 是 App 内路由（`/` 开头），前端据此跳转；`doc` 例外（文档内定位串） | `test_citations.py::test_every_locator_is_an_app_route`、`citationRoute.spec.ts` |
 | I44 | 情景按 `(user_id, source_message_id, kind, source_index)` 幂等；同一消息重复投递不重复写、同消息不同 kind 或同 kind 不同 index 各一行、同 kind 多次发生按出现顺序编号；不同用户/宠物互不可见 | `test_memory_episodes.py::test_record_episodes_saves_all_kinds_and_is_idempotent`、`test_memory_episodes.py::test_record_episodes_same_kind_occurrences_get_distinct_rows`、`test_memory_episodes.py::test_record_episode_is_idempotent_by_source_message`、`test_repository_contract.py::test_memory_episode_dedupes_by_source_message_and_kind` |
-| I45 | 回忆往事必须带发生日期与来源消息 id，且只注入类型命中的情景；问句/否定/习惯不写入 | `test_api.py::test_conversation_recalls_episode_with_source_message_id`、`test_memory_episodes.py::test_episode_lines_recall_matching_event_only` |
+| I45 | 回忆往事必须带发生日期与来源消息 id，且只注入类型命中的情景；问句/否定/习惯不写入；陈述里的「没什么/没怎么/哪里都」等非疑问搭配不误杀（v1.30） | `test_api.py::test_conversation_recalls_episode_with_source_message_id`、`test_memory_episodes.py::test_episode_lines_recall_matching_event_only`、`test_question_words_inside_statements_do_not_drop_episodes`、`test_question_structures_are_still_questions` |
 | I46 | `error.code` 是稳定契约：App 对已知 code 用 `agentError.*` 本地化，未知 code 才展示服务端 message；`retry_after_s` 向上取整 | `agentError.spec.ts`、`ChatView.error.spec.ts` |
 | I47 | `by_model` 与顶层用量同口径：各行 runs/token 之和等于总量，空模型归 `unknown`；未配置单价时 `cost_usd=null`（不按 0 计） | `test_admin.py::test_admin_usage_overview`、`test_admin.py::test_admin_usage_by_model_cost` |
 | I48 | 死信计数含无法解析的坏 payload；跨阈值只告警一次、回落后再越线重新告警；`/metrics` 暴露每 topic 死信深度 | `test_task_queue.py::test_redis_dead_letter_count_includes_corrupt_payload`、`test_worker_alerts_once_when_dlq_threshold_crossed`、`test_metrics.py::test_metrics_include_dlq_depth_gauge` |
@@ -649,12 +650,13 @@ Span 树（span 名为稳定契约）：
 | I50 | 管理端保存的灰度配置优先于环境变量（`percent=0` 也是显式关闭）；本副本保存后下一次 run 生效，其他副本在 `cache_ttl_s` 内收敛；存储读取失败保留上一次好值，不阻断 run | `test_prompt_canary.py::test_save_applies_to_next_run_without_restart`、`test_ttl_zero_sees_another_instance_change`、`test_percent_zero_overrides_env_canary`、`test_store_failure_keeps_last_good` |
 | I51 | `CIRCUIT_BACKEND=redis` 时熔断状态跨副本共享：A 跳闸后 B 立即快速失败；冷却后全集群只放一个探测；Redis 不可读时 fail-open 且 `/readyz` 显示 `unknown` 不摘流量 | `test_circuit_shared.py::test_shared_state_trips_across_replicas`、`test_readyz_sees_other_replicas_open_circuit`（真 Redis 变体） |
 | I52 | 管理端会话详情的消息带 `meta`：assistant 的 `prompt_version`/`prompt_canary` 与实际 system 一致，用户/历史消息为 `{}`；App 消息回读仍不返回 `meta` | `test_admin.py::test_admin_detail_has_messages_and_steps`、`test_repository_contract.py::test_message_meta_roundtrip`、`test_api.py::test_session_messages_roundtrip` |
-| I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶 | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
+| I53 | `done.prompt_version`/`prompt_canary` 与本次 run 实际 system 一致；事件日志回放原样保留；from_db 只从本 run 的 assistant `meta` 回填，无法确认归属时为 `null` 且不重新分桶；`answer` 同归属——拿不到属于本 run 的 assistant 时为 `""`，不借同会话后一轮正文（v1.30） | `test_api.py::test_l1_stream_order`、`test_prompt_canary.py::test_done_reports_stable_prompt_version`、`test_done_reports_canary_prompt_version`、`test_done_replay_preserves_prompt_version`、`test_done_from_db_replay_reads_prompt_version`、`test_done_from_db_replay_does_not_borrow_later_run_prompt` |
 | I54 | 功能开关求值确定且失败关闭：同一 `(key,user_id,channel,region,device)` 恒定；未知 key/未启用/`percent=0` 为 false；清单非空而上下文缺失为 false；存储从未读到过时全 false，配置错误不阻断启动与对话 | `test_feature_flags.py`（`stable_bucket` 确定性、`evaluate_*` 顺序、冷启动 `unavailable`） |
 | I55 | 服务端开关消费：未配置的 key 用消费点默认值（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile` 默认 true），配置后严格按 6.12.2 求值且默认值不参与；每个 run 只求值一次、在途 run 用启动快照、下一次 run 见热改；`decide` 异常/服务未注入回默认值不阻断对话；关 facts/episodes/profile 各自只跳对应召回与写入（facts 关时不重算画像）；旁路任务载荷带 `facts`/`episodes`，旧载荷缺字段按 true 兼容 | `test_server_flag_consumption.py`（`test_decide_*`、`test_facts_flag_off_*`、`test_episodes_flag_off_*`、`test_profile_flag_off_*`、`test_all_memory_flags_off_*`、`test_channel_targeting_*`、`test_hot_change_*`、`test_inflight_run_*`、`test_consumer_*`、`test_task_payload_*`） |
 | I56 | 全范围事实聚合 `GET /agent/memory/me/facts` 一次返回本人（通用 + 所有宠物）的事实且各带 `pet_id`；每范围最多 `limit` 条（1–200，默认 50）、排序同 6.1、只查本人；不改 6.1 单范围接口 | `test_memory_api.py::test_aggregate_facts_returns_general_and_all_pets_in_one_call`、`test_aggregate_facts_limit_applies_per_scope`、`test_aggregate_facts_empty_and_isolated_between_users`、`test_repository_contract.py::test_list_all_memory_facts_covers_all_scopes_sorted` |
-| I57 | 同一条消息可抽多个情景（≤5 条按总候选计数、同 kind 多次各一条并由 `source_index` 按出现顺序编号、时间锚点可继承、否定只跳过所在片段、整句问句不记）| `test_memory_episodes.py::test_extract_episodes_returns_each_distinct_kind`、`test_extract_episodes_keeps_same_kind_occurrences_with_source_index`、`test_extract_episodes_source_index_is_per_kind_in_appearance_order`、`test_extract_episodes_inherits_latest_time_anchor`、`test_extract_episodes_skips_negated_fragment_only`、`test_extract_episodes_caps_at_max_per_message`、`test_extract_episodes_cap_counts_repeated_kinds` |
+| I57 | 同一条消息可抽多个情景（≤5 条按总候选计数、同 kind 多次各一条并由 `source_index` 按出现顺序编号、时间锚点可继承、否定只跳过所在片段、整句问句不记；陈述里的非疑问搭配不误杀，`是不是` 等疑问结构仍算问句；无标点切分时前段末尾时间词归后段；`N 天前` 支持多位数，`上上上周`/`上上上个月`/`这周`/`本周` 可识别（v1.30））| `test_memory_episodes.py::test_extract_episodes_returns_each_distinct_kind`、`test_extract_episodes_keeps_same_kind_occurrences_with_source_index`、`test_extract_episodes_source_index_is_per_kind_in_appearance_order`、`test_extract_episodes_inherits_latest_time_anchor`、`test_extract_episodes_skips_negated_fragment_only`、`test_extract_episodes_caps_at_max_per_message`、`test_extract_episodes_cap_counts_repeated_kinds`、`test_question_words_inside_statements_do_not_drop_episodes`、`test_question_structures_are_still_questions`、`test_extract_episodes_moves_trailing_time_word_without_punctuation`、`test_extract_episodes_supports_multi_digit_days_ago`、`test_extract_episodes_understands_this_week_and_three_weeks_ago` |
 | I58 | 最小 OTel trace：一次 run 恰好一条根 span `agent.run`，LLM/工具调用为其子 span（`agent.llm.call` / `agent.tool.call`，父子正确）；未配 endpoint 不导出也不崩；span 只记元数据不记正文；活跃 span 内日志带 `trace_id`/`span_id` | `test_tracing.py::test_real_run_emits_root_llm_and_tool_spans`、`test_setup_tracing_default_off_is_idempotent`、`test_exporter_failure_does_not_break_chat`、`test_json_formatter_adds_trace_context_only_with_active_span` |
+| I59 | 同用户、同 key 的顺序幂等重试（即使不带 `session_id`）回放已有 run：不新建会话/消息、不调模型；`done.session_id` 与 `run_id` 同首次，`GET /agent/sessions` 仍只 1 条且 `message_count=2`；唯一键竞态败者按 `run.session_id` 回放 | `test_idempotency.py::test_same_key_does_not_execute_twice`、`test_reconnect.py::test_idempotent_replay_still_forwards` |
 
 ## 8. 验收用例（可执行）
 
@@ -663,7 +665,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 498 passed + 3 skipped（S1.68，2026-12-23，未开 DSN/Redis，本轮实测）；只开 MySQL DSN（临时库）516 passed + 2 skipped；S1.67 历史 497 项 494 passed + 3 skipped；Redis 变体未复跑
+.\.venv\Scripts\python -m pytest              # 503 passed + 3 skipped（S1.69，2026-12-24，未开 DSN/Redis，本轮实测）；开 Redis DB 15 + 临时 MySQL 库 → 523 passed, 0 skipped（agent-ci 用同等 service 容器 + grep skipped 守卫执行）；S1.68 历史 498 passed + 3 skipped / DSN 516 passed + 2 skipped
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -710,3 +712,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.27 | 2026-12-17 | **无接口形状变更**：增 6.12.6 服务端消费约定——`FeatureFlagService.decide()`（未配置走消费点默认、配置后严格 6.12.2）、`SERVER_FLAGS` 登记记忆三开关（`agent.memory.facts`/`agent.memory.episodes`/`agent.memory.profile`，存量默认 true）、每 run 一次快照、异常回默认、召回/写入/画像注入与旁路任务载荷按开关分流（旧载荷缺字段按 true）、`run started` 日志带 `flags`；增 I55；真机 `petlumina` 完成 v2.18→v2.22 迁移（27→30 表、0 混用 collation、备份+校验）；验收 backend-agent 410 passed + 3 skipped（未开 DSN/Redis，本轮实测）、只开 MySQL DSN（临时库）426 passed + 2 skipped、共 413 项、`mvn test` 33 例、`ruff` 全绿（BACKLOG D5 第六刀 / S1.58） |
 | v1.28 | 2026-12-22 | 增 6.1.2 全范围事实聚合 `GET /agent/memory/me/facts`（默认 50、1–200、每范围上限、带 `pet_id`、只查本人）；6.1.1 情景改为同消息可多事件（切片逐段、同 kind 只留首条、≤5 条、时间锚点继承、否定只跳所在片段、幂等键 `(user_id, source_message_id, kind)`、迁移 v2.23）；增 6.13 最小 OTel trace（4 个 `PET_AGENT_OTEL_*` 配置、`agent.run`/`agent.llm.call`/`agent.tool.call`、日志 `trace_id`/`span_id`、默认不导出、不记正文）；增 I56–I58；验收 494 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`mvn test` 34 例、`ruff` 全绿、App 40 files / 277 tests + `vue-tsc -b` 0 + build 0（BACKLOG B7 · C1 · B5 / S1.67） |
 | v1.29 | 2026-12-23 | 6.1.1 情景新增 `source_index`（同消息内同 kind 从 0 起的出现序号）：同消息同 kind 多次发生各记一条、≤5 上限按总候选计数、四元幂等键 `(user_id, source_message_id, kind, source_index)`、迁移 `v2.24`（旧行默认 0）；示例 / I44 / I57 同步；验收 498 passed + 3 skipped（DSN 516 passed + 2 skipped）、`ruff` 全绿、`mvn test` 34 例、App 40 files / 277 tests + `vue-tsc -b` 0 + build 0、真实 MySQL 临时库 v2.23→v2.24 迁移演练 + DSN 定向 34 passed、e2e 32 passed；见 `docs/reports/2026-12-23-s1.68.md`（BACKLOG C1 残留 / S1.68） |
+| v1.30 | 2026-12-24 | 夜间维护三刀（不关闭 BACKLOG 条目）：A `agent-ci` 起 `redis:7-alpine` + `mysql:8.0` service，`init.sql` 建库，注入 `PET_AGENT_TEST_REDIS_URL` / `PET_AGENT_TEST_MYSQL_DSN`，pytest 后 `grep skipped` 守卫（0 skip）；B 幂等顺序重试不再先建 0 消息空会话、`from_db` 的 `answer` 只在 assistant 属于本 run 时取否则 `""`、竞态败者回放 `run.session_id`；C 问句判定先抹除非疑问搭配（补 `是不是` 等结构与句尾 `几次` / `几天`）、无标点时间词归后段、`N 天前` 多位数与 `上上上周` / `上上上个月` / `这周` / `本周`、非数字 `episode_id` 404；增 I59 并更新 I45 / I53 / I57；验收 503 passed + 3 skipped（未开 DSN/Redis，本轮实测）/ 开 Redis DB 15 + 临时 MySQL 库 523 passed, 0 skipped、`ruff` 全绿、文档守卫 7 组、`mvn` 与 App 未改未跑；agent-ci run 待回填；见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`（S1.69） |

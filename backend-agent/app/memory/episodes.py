@@ -47,7 +47,35 @@ _ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("diarrhea", ("拉稀", "腹泻", "软便", "拉肚子")),
 )
 
-_QUESTION_MARKERS = ("?", "？", "吗", "什么", "啥", "哪", "怎么", "多少", "是否", "多久")
+# 问句判定（整条）：不能因为陈述里夹了疑问词就把已经发生的事整条丢掉。
+# 先抹掉「没什么问题」「没怎么闹」「哪里都没去」这类非疑问搭配，再找疑问词/疑问结构；
+# 「几次 / 几天」只有在句尾才是提问（「吐了几次了」是陈述）。
+_QUESTION_MARKERS = (
+    "?",
+    "？",
+    "吗",
+    "什么",
+    "啥",
+    "哪",
+    "怎么",
+    "多少",
+    "是否",
+    "多久",
+    "是不是",
+    "有没有",
+    "能不能",
+    "要不要",
+    "会不会",
+    "可不可以",
+    "该不该",
+    "行不行",
+    "用不用",
+)
+_NON_QUESTION_RE = re.compile(
+    r"没什么|没怎么|哪里都|哪儿都|哪都|哪也|什么都没|什么也|啥都|啥也|什么都|什么的"
+    r"|哪怕|吗啡|不怎么样|多少有点"
+)
+_QUESTION_COUNT_TAIL = ("几次", "几天")
 _NEGATION_MARKERS = ("没", "未", "不用", "不要", "不需要", "还没")
 _COMPLETION_MARKERS = ("了", "过", "刚", "已经")
 
@@ -96,11 +124,19 @@ _CN_NUMBERS = {
     "十": 10,
 }
 _SPACE_RE = re.compile(r"\s+")
-_NUMBER_RE = r"(\d{1,2}|[一二两三四五六七八九十])"
+_NUMBER_RE = r"(\d+|[一二两三四五六七八九十])"
 _DAYS_AGO_RE = re.compile(_NUMBER_RE + r"\s*天前")
 _WEEKS_AGO_RE = re.compile(_NUMBER_RE + r"\s*(?:周|个?星期)前")
 _MONTHS_AGO_RE = re.compile(_NUMBER_RE + r"\s*个?月前")
 _CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+# 连词切分时把前段末尾的时间词还给后段（见 `_move_trailing_time_word`）。
+_TIME_WORD_TAIL_RE = re.compile(
+    r"(?:大前天|前天|昨天|上上上个月|上上个月|上个月|半个月前|上上上周|上上周|上周|上星期"
+    r"|今天|刚才|刚刚|这周|本周"
+    r"|\d+\s*天前|\d+\s*(?:周|个?星期)前|\d+\s*个?月前"
+    r"|[一二两三四五六七八九十]\s*天前|[一二两三四五六七八九十]\s*(?:周|个?星期)前"
+    r"|[一二两三四五六七八九十]\s*个?月前)$"
+)
 
 # 召回阈值：0.55×类型命中 + 0.35×字符重叠 + 0.10×新鲜度。
 # 阈值 0.50 意味着「事件类型必须命中」——只有时间/宠物名等碎词重合不会触发注入。
@@ -139,8 +175,9 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
         return []
     moment = now or datetime.now()
     fragments = _split_fragments(source)
-    if len(fragments) <= 1:
-        fragments = [raw]
+    fragments = (
+        [raw] if len(fragments) <= 1 else _move_trailing_time_word(fragments, moment)
+    )
 
     candidates: list[EpisodeCandidate] = []
     counts: dict[str, int] = {}
@@ -240,6 +277,27 @@ def _can_split_before(chunk: str, index: int, word: str) -> bool:
     return True
 
 
+def _move_trailing_time_word(fragments: list[str], moment: datetime) -> list[str]:
+    """无标点连词切分时，把前段末尾、其实修饰后段时间词挪回后段。
+
+    「昨天吐了今天又吐了」先被切成「昨天吐了今天」+「又吐了」；不挪的话两条都会落在
+    昨天，前一条 summary 还会多出「今天」。只在前段去掉时间词后仍命中事件、且后段
+    自己没有时间词时才挪，避免影响「今天洗澡了还剪指甲」这类正常继承锚点的情况。
+    """
+    for index in range(1, len(fragments)):
+        if _relative_date(fragments[index], moment) is not None:
+            continue
+        match = _TIME_WORD_TAIL_RE.search(fragments[index - 1])
+        if match is None:
+            continue
+        head = fragments[index - 1][: match.start()].rstrip()
+        if not head or _match_kind(head) is None:
+            continue
+        fragments[index - 1] = head
+        fragments[index] = match.group(0) + fragments[index]
+    return fragments
+
+
 def score_episode(
     question: str, episode: MemoryEpisode, *, now: datetime | None = None
 ) -> float:
@@ -281,9 +339,13 @@ def format_episode_line(episode: MemoryEpisode) -> str:
 
 
 def _looks_like_question(text: str) -> bool:
-    if text.endswith(("?", "？")):
+    stripped = text.rstrip("。.!！…~～ ")
+    if stripped.endswith(("?", "？")):
         return True
-    return any(marker in text for marker in _QUESTION_MARKERS)
+    if stripped.endswith(_QUESTION_COUNT_TAIL):
+        return True
+    cleaned = _NON_QUESTION_RE.sub("", text)
+    return any(marker in cleaned for marker in _QUESTION_MARKERS)
 
 
 def _is_negated(text: str) -> bool:
@@ -317,9 +379,11 @@ def _relative_date(text: str, now: datetime) -> tuple[date, str] | None:
         ("大前天", 3),
         ("前天", 2),
         ("昨天", 1),
+        ("上上上个月", 90),
         ("上上个月", 60),
         ("上个月", 30),
         ("半个月前", 15),
+        ("上上上周", 21),
         ("上上周", 14),
         ("上周", 7),
         ("上星期", 7),
@@ -327,7 +391,7 @@ def _relative_date(text: str, now: datetime) -> tuple[date, str] | None:
     for word, days in fixed:
         if word in text:
             return today - timedelta(days=days), word
-    for word in ("今天", "刚才", "刚刚"):
+    for word in ("今天", "刚才", "刚刚", "这周", "本周"):
         if word in text:
             return today, "今天"
     for pattern, unit_days, label in (

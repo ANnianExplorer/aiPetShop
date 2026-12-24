@@ -517,3 +517,83 @@ def test_select_episodes_keeps_multiple_same_kind_candidates() -> None:
     )
     picked = select_episodes("上次洗澡是什么时候", [older, newer], now=NOW)
     assert {episode.id for episode in picked} == {"1", "2"}
+
+
+# ---------------------------------------------------------------- S1.69：抽取边界
+
+
+def test_question_words_inside_statements_do_not_drop_episodes() -> None:
+    """陈述里夹着「没什么 / 没怎么 / 哪里都」时，不能把已发生的事整条当问句丢掉。"""
+    checkup = extract_episodes("昨天带它去体检了，医生说没什么问题", now=NOW)
+    assert [(event.kind, event.occurred_at) for event in checkup] == [
+        ("checkup", "2026-11-18 00:00:00")
+    ]
+    bath = extract_episodes("今天给它洗澡了，它很乖，没怎么闹", now=NOW)
+    assert [(event.kind, event.occurred_at) for event in bath] == [
+        ("bath", "2026-11-19 00:00:00")
+    ]
+    checkup = extract_episodes("昨天带它去体检了，哪里都没去", now=NOW)
+    assert [(event.kind, event.occurred_at) for event in checkup] == [
+        ("checkup", "2026-11-18 00:00:00")
+    ]
+
+
+def test_question_structures_are_still_questions() -> None:
+    """收窄问句判定后，真正在提问的句子（含「是不是 / 有没有 / 几次」）仍不记。"""
+    for text in (
+        "上次洗澡是什么时候",
+        "它是不是洗澡了",
+        "今天有没有洗澡",
+        "今天要不要洗澡",
+        "今天能不能洗澡",
+        "它今天吐了几次",
+        "它吐了几天",
+    ):
+        assert extract_episodes(text, now=NOW) == [], text
+    # 「吐了几次了」是陈述（句尾是完成体「了」），不是句尾的「几次」。
+    events = extract_episodes("它今天吐了几次了", now=NOW)
+    assert [event.kind for event in events] == ["vomit"]
+
+
+def test_extract_episodes_moves_trailing_time_word_without_punctuation() -> None:
+    """无标点连词切分时，前段末尾的时间词属于后一事件，不能两条都记成昨天。"""
+    events = extract_episodes("昨天吐了今天又吐了", now=NOW)
+    assert [
+        (event.kind, event.occurred_at, event.summary, event.time_word) for event in events
+    ] == [
+        ("vomit", "2026-11-18 00:00:00", "昨天吐了", "昨天"),
+        ("vomit", "2026-11-19 00:00:00", "今天又吐了", "今天"),
+    ]
+
+    events = extract_episodes("昨天给豆豆洗了澡今天又剪了指甲", now=NOW)
+    assert [(event.kind, event.occurred_at, event.summary) for event in events] == [
+        ("bath", "2026-11-18 00:00:00", "昨天给豆豆洗了澡"),
+        ("nails", "2026-11-19 00:00:00", "今天又剪了指甲"),
+    ]
+
+    events = extract_episodes("昨天洗澡了今天又洗澡了", now=NOW)
+    assert [
+        (event.occurred_at, event.summary, event.source_index) for event in events
+    ] == [
+        ("2026-11-18 00:00:00", "昨天洗澡了", 0),
+        ("2026-11-19 00:00:00", "今天又洗澡了", 1),
+    ]
+
+
+def test_extract_episodes_supports_multi_digit_days_ago() -> None:
+    """原来只支持 1–2 位数字，会把「100天前」截成「00天前」→ 记成今天。"""
+    events = extract_episodes("100天前洗澡了", now=NOW)
+    assert [event.occurred_at for event in events] == ["2026-08-11 00:00:00"]
+    events = extract_episodes("365天前带它去体检了", now=NOW)
+    assert [event.occurred_at for event in events] == ["2025-11-19 00:00:00"]
+
+
+def test_extract_episodes_understands_this_week_and_three_weeks_ago() -> None:
+    events = extract_episodes("上上上周洗澡了", now=NOW)
+    assert [event.occurred_at for event in events] == ["2026-10-29 00:00:00"]
+    events = extract_episodes("上周洗澡了，这周又洗澡了", now=NOW)
+    assert [event.occurred_at for event in events] == [
+        "2026-11-12 00:00:00",
+        "2026-11-19 00:00:00",
+    ]
+    assert [event.time_word for event in events] == ["上周", "今天"]

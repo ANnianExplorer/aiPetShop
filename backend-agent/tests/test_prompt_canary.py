@@ -336,6 +336,9 @@ async def test_done_from_db_replay_does_not_borrow_later_run_prompt(
     assert done["message_id"] is None
     assert done["prompt_version"] is None
     assert done["prompt_canary"] is None
+    # S1.69：拿不到属于本 run 的 assistant 时 answer 也不能借用后一轮的正文
+    # （修前这里会是「我在呢。」——同会话第二轮的回答）。
+    assert done["answer"] == ""
 
 
 async def test_percent_zero_overrides_env_canary(

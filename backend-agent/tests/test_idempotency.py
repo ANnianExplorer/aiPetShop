@@ -44,11 +44,13 @@ async def test_same_key_does_not_execute_twice() -> None:
     ) as http:
         first = await _send(http, "retry-001")
         second = await _send(http, "retry-001")
+        sessions_resp = await http.get("/agent/sessions", headers=AUTH_HEADERS)
 
     session_id = _done(first)["session_id"]
     assert "replayed" not in _done(first), "首次执行不该被标记为回放"
     assert _done(second)["replayed"] is True
     assert _done(second)["run_id"] == _done(first)["run_id"]
+    assert _done(second)["session_id"] == session_id
 
     # 只执行了一次：模型只被调用一次，只落一条用户消息 + 一条助手消息
     assert len(model.stream_calls) == 1
@@ -56,6 +58,13 @@ async def test_same_key_does_not_execute_twice() -> None:
     assert [m.role.value for m in messages] == ["user", "assistant"]
     assert len(repo.run_record(_done(first)["run_id"]) or {}) > 0
     assert len(repo._runs) == 1
+    # S1.69：不带 session_id 的重试先命中幂等键，不再多建一个 0 消息空会话
+    assert len(repo._sessions) == 1
+    assert sessions_resp.status_code == 200
+    sessions = sessions_resp.json()
+    assert sessions["total"] == 1
+    assert [item["id"] for item in sessions["items"]] == [session_id]
+    assert sessions["items"][0]["message_count"] == 2
 
 
 async def test_different_keys_execute_separately() -> None:

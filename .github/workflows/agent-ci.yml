@@ -23,8 +23,37 @@ defaults:
 
 jobs:
   check:
-    name: lint + test + evals
+    name: lint + test (real Redis + MySQL) + evals
     runs-on: ubuntu-latest
+    # S1.69：真依赖进 CI。此前 3 条真依赖用例（test_circuit_shared 的 2 条真 Redis、test_profile 的
+    # 1 条真 MySQL）和 18 条 MySQL 变体（17 条仓储契约 + 1 条画像）在 CI 里全部 skip：本地无 env 基线
+    # 是 498 passed + 3 skipped，跨副本熔断 / 真库契约没有回归保护（见 S1.48 报告 §4 与 S1.68 报告 §4）。
+    # 这里起两个一次性 service 容器，pytest 步骤注入 PET_AGENT_TEST_REDIS_URL / PET_AGENT_TEST_MYSQL_DSN；
+    # 本地同参数（临时 MySQL 库 + 本机 Redis DB 15）实测 523 passed / 0 skipped（S1.69）。容器端口只绑 runner 本机，
+    # job 结束随 runner 销毁，不涉及任何持久数据。
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --default-authentication-plugin=mysql_native_password
     steps:
       - uses: actions/checkout@v4
 
@@ -40,8 +69,27 @@ jobs:
       - name: Lint
         run: ruff check .
 
-      - name: Unit tests
-        run: python -m pytest
+      # 用仓库 init.sql 建库建表（文件自带 CREATE DATABASE ... utf8mb4_unicode_ci; USE petlumina）。
+      # 故意不设 MYSQL_DATABASE：库的 collation 由 init.sql 决定，与「新库一键初始化」路径一致。
+      # mysql CLI 是 ubuntu-latest 预装（MySQL 8.0.x）；defaults 已把 cwd 设为 backend-agent，
+      # 所以 schema 用相对路径 ../backend/sql/init.sql（与 docker build 的上下文注释同一类坑）。
+      - name: Init MySQL schema
+        run: mysql --protocol=TCP -h 127.0.0.1 -P 3306 -uroot -proot --default-character-set=utf8mb4 < ../backend/sql/init.sql
+
+      # 末尾 grep 守卫：只要输出里出现 skipped 就失败。服务起不来 / env 丢掉时不会悄悄退化成
+      # 「跳过真依赖仍绿」；step success 即代表 0 skip（匿名看不到 step 日志，但 run/job/step 的
+      # success 状态因此足以说明真依赖变体确实执行了）。
+      - name: Unit tests (real Redis + MySQL)
+        env:
+          PET_AGENT_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+          PET_AGENT_TEST_MYSQL_DSN: mysql://root:root@127.0.0.1:3306/petlumina
+        run: |
+          set -o pipefail
+          python -m pytest | tee "$RUNNER_TEMP/pytest.log"
+          if grep -qE '[0-9]+ skipped' "$RUNNER_TEMP/pytest.log"; then
+            echo "::error::real-dependency tests were skipped; expected 0 skipped with Redis + MySQL services"
+            exit 1
+          fi
 
       - name: Evals (hard thresholds)
         run: python -m evals.run

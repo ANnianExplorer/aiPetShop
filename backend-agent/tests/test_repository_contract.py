@@ -366,6 +366,8 @@ async def test_memory_episode_dedupes_by_source_message_and_kind(
     assert await repo.delete_memory_episode(user_id, pet_id, repeated_bath.id) is True
     assert await repo.delete_memory_episode(user_id, pet_id, other_kind.id) is True
     assert await repo.list_memory_episodes(user_id, pet_id) == []
+    # 非数字 id 不能把 MySQL 仓储冒成 ValueError；两种仓储都只返回 False（路由 404）。
+    assert await repo.delete_memory_episode(user_id, pet_id, "not-a-number") is False
 
 
 async def test_memory_episode_same_source_is_isolated_by_user(repo: AgentRepository) -> None:

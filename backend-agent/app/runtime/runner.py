@@ -239,6 +239,29 @@ class AgentRunner:
         span_stats: dict[str, int] = {}
 
         try:
+            # S1.69：不带 session_id 的幂等重试先查幂等键。命中就直接回放旧 run，
+            # 不再先 get_or_create_session——旧实现每次重试都会多建一个 0 消息空会话
+            # （`GET /agent/sessions` 里可见），日志里的 session_id 也指向它。
+            # 显式带 session_id 的请求仍走建会话后的复查（保留归属校验）。
+            existing: Run | None = None
+            if cmd.client_message_id and cmd.session_id is None:
+                existing = await self._repo.find_run_by_idempotency(
+                    caller.user_id, cmd.client_message_id
+                )
+            if existing is not None:
+                log_event(
+                    run_log,
+                    logging.INFO,
+                    "run replayed",
+                    session_id=existing.session_id,
+                    run_id=existing.id,
+                    idempotency_key=cmd.client_message_id,
+                )
+                ctx.replay_only = True
+                async for event in self._replay(existing.session_id, existing):
+                    yield event
+                return
+
             session = await self._repo.get_or_create_session(
                 cmd.session_id, caller.user_id, cmd.pet_id, cmd.channel, cmd.message[:24]
             )
@@ -253,13 +276,11 @@ class AgentRunner:
                         run_log,
                         logging.INFO,
                         "run replayed",
-                        session_id=session.id,
+                        session_id=existing.session_id,
                         run_id=existing.id,
                         idempotency_key=cmd.client_message_id,
                     )
                     ctx.replay_only = True
-                    # 回放用 run 自己的 session：客户端重试时可能没带 session_id，
-                    # 此时上面刚建的空会话里没有可重建的消息。
                     async for event in self._replay(existing.session_id, existing):
                         yield event
                     return
@@ -300,7 +321,8 @@ class AgentRunner:
                     reason="unique_key_race",
                 )
                 ctx.replay_only = True
-                async for event in self._replay(session.id, run):
+                # 竞态败者回放胜者 run 的 session：败者刚建的会话里没有它的消息。
+                async for event in self._replay(run.session_id, run):
                     yield event
                 return
             run_id = run.id
@@ -581,9 +603,9 @@ class AgentRunner:
             (m for m in reversed(messages) if m.role is Role.ASSISTANT), None
         )
         # 只有能确认这条 assistant 属于本 run 时才回填版本；否则宁可留空，
-        # 也不把同一会话后一轮的提示词版本算到旧 run 头上。
+        # 也不把同一会话后一轮的回答/提示词版本算到旧 run 头上。
         same_run = latest if latest is not None and latest.run_id == run.id else None
-        answer = latest.content if latest is not None else ""
+        answer = same_run.content if same_run is not None else ""
         meta = same_run.meta if same_run is not None else {}
         prompt_version = meta.get("prompt_version")
         prompt_canary = meta.get("prompt_canary")

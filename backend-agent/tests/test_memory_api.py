@@ -99,6 +99,12 @@ async def test_episodes_endpoint_lists_and_deletes(ctx) -> None:
     )
     assert again.status_code == 404
 
+    # 非数字 id 在两种仓储里都只是「查无此条」：必须是 404，不能是 MySQL 的 500。
+    malformed = await client.delete(
+        "/agent/memory/me/episodes/not-a-number", headers=AUTH_HEADERS
+    )
+    assert malformed.status_code == 404
+
 
 async def test_episodes_are_isolated_between_users(ctx) -> None:
     client, repo = ctx

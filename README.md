@@ -155,20 +155,20 @@ aiPetShop/
 
 ## 质量门禁
 
-| 范围 | 命令 | 最近实测（2026-12-23） |
+| 范围 | 命令 | 最近实测（2026-12-24） |
 |---|---|---|
-| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **498 passed + 3 skipped**（未设 MySQL DSN / Redis；带临时 MySQL DSN 时 516 passed + 2 skipped；`ruff check .` 全绿） |
+| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **503 passed + 3 skipped**（未设 MySQL DSN / Redis，S1.69 本轮实测；开 Redis DB 15 + 临时 MySQL 库时 **523 passed, 0 skipped**；`ruff check .` 全绿） |
 | Agent 评测 / 冒烟 | `python -m evals.run`、`scripts.*_smoke` | 69 条评测（routing 15 / safety 6 / memory 48）+ 9 个真进程冒烟脚本 |
 | App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **277 passed** · build 0 |
 | 管理端 | `cd pet-lumina-web && npm run typecheck && npm run build` | `vue-tsc -b` 0 · build 0 |
-| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（5.1m，Playwright + 系统 Edge；2026-12-23 本轮实测，新增 2 条 S1.67 记忆回归） |
+| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（5.1m，Playwright + 系统 Edge；S1.68 实测（2026-12-23），新增 2 条 S1.67 记忆回归；S1.69 未改前端未复跑） |
 | 后端 | `cd backend && mvn test` | 34 tests，0 failures / 0 errors，BUILD SUCCESS |
 | 文档 | `cd backend-agent && python scripts/check_docs_consistency.py` | 7 项一致性检查通过（链接 / 索引 / 元信息 / 引用 / BACKLOG / 两份摘要） |
 
-- CI（每次 push 自动跑）：`agent-ci`（ruff + pytest + evals + 镜像构建）、`app-ci`、`web-ci`、`backend-ci`、`e2e-ci`（Playwright + msedge）、`deploy`（GitHub Pages）
+- CI（每次 push 自动跑）：`agent-ci`（ruff + pytest + 真 Redis + MySQL 8.0 service + evals + 镜像构建；pytest 后 `grep skipped` 守卫）、`app-ci`、`web-ci`、`backend-ci`、`e2e-ci`（Playwright + msedge）、`deploy`（GitHub Pages）
 - 可选加跑：`PET_AGENT_TEST_MYSQL_DSN` → MySQL 契约变体；`PET_AGENT_TEST_REDIS_URL` → 跨副本熔断真机用例（DB 15）
 
-文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。
+文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。S1.69 夜间维护把 Redis 7 + MySQL 8.0 service 加进 agent-ci（pytest 0 skip 守卫），并修幂等回放归属与情景抽取边界（不关闭 BACKLOG 条目）。
 
 ## 更新日志
 
@@ -176,6 +176,7 @@ aiPetShop/
 
 ### 2026-12
 
+- **12-24 · S1.69 夜间维护：agent-ci 真依赖 + 幂等回放归属 + 情景抽取边界**：`agent-ci` 起 `redis:7-alpine` / `mysql:8.0` service，用 `init.sql` 建库并注入 `PET_AGENT_TEST_REDIS_URL` / `PET_AGENT_TEST_MYSQL_DSN`，pytest 后 `grep skipped` 守卫；幂等顺序重试不再先建 0 消息空会话，`from_db` 的 `answer` 不再借用后一轮，竞态败者按 `run.session_id` 回放；情景抽取问句误杀 / 无标点时间词 / 多位数 N 天前 / 周月词 / 非数字 `episode_id` 404 边界加固。→ 3 条真依赖 skip + 18 条 MySQL 变体从 CI skip 变真跑；pytest 503 passed + 3 skipped（未开依赖）/ 523 passed, 0 skipped（全开）、ruff 全绿、文档守卫 7 组、无 UI 改动。
 - **12-23 · S1.68 情景 `source_index` + 真机迁移契约 + S1.67 e2e 回归**：情景同消息同类型多次发生各记一条（`source_index` 从 0 起、四元幂等键、≤5 按总候选计数，迁移 v2.24）；临时 MySQL 真机演练 v2.23→v2.24 并跑 DSN 契约；新增 `app-memory-s1.67.spec.ts` 两条 Playwright 回归（我的记忆聚合单请求 + 导出 limit=200；同消息多情景）。→ C1 残留「同类型只留首条」闭合，S1.67 的记忆改动有 e2e 守护；pytest 498 passed + 3 skipped（带临时 MySQL DSN 516 passed + 2 skipped）、e2e 32 passed、App 277 tests、mvn 34。
 - **12-22 · S1.67 夜间维护三刀（B7 / C1 / B5）**：`GET /agent/memory/me/facts` 全范围聚合 + App「我的记忆」单请求（N+1 消除）；情景记忆同消息多事件（切片 / 时间锚点继承 / 否定只跳片段 / ≤5 条，唯一键升 `(user_id, source_message_id, kind)`，迁移 v2.23）；最小 OpenTelemetry trace（`agent.run` → `agent.llm.call` / `agent.tool.call`，4 个 `PET_AGENT_OTEL_*` 配置，日志带 `trace_id` / `span_id`，默认不导出）。→ B5 / B7 / C1 三处「待办」清零；pytest 494 passed + 3 skipped，App 277 tests，真机 7 图。
 - **12-21 · S1.64–S1.66 管理端无障碍第二批次**：6 个带参详情路由入真实 AX 审计；弹窗 / 抽屉可访问名、初始焦点、Tab 圈闭、Esc 回焦、表单错误播报；页面级 `div @click` 键盘化与图表数据摘要；桩补管理端 seed。→ 读屏 / 键盘用户能走完管理端详情与弹窗；修 Vite 配置被 `vite.config.js` 遮蔽导致的 e2e 偶发 reload，全量 e2e 30 passed。

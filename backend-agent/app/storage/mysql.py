@@ -575,12 +575,17 @@ class MySqlRepository:
     async def delete_memory_episode(
         self, user_id: str, pet_id: str | None, episode_id: str
     ) -> bool:
+        try:
+            episode_pk = int(episode_id)
+        except (TypeError, ValueError):
+            # 非数字 id 对内存仓储只是「查无此条」：路由返回 404，而不是在这里冒 500。
+            return False
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             # 物理删除：与事实记忆一致，用户行使删除权不需要影子行。
             await cur.execute(
                 "DELETE FROM memory_episode WHERE id=%s AND user_id=%s AND pet_id=%s",
-                (int(episode_id), int(user_id), _pet_slot(pet_id)),
+                (episode_pk, int(user_id), _pet_slot(pet_id)),
             )
             return cur.rowcount > 0
 
