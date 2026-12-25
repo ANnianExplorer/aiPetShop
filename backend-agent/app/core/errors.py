@@ -100,6 +100,7 @@ class ModelNotConfigured(AgentError):
 class RunTimeout(AgentError):
     code = "run_timeout"
     http_status = 504
+    retryable = True
 
 
 class BudgetExceeded(AgentError):

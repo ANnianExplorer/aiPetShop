@@ -146,10 +146,15 @@ class OpenAICompatModel(ChatModel):
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        yielded = False
         try:
             async for chunk in self._stream_once(payload):
+                yielded = True
                 yield chunk
         except ModelError as exc:
+            # 已经向下游吐过字：再降级重试会让同一段正文从头再来一遍，宁可如实报错
+            if yielded:
+                raise
             # 个别兼容端点不认 stream_options：去掉再试一次（仅一次，不无限重试）
             if "stream_options" in str(exc.detail.get("body", "")) or exc.detail.get("status") == 400:
                 payload.pop("stream_options", None)
@@ -160,6 +165,9 @@ class OpenAICompatModel(ChatModel):
 
     async def _stream_once(self, payload: dict[str, Any]) -> AsyncIterator[StreamChunk]:
         attempts = self._settings.llm_max_retries + 1
+        # 本轮是否已经向下游 yield 过 chunk。吐过字之后任何断流/超时都不能重试：
+        # 重试是从头再发一次请求，客户端会把同一段正文拼接两遍（B3）。
+        yielded = False
         for attempt in range(attempts):
             tracing.note_llm_attempt()
             try:
@@ -176,11 +184,16 @@ class OpenAICompatModel(ChatModel):
                     async for line in resp.aiter_lines():
                         chunk = _parse_sse_line(line)
                         if chunk is not None:
+                            yielded = True
                             yield chunk
                     return
             except _Retry as exc:
+                if yielded:
+                    raise _partial_stream_error(exc) from exc
                 await asyncio.sleep(_backoff(attempt, exc.retry_after))
             except (httpx.TimeoutException, httpx.TransportError) as exc:
+                if yielded:
+                    raise _partial_stream_error(exc) from exc
                 if attempt + 1 >= attempts:
                     raise ModelError(f"模型接口不可达：{exc}") from exc
                 await asyncio.sleep(_backoff(attempt, None))
@@ -216,6 +229,11 @@ class _Retry(Exception):
     def __init__(self, status: int, retry_after: str | None) -> None:
         self.retry_after = retry_after
         super().__init__(f"retry {status}")
+
+
+def _partial_stream_error(exc: Exception) -> ModelError:
+    """已向下游吐过字之后的流中断：只能如实报错，不能再重试（否则正文重复）。"""
+    return ModelError(f"模型流式响应已中断：已输出部分内容，不重试以免重复输出（{exc}）")
 
 
 def _backoff(attempt: int, retry_after: str | None) -> float:

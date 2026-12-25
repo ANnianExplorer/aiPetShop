@@ -251,14 +251,14 @@ class MySqlRepository:
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,session_id,user_id,user_message_id,intent,route,status,model,"
-                " idempotency_key"
+                " idempotency_key,error_code,error"
                 " FROM agent_run WHERE id=%s",
                 (int(run_id),),
             )
             row = await cur.fetchone()
         if row is None:
             return None
-        rid, sid, uid, umid, intent, route, status, model, idem = row
+        rid, sid, uid, umid, intent, route, status, model, idem, err_code, err = row
         return Run(
             id=str(rid),
             session_id=str(sid),
@@ -269,6 +269,8 @@ class MySqlRepository:
             model=model or "",
             status=RunStatus(status),
             idempotency_key=idem,
+            error_code=err_code,
+            error=err,
         )
 
     async def add_steps(self, run_id: str, steps: list[Step], start_seq: int = 1) -> None:
@@ -309,6 +311,8 @@ class MySqlRepository:
         usage: Usage,
         latency_ms: int,
         error: str | None = None,
+        *,
+        error_code: str | None = None,
     ) -> None:
         pool = await self._ensure_pool()
         try:
@@ -319,13 +323,14 @@ class MySqlRepository:
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "UPDATE agent_run SET status=%s,prompt_tokens=%s,completion_tokens=%s,"
-                "latency_ms=%s,error=%s WHERE id=%s AND status='running'",
+                "latency_ms=%s,error=%s,error_code=%s WHERE id=%s AND status='running'",
                 (
                     status.value,
                     usage.prompt_tokens,
                     usage.completion_tokens,
                     latency_ms,
                     (error or "")[:512] or None,
+                    (error_code or "")[:64] or None,
                     rid,
                 ),
             )
@@ -341,7 +346,9 @@ class MySqlRepository:
                 (usage.total, rid),
             )
 
-    async def sweep_stale_runs(self, older_than_s: float, *, error: str) -> list[str]:
+    async def sweep_stale_runs(
+        self, older_than_s: float, *, error: str, error_code: str | None = None
+    ) -> list[str]:
         pool = await self._ensure_pool()
         closed: list[str] = []
         # 先挑候选：只认创建时间过期的 running；再逐条条件更新。
@@ -356,10 +363,15 @@ class MySqlRepository:
             rows = await cur.fetchall()
             for (rid,) in rows:
                 await cur.execute(
-                    "UPDATE agent_run SET status=%s,error=%s,"
+                    "UPDATE agent_run SET status=%s,error=%s,error_code=%s,"
                     " latency_ms=GREATEST(0, TIMESTAMPDIFF(MICROSECOND, create_time, NOW(3)) DIV 1000)"
                     " WHERE id=%s AND status='running'",
-                    (RunStatus.CANCELLED.value, error[:512], int(rid)),
+                    (
+                        RunStatus.CANCELLED.value,
+                        error[:512],
+                        (error_code or "")[:64] or None,
+                        int(rid),
+                    ),
                 )
                 if cur.rowcount:
                     closed.append(str(rid))

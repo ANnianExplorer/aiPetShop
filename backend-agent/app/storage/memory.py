@@ -180,6 +180,7 @@ class InMemoryRepository:
             "run": run,
             "status": RunStatus.RUNNING,
             "error": None,
+            "error_code": None,
             "usage": Usage(),
             "latency_ms": 0,
             "created": _now(),
@@ -212,6 +213,8 @@ class InMemoryRepository:
         usage: Usage,
         latency_ms: int,
         error: str | None = None,
+        *,
+        error_code: str | None = None,
     ) -> None:
         record = self._runs.get(run_id)
         if record is None:
@@ -219,12 +222,24 @@ class InMemoryRepository:
         current: RunStatus = record["status"]
         if current is not RunStatus.RUNNING:
             raise ValueError(f"运行已处于终态 {current.value}，不能再次结束")
-        record.update({"status": status, "usage": usage, "latency_ms": latency_ms, "error": error})
-        # `get_run` 返回的是这个 Run 对象本身，状态不同步的话它会永远停在 running
-        # （MySQL 版每次从行里重建，天然一致）。断线跟随靠状态收口，这里必须对齐。
+        record.update(
+            {
+                "status": status,
+                "usage": usage,
+                "latency_ms": latency_ms,
+                "error": error,
+                "error_code": error_code,
+            }
+        )
+        # `get_run` 返回的是这个 Run 对象本身，状态 / 错误码不同步的话它会永远停在 running
+        # （MySQL 版每次从行里重建，天然一致）。断线跟随靠状态与 error_code 收口，这里必须对齐。
         record["run"].status = status
+        record["run"].error = error
+        record["run"].error_code = error_code
 
-    async def sweep_stale_runs(self, older_than_s: float, *, error: str) -> list[str]:
+    async def sweep_stale_runs(
+        self, older_than_s: float, *, error: str, error_code: str | None = None
+    ) -> list[str]:
         now = datetime.now()
         stale: list[tuple[str, int]] = []
         for run_id, record in self._runs.items():
@@ -237,7 +252,14 @@ class InMemoryRepository:
         closed: list[str] = []
         for run_id, elapsed_ms in stale:
             try:
-                await self.finish_run(run_id, RunStatus.CANCELLED, Usage(), elapsed_ms, error)
+                await self.finish_run(
+                    run_id,
+                    RunStatus.CANCELLED,
+                    Usage(),
+                    elapsed_ms,
+                    error,
+                    error_code=error_code,
+                )
             except ValueError:
                 # 巡检和真正的收尾撞上了：对方已经写了终态，这里认输就好
                 continue

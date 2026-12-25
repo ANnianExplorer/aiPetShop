@@ -68,15 +68,22 @@ class AgentRepository(Protocol):
         usage: Usage,
         latency_ms: int,
         error: str | None = None,
-    ) -> None: ...
+        *,
+        error_code: str | None = None,
+    ) -> None:
+        """写终态；`error_code` 是机器可读错误码（S1.70），供事件日志过期后回放/收口。"""
+        ...
 
-    async def sweep_stale_runs(self, older_than_s: float, *, error: str) -> list[str]:
+    async def sweep_stale_runs(
+        self, older_than_s: float, *, error: str, error_code: str | None = None
+    ) -> list[str]:
         """把「进程没了、run 还停在 running」的脏数据收敛成终态，返回被收敛的 id。
 
         判据是**开始时间**而不是最后活动时间：运行总时长本来就被 `run_deadline_s` 兜住，
         超过阈值还停在 `running` 只能是进程没来得及收尾（强杀、OOM、断电）。
         必须条件更新（`WHERE status='running'`），多副本同时巡检时只有第一个能改到，
         第二个拿到 0 行就跳过——不能无脑覆盖别人的活。
+        `error_code` 同 `finish_run`：janitor 巡检收敛写 `run_timeout`。
         """
         ...
 

@@ -44,6 +44,7 @@ from ..tools import ToolGateway
 from .eventlog import EventStore
 from .follow import follow_events
 from .supervisor import RunSupervisor
+from .terminal import TERMINAL_EVENT_TYPES, terminal_event_from_db
 
 FALLBACK_ANSWER = "（这次没有生成内容，换个说法再问我一次？）"
 run_log = logging.getLogger("agent.run")
@@ -553,14 +554,20 @@ class AgentRunner:
             terminal = True
             outcome = "failed"
             error_code = "internal_error"
-            await self._finish_failed(run_id, AgentError(f"{type(exc).__name__}: {exc}"), started)
+            # 原始异常文案只留库内排查（error_code=internal_error）；对客户端仍只回通用文案。
+            await self._finish_failed(
+                run_id,
+                AgentError(f"{type(exc).__name__}: {exc}", code="internal_error"),
+                started,
+            )
             yield await self._record(
                 run_id,
                 Event(EventType.ERROR, {"code": "internal_error", "message": "服务内部错误", "retryable": False}),
             )
         finally:
             if run_id is not None and not terminal:
-                # 客户端断开 / 任务被取消：run 不能永远停在 running
+                # 客户端断开 / 任务被取消：run 不能永远停在 running。
+                # S1.70：写 error_code=internal_error，事件过期后回放为可重试的 error 而非 done。
                 with contextlib.suppress(Exception):
                     await self._repo.finish_run(
                         run_id,
@@ -568,6 +575,7 @@ class AgentRunner:
                         Usage(),
                         int((time.perf_counter() - started) * 1000),
                         "客户端断开或任务被取消",
+                        error_code="internal_error",
                     )
             # 成功 / AgentError / 未预期异常 / 取消（含任务被 cancel）都从这里结束根 span。
             tracing.finish_run_span(
@@ -582,70 +590,61 @@ class AgentRunner:
 
     # ------------------------------------------------------------------ 回放
     async def _replay(self, session_id: str, run: Run) -> AsyncIterator[Event]:
-        """回放一次已完成的运行，而不是重新执行。
+        """回放一次已完成的运行，而不是重新执行（S1.70 起以库内终态为准）。
 
-        优先用事件日志里的原始事件（保真，客户端拿到的和第一次一模一样）；
-        事件已过期（TTL/进程重启）时退化为按库里的消息重建一条最小事件流——
-        宁可少一个 delta，也不能报错或让客户端永远转圈。
+        优先用事件日志里的原始事件（保真，客户端拿到的和第一次一模一样）。
+        日志缺失终止事件时（TTL / 进程重启 / 写完状态还没来得及写事件），
+        必须按库内终态补齐：failed / cancelled 补 `error`，只有 succeeded 才能补 `done`——
+        绝不能再让失败 run 回成 `answer=""` 的成功终态。
+        库仍是 running 的幂等重试不重复执行：回放已有事件后挂到 follow 直到终态。
         """
         events = await self._eventlog.events(run.id, 0)
-        if events:
-            for event in events:
+        last_seq = 0
+        terminal_seen = False
+        for event in events:
+            last_seq = max(last_seq, event.seq)
+            if event.type is EventType.DONE:
+                event = Event(EventType.DONE, {**event.data, "replayed": True}, event.seq)
+            if event.type in TERMINAL_EVENT_TYPES:
+                terminal_seen = True
+            yield event
+        if terminal_seen:
+            return
+
+        current = await self._repo.get_run(run.id)
+        if current is None:
+            return
+        if current.status is RunStatus.RUNNING:
+            # 首个请求还没跑完：贴上去等它的终止事件，不重复执行、不提前收口。
+            async for event in follow_events(
+                self._eventlog, self._repo, run.id, after=last_seq
+            ):
                 if event.type is EventType.DONE:
-                    event = Event(
-                        EventType.DONE, {**event.data, "replayed": True}, event.seq
-                    )
+                    event = Event(EventType.DONE, {**event.data, "replayed": True}, event.seq)
                 yield event
             return
 
-        messages = await self._repo.list_messages(session_id, limit=2)
-        latest = next(
-            (m for m in reversed(messages) if m.role is Role.ASSISTANT), None
+        if not events:
+            # 事件日志为空（TTL / 进程重启）：重建最小事件流 route + 终止事件。
+            last_seq = 1
+            yield Event(
+                EventType.ROUTE,
+                {
+                    "session_id": session_id,
+                    "run_id": run.id,
+                    "route": current.route.value,
+                    "intent": current.intent.value,
+                    "reason": "replay:from_db",
+                },
+                1,
+            )
+
+        # 合成终止事件不写事件日志：回放只读，不产生新事实。
+        terminal = await terminal_event_from_db(
+            self._repo, session_id, current, last_seq + 1
         )
-        # 只有能确认这条 assistant 属于本 run 时才回填版本；否则宁可留空，
-        # 也不把同一会话后一轮的回答/提示词版本算到旧 run 头上。
-        same_run = latest if latest is not None and latest.run_id == run.id else None
-        answer = same_run.content if same_run is not None else ""
-        meta = same_run.meta if same_run is not None else {}
-        prompt_version = meta.get("prompt_version")
-        prompt_canary = meta.get("prompt_canary")
-        yield Event(
-            EventType.ROUTE,
-            {
-                "session_id": session_id,
-                "run_id": run.id,
-                "route": run.route.value,
-                "intent": run.intent.value,
-                "reason": "replay:from_db",
-            },
-            1,
-        )
-        yield Event(
-            EventType.DONE,
-            {
-                "session_id": session_id,
-                "run_id": run.id,
-                "message_id": same_run.id if same_run is not None else None,
-                "route": run.route.value,
-                "intent": run.intent.value,
-                "answer": answer,
-                "citations": [],
-                "steps": [],
-                "usage": {"prompt_tokens": 0, "completion_tokens": 0},
-                "prompt_version": (
-                    prompt_version
-                    if isinstance(prompt_version, str) and prompt_version
-                    else None
-                ),
-                "prompt_canary": (
-                    prompt_canary if isinstance(prompt_canary, bool) else None
-                ),
-                "latency_ms": 0,
-                "replayed": True,
-                "replay_mode": "from_db",
-            },
-            2,
-        )
+        if terminal is not None:
+            yield terminal
 
     # ------------------------------------------------------------------ 记忆
     async def _server_flags(self, user_id: str, channel: str) -> dict[str, bool]:
@@ -768,6 +767,7 @@ class AgentRunner:
                 Usage(),
                 latency_ms,
                 err.message[:500],
+                error_code=err.code,
             )
         metrics.inc(RUNS, {"route": "unknown", "status": RunStatus.FAILED.value})
         log_event(

@@ -302,6 +302,10 @@ class Run:
     user_id: str = ""
     # 幂等键：客户端重试同一条消息时，用它找到已有 run 直接回放，不重复调用模型
     idempotency_key: str | None = None
+    # S1.70：终态失败 / 取消的机器可读错误码与原因。事件日志过期（from_db 回放、
+    # follow 收口）时靠它们还原 error.code / retryable，不能把失败 run 回成 done。
+    error_code: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)

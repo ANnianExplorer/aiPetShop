@@ -100,9 +100,14 @@ class RedisTaskQueue:
         try:
             message = TaskMessage.from_json(json.loads(raw))
         except (ValueError, KeyError, TypeError) as exc:
-            # 坏消息不能卡住队列：直接进死信并返回 None
+            # 坏消息不能卡住队列：先进死信，再从 :processing 摘掉并返回 None。
+            # 它没登记 :claimed（sweep 扫不到），不 LREM 就会永远占着在途；
+            # 还会被 recover_inflight 搬回主队列 → 下一轮 receive 再死信一次，无限循环。
             await self._redis.lpush(self._dlq_key(topic), raw)
             log_event(task_log, logging.ERROR, "task payload invalid", topic=topic, error=str(exc))
+            # 先 LPUSH 后 LREM：两步之间崩溃最多多一条死信副本，不会丢消息；
+            # LREM 失败则异常上抛，raw 仍留在 :processing，重启后由 recover_inflight 重试。
+            await self._redis.lrem(self._processing_key(topic), 1, raw)
             return None
         # 登记取用时刻：巡检据此判断「这条是不是被取走后死在半路」
         await self._redis.zadd(self._claimed_key(topic), {raw: time.time()})

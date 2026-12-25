@@ -1,8 +1,8 @@
 # 未完成事项清单（Backlog）
 
 - 状态：活文档（每次交付后更新；做完的条目移到对应 REPORT，并从本表删除）
-- 更新：2026-12-24
-- 基线：`main` @ S1.69 提交（2026-12-24，见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`）；上一基线 S1.68 提交（2026-12-23，见 `docs/reports/2026-12-23-s1.68.md`）；再上一基线 S1.67 提交（2026-12-22，见 `docs/reports/2026-12-22-s1.67-memory-trace.md`）
+- 更新：2026-12-25
+- 基线：`main` @ S1.70 提交（2026-12-25，见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`）；上一基线 S1.69 提交（2026-12-24，见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`）；再上一基线 S1.68 提交（2026-12-23，见 `docs/reports/2026-12-23-s1.68.md`）
 
 ## 0. 怎么读这份文档
 
@@ -147,3 +147,16 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 28. ~~**S1.64–S1.66 管理端无障碍第二批次（带参详情 / 弹窗抽屉 / 键盘与图表）**~~ ✅ 已完成（2026-12-21）：6 个带参详情路由入真实 AX 审计（`admin-a11y-detail` 4 例）；5 个弹窗/抽屉 + 违规确认框用 `useModalA11y` 做焦点圈闭 / Esc 回焦 / 可访问名，表单错误 `role=alert`，健康折线图 `role=img` 摘要；7 个 view 页面级 `div @click` 键盘化（拉伸链接 / 作者筛选 button / radio / 上传触发）与 Dashboard、Graph 图表数据摘要（`admin-a11y-keyboard` 7 例）；新增 17 例 e2e → 全量 **30 passed (2.8m)**；管理端 vue-tsc 0 + build 0、App 272 tests、pytest 449 passed + 3 skipped、mvn 33、真机 computer-use 10 图；顺手修掉 `vite.config.js` 遮蔽 `vite.config.ts` 导致的 e2e 偶发 reload。**D11 剩余**：NVDA/VoiceOver 真实读屏人工验收。见 `docs/reports/2026-12-21-admin-a11y-batch.md`。
 
 29. ~~**S1.69 夜间维护：agent-ci 真依赖 + 幂等回放归属 + 情景抽取边界**~~ ✅ 已完成（2026-12-24）：agent-ci 起 `redis:7-alpine` + `mysql:8.0` service，用 `init.sql` 建库并注入 `PET_AGENT_TEST_REDIS_URL` / `PET_AGENT_TEST_MYSQL_DSN`，pytest 后 `grep skipped` 守卫；幂等顺序重试不再先建 0 消息空会话，`from_db` 的 `answer` 只在 assistant 属于本 run 时取，竞态败者按 `run.session_id` 回放；情景问句误杀 / 时间词切分 / 多位数 N 天前 / 周月词 / 非数字 episode_id 404 边界加固。backend **503 passed + 3 skipped**（未开依赖，本轮实测）/ **523 passed, 0 skipped**（Redis DB 15 + 临时 MySQL 库）/ **521 passed, 2 skipped**（caching_sha2 临时用户、未开 Redis）、ruff 全绿、文档守卫 7 组；agent-ci **run 59 failed**（`options` 里塞 `--default-authentication-plugin` 被 `docker create` 判未知 flag，exit 125）→ 改 MySQL 8 默认 `caching_sha2_password` + `cryptography==51.0.1` → **run 60 success**（`51608758847`；check 13 步全 success，含 `Unit tests (real Redis + MySQL)`，0 skip 守卫过）；无 UI 改动，不涉及真机测试。**下一批**：B2b/B3/B4/B5/B6/B7 等审计候选仍待排期（见报告 §4）；BACKLOG 7 条仍外部依赖。见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`。
+
+30. ~~**S1.70 夜间维护：回放终态真相 + 流式不重复 + 队列坏消息收口**~~ ✅ 已完成（2026-12-25）：A 回放/巡检按库内终态合成唯一终止事件——`failed`/`cancelled` 回放 `error`（`code` 取 `agent_run.error_code`，旧行缺失回退 `internal_error`；取消一律 `retryable=true`，其余按与实时事件一致的可重试表；`run_timeout.retryable` 修正为 `true`），只有 `succeeded` 才回放 `done`（答案/版本只认属于本 run 的 assistant），`follow_events` 在库已终态而日志缺终止事件时同样补齐；新增 `agent_run.error_code`（迁移 `v2.25`）并由仓储读出 `error_code`/`error`，`_finish_failed` / 取消 / 巡检都落 code。B 流式响应一旦已向下游 `yield` 过增量就不再重试（改抛带明确文案的 `ModelError`，`retryable=true`），未吐字时保持原重试。C Redis `receive` 对无法解析的坏 payload 在 `LPUSH :dlq` 后 `LREM :processing`，不再永久滞留、不进 `:claimed`、不重复计死信。测试：新增 `tests/test_replay_truth.py` 13 例、`tests/test_llm_stream_retry.py` 15 例（11 个测试函数，含参数化）、`tests/test_task_queue.py` 2 例；定向 66 passed（2.23s），`ruff check .` 全绿；全量 **534 passed + 3 skipped**（未开 DSN/Redis，本轮实测；skip = 2×Redis + 1×DSN）；`mvn test` **35 例**（首跑 2 failed：SQL 注释含 `;`，改逗号后 BUILD SUCCESS 5.825s）；App 未改未跑；无 UI 改动，**不涉及真机测试**。**下一批**：B6 导出 200 硬顶、B7 管理端 limit 漂移等残余见 §8；BACKLOG 7 条仍外部依赖。见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`。
+
+---
+
+## 8. 审计候选（未入编号、不计入统计）
+
+以下来自 S1.69 / S1.70 审计，是 `docs/reports/` 里记录、尚未排期的候选；编号沿用审计报告编号，**与上表历史 B6/B7 条目无关**，不进 P0–P3 统计。
+
+- **B6 导出 200 硬顶**：`GET /agent/memory/me/export` 的记忆导出仍写死 200 条上限，超量用户导出不全（S1.69 报告 §4 起记录，S1.70 未动）。
+- **B7 管理端 limit 漂移**：管理端若干列表接口的 `limit` 默认值/上限与约定不一致，未逐一收口（S1.69 报告 §4 起记录，S1.70 未动）。
+- **Redis 坏 payload 的异常窄口**：`receive` 只捕获 `(ValueError, KeyError, TypeError)`；`attempt=Infinity` 这类 payload 会被 `json.loads` 接受、`int(inf)` 抛 `OverflowError`，仍会滞留 `:processing`（泄漏，非死循环；S1.70 报告 §4）。
+- **向量语义召回 / RocketMQ / 语音 / 人工读屏** 等仍是原 BACKLOG 外部依赖项，本轮未动。

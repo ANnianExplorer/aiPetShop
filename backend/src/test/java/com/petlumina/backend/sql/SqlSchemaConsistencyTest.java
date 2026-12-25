@@ -250,6 +250,22 @@ class SqlSchemaConsistencyTest {
     }
 
     @Test
+    @DisplayName("v2.25 给 agent_run 增加 error_code 并已合并进 init.sql")
+    void agentRunHasErrorCode() throws IOException {
+        Path migration = SQL_DIR.resolve("v2.25-agent-run-error-code.sql");
+        assertTrue(Files.isRegularFile(migration), "缺少 v2.25-agent-run-error-code.sql");
+        String sql = read(migration);
+        boolean addsErrorCode = statements(sql).stream()
+                .anyMatch(statement -> Pattern.compile("(?is)\\bADD\\s+COLUMN\\s+`?error_code`?\\b")
+                        .matcher(statement).find());
+        assertTrue(addsErrorCode, "v2.25 必须 ADD COLUMN error_code");
+        String table = parseCreateTables(read(SQL_DIR.resolve("init.sql"))).get("agent_run");
+        assertTrue(table != null, "init.sql 缺少 agent_run");
+        assertTrue(containsIdentifier(table, "error_code"),
+                "init.sql 的 agent_run 缺少 error_code 列");
+    }
+
+    @Test
     @DisplayName("init.sql 与全部迁移的每个 CREATE TABLE 都显式声明 utf8mb4_unicode_ci")
     void createTablesDeclareCanonicalCollation() throws IOException {
         List<String> missing = new ArrayList<>();

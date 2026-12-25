@@ -31,7 +31,9 @@ def stale_run_error(timeout_s: float) -> str:
 
 async def sweep_once(repo: AgentRepository, *, timeout_s: float) -> list[str]:
     """扫一轮，返回被收敛的 run id（空列表 = 没有脏数据）。"""
-    return await repo.sweep_stale_runs(timeout_s, error=stale_run_error(timeout_s))
+    return await repo.sweep_stale_runs(
+        timeout_s, error=stale_run_error(timeout_s), error_code="run_timeout"
+    )
 
 
 async def janitor_loop(repo: AgentRepository, *, timeout_s: float, interval_s: float) -> None:

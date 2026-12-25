@@ -305,6 +305,7 @@ CREATE TABLE IF NOT EXISTS `agent_run` (
     `completion_tokens` INT NOT NULL DEFAULT 0 COMMENT '输出token',
     `latency_ms` INT NOT NULL DEFAULT 0 COMMENT '端到端耗时',
     `error` VARCHAR(512) DEFAULT NULL COMMENT '失败原因',
+    `error_code` VARCHAR(64) DEFAULT NULL COMMENT '终态错误码(失败/取消,事件日志过期后回放用)',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),

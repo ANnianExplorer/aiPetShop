@@ -22,6 +22,7 @@ from ..domain.events import Event, EventType
 from ..domain.models import RunStatus
 from ..storage.base import AgentRepository
 from .eventlog import EventStore
+from .terminal import terminal_event_from_db
 
 TERMINAL = frozenset({EventType.DONE, EventType.ERROR})
 
@@ -55,6 +56,11 @@ async def follow_events(
             # 再读一次确认真的没有新东西，才收口。
             tail = await log.events(run_id, cursor)
             if not tail:
+                # S1.70 / B2b：不能静默 return——客户端只认 done / error 才停止转圈。
+                # 按库内终态合成唯一终止事件；非终态（如 awaiting_confirmation）才收口。
+                terminal = await terminal_event_from_db(repo, run.session_id, run, cursor + 1)
+                if terminal is not None:
+                    yield terminal
                 return
             continue
 

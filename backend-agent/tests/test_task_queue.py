@@ -364,6 +364,81 @@ async def test_redis_dead_letter_count_includes_corrupt_payload() -> None:
     assert await queue.dead_letter_count("t") == 2  # 计数不能漏掉坏消息
 
 
+@pytest.mark.parametrize(
+    "bad_raw",
+    ["{not-json", json.dumps({"id": "1", "topic": "t"})],
+    ids=["malformed-json", "missing-field"],
+)
+async def test_bad_payload_dead_lettered_and_removed_from_processing(
+    bad_raw: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """B5：坏 payload 进死信后必须从 :processing 摘掉。
+
+    它没登记 :claimed（sweep 扫不到）；不 LREM 就会永远占着在途，
+    还会被 recover_inflight 搬回主队列 → 下一轮 receive 再死信一次，无限循环。
+    """
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    await client.lpush("pet:task:t", bad_raw)
+    caplog.set_level(logging.ERROR, logger="agent.task")
+
+    assert await queue.receive("t", timeout_s=0.05) is None
+
+    # 进死信（原始坏 payload 原样保留），但不再占着在途，也没登记 claimed
+    assert client.lists.get("pet:task:t:dlq") == [bad_raw]
+    assert await queue.dead_letter_count("t") == 1
+    assert await queue.dead_letters("t") == []
+    assert client.lists.get("pet:task:t:processing", []) == []
+    assert client.lists.get("pet:task:t", []) == []
+    assert client.zsets.get("pet:task:t:claimed", {}) == {}
+    assert await queue.depth("t") == 0
+
+    # 既有日志事件保留
+    invalid_logs = _dlq_alert_records(caplog, "task payload invalid")
+    assert len(invalid_logs) == 1
+    assert invalid_logs[0].levelno == logging.ERROR
+    assert invalid_logs[0].ctx["topic"] == "t"
+    assert invalid_logs[0].ctx["error"]
+
+    # 回收/巡检都扫不到它：主队列不会重现坏消息，死信也不会被重复累加
+    assert await queue.recover_inflight("t") == 0
+    assert await queue.sweep(["t"], older_than_s=1) == 0
+    assert await queue.depth("t") == 0
+    assert client.lists.get("pet:task:t:processing", []) == []
+    assert await queue.receive("t", timeout_s=0.05) is None
+    assert await queue.dead_letter_count("t") == 1
+
+
+async def test_bad_payload_does_not_disturb_valid_messages() -> None:
+    """坏消息只影响它自己：前后正常消息仍能 receive/ack，在途与登记都干净。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    await queue.publish("t", key="k1", payload={"n": 1})
+    await client.lpush("pet:task:t", "{not-json")
+    await queue.publish("t", key="k2", payload={"n": 2})
+
+    first = await queue.receive("t", timeout_s=0.05)
+    assert first is not None
+    assert first.key == "k1"
+    await queue.ack(first)
+
+    assert await queue.receive("t", timeout_s=0.05) is None  # 坏消息排在两条正常消息之间
+
+    second = await queue.receive("t", timeout_s=0.05)
+    assert second is not None
+    assert second.key == "k2"
+    await queue.ack(second)
+
+    assert client.lists.get("pet:task:t:dlq") == ["{not-json"]
+    assert await queue.dead_letter_count("t") == 1
+    assert await queue.dead_letters("t") == []
+    assert await queue.depth("t") == 0
+    assert client.lists.get("pet:task:t:processing", []) == []
+    assert client.zsets.get("pet:task:t:claimed", {}) == {}
+    assert await queue.recover_inflight("t") == 0
+    assert await queue.receive("t", timeout_s=0.05) is None
+
+
 async def test_recover_returns_inflight_messages(queue) -> None:
     """启动补偿：进程崩溃时卡在「在途」的消息必须能回到待消费队列。"""
     await queue.publish("t", key="k", payload={})
