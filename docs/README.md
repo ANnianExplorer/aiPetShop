@@ -27,7 +27,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [pet-agent-architecture.md](pet-agent-architecture.md) | Pet-Agent 总体方案：五条原则、分层架构、六大能力、12 张表、开源选型、四阶段路线图、成本与风险、§10 harness 选型、§11 GitHub 调研、§12 S1 落地、§13 Web 接入 |
-| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 11 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；D11 管理端无障碍已交付两刀（S1.63、S1.64–S1.66）；B5/B7/C1 已由 S1.67 收尾（最小 trace / 全范围聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多次发生（`source_index` 四元幂等键、v2.24）并加 S1.67 记忆 e2e 回归；P3 含待真机读屏验收的 D10；S1.69 夜间维护补 agent-ci 真依赖（Redis 7 + MySQL 8.0 service、0 skip 守卫）、幂等回放归属与情景抽取边界；S1.70 夜间维护补回放真相（失败/取消不再回成 done，`agent_run.error_code` v2.25）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）），每条带现状、卡点、验收标准与估算 |
+| [BACKLOG.md](BACKLOG.md) | 未完成事项清单：P0 3 条 / P1 8 条 / P2 10 条 / P3 11 条 / 原项目卫生债 0 条（E1–E13 已修），当前剩 7 条（P1 1 + P2 1 + P3 5；D5 已交付六刀并收尾，S1.45/S1.46/S1.52/S1.56/S1.57/S1.58；D11 管理端无障碍已交付两刀（S1.63、S1.64–S1.66）；B5/B7/C1 已由 S1.67 收尾（最小 trace / 全范围聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多次发生（`source_index` 四元幂等键、v2.24）并加 S1.67 记忆 e2e 回归；P3 含待真机读屏验收的 D10；S1.69 夜间维护补 agent-ci 真依赖（Redis 7 + MySQL 8.0 service、0 skip 守卫）、幂等回放归属与情景抽取边界；S1.70 夜间维护补回放真相（失败/取消不再回成 done，`agent_run.error_code` v2.25）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）；S1.71 夜间维护收口审计候选 B6 导出全量（`/export` 不截断 + App 逐范围导出）、B7 管理端 limit 对齐与队列 Infinity 坏 payload（不关闭 BACKLOG 条目）），每条带现状、卡点、验收标准与估算 |
 
 ### SDD
 
@@ -39,7 +39,7 @@
 
 | 文档 | 版本 | 内容 |
 | --- | --- | --- |
-| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.31 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）、全范围记忆事实聚合（`/agent/memory/me/facts`）、同消息多情景（`source_index`、I44 四元幂等键、同 kind 多次各一条，迁移 v2.24）、最小 OpenTelemetry trace（6.13）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭/服务端消费 `decide` 与记忆三开关分流）、回放终态真相（失败/取消回放 error、`agent_run.error_code` v2.25）的请求/响应/事件/错误码/不变量 |
+| [spec/agent-runtime-api.md](spec/agent-runtime-api.md) | v1.32 | `/healthz`、`/readyz`、`/metrics`、`POST /agent/chat`、事件续传、消息回读、会话列表、文档问答（上传/能力矩阵/删除）、记忆（含删除/导出）、全范围记忆事实聚合（`/agent/memory/me/facts`）、同消息多情景（`source_index`、I44 四元幂等键、同 kind 多次各一条，迁移 v2.24）、最小 OpenTelemetry trace（6.13）与用量、宠物画像、管理端只读（含消息 meta）与队列运维接口、任务退避重试/死信告警与多副本语义（含跨副本熔断共享）、提示词灰度（按用户稳定分桶 + 管理端热配置）、通用功能开关（求值/管理端热配置/App 消费端上下文与失败关闭/服务端消费 `decide` 与记忆三开关分流）、回放终态真相（失败/取消回放 error、`agent_run.error_code` v2.25）、记忆导出全量与管理端 limit 对齐（I63–I64）、队列 Infinity 收口（I65）的请求/响应/事件/错误码/不变量 |
 | [spec/web-chat-ui.md](spec/web-chat-ui.md) | v1.2 | 对话页状态机、交互、持久化键、错误码→三语文案映射、布局约束、i18n 键、非目标 |
 
 ### ADR
@@ -121,6 +121,7 @@
 | [plans/2026-12-23-s1.68-episode-source-index.md](plans/2026-12-23-s1.68-episode-source-index.md) | S1.68 夜间维护三刀：C1 同消息同类型多情景 `source_index`（四元幂等键，v2.24）/ 真机 MySQL 迁移与 DSN 契约 / 上一轮记忆 e2e 回归 | 已完成 |
 | [plans/2026-12-24-s1.69-ci-replay-memory.md](plans/2026-12-24-s1.69-ci-replay-memory.md) | S1.69 夜间维护三刀：agent-ci 真 Redis + MySQL service 与 0 skip 守卫 / 幂等回放不建空会话与 answer 归属 / 情景抽取边界加固（问句、时间词、多位数、非数字 id） | 已完成 |
 | [plans/2026-12-25-s1.70-replay-retry-truth.md](plans/2026-12-25-s1.70-replay-retry-truth.md) | S1.70 夜间维护三刀：失败/取消回放真相（`agent_run.error_code`、v2.25、follow 合成终止事件）/ 流式 LLM 已吐字不重试 / Redis 坏 payload 清 processing | 已完成 |
+| [plans/2026-12-26-s1.71-export-limit-align.md](plans/2026-12-26-s1.71-export-limit-align.md) | S1.71 夜间维护三刀：B6 导出全量（`/export` 不截断 + App 逐范围导出）/ B7 管理端 limit 对齐 / 队列 Infinity 坏 payload 收口，附真依赖全量与 v2.25 迁移演练 | 已完成 |
 
 ### REPORT
 
@@ -197,6 +198,7 @@
 | [reports/2026-12-23-s1.68.md](reports/2026-12-23-s1.68.md) | S1.68 夜间维护：C1 同消息同类型多情景 `source_index` + 真机迁移 v2.24 / DSN 契约 + 上一轮记忆 e2e 回归 | pytest 498 passed + 3 skipped · DSN 516 passed + 2 skipped · ruff 全绿 · mvn 34 · App 277 tests + vue-tsc 0 + build 0 · e2e 32 passed · MySQL 临时库 v2.23→v2.24 演练 |
 | [reports/2026-12-24-s1.69-ci-replay-memory.md](reports/2026-12-24-s1.69-ci-replay-memory.md) | S1.69 夜间维护：agent-ci 真依赖（Redis 7 + MySQL 8.0）/ 幂等回放不建空会话与 answer 归属 / 情景抽取边界 | pytest 503 passed + 3 skipped · 全开 523 passed, 0 skipped · ruff 全绿 · 文档守卫 7 组 · agent-ci run 60 success（`51608758847`；run 59 failed → caching_sha2 + cryptography 修复） |
 | [reports/2026-12-25-s1.70-replay-retry-truth.md](reports/2026-12-25-s1.70-replay-retry-truth.md) | S1.70 夜间维护：回放真相（失败/取消不再回成 done，`agent_run.error_code` v2.25）/ 流式已吐字不重试 / Redis 坏 payload 清 processing | pytest 534 passed + 3 skipped · ruff 全绿 · 文档守卫 7 组 · mvn 35 · App 未改未跑 · 无 UI 改动（不涉及真机测试） |
+| [reports/2026-12-26-s1.71-export-limit-align.md](reports/2026-12-26-s1.71-export-limit-align.md) | S1.71 夜间维护：B6 导出全量（`/export` 不截断 + App 逐范围导出）/ B7 管理端 limit 对齐 / 队列 Infinity 收口 + 真 MySQL 全量与 v2.25 迁移演练 | pytest 575 passed, 0 skipped（真依赖）· 553 passed + 3 skipped（未开）· ruff 全绿 · App 278 tests + build 0 · e2e 32 passed · 真机 3 图 |
 
 ## 3. 新增文档怎么起头
 

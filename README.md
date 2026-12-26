@@ -155,20 +155,20 @@ aiPetShop/
 
 ## 质量门禁
 
-| 范围 | 命令 | 最近实测（2026-12-25） |
+| 范围 | 命令 | 最近实测（2026-12-26） |
 |---|---|---|
-| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **534 passed + 3 skipped**（未设 MySQL DSN / Redis，S1.70 本轮实测；`ruff check .` 全绿；S1.69 开真依赖实测 523 passed, 0 skipped） |
+| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **553 passed + 3 skipped**（未设 MySQL DSN / Redis，S1.71 本轮实测；开 Redis DB 15 + 临时 MySQL 库 **575 passed, 0 skipped**；`ruff check .` 全绿） |
 | Agent 评测 / 冒烟 | `python -m evals.run`、`scripts.*_smoke` | 69 条评测（routing 15 / safety 6 / memory 48）+ 9 个真进程冒烟脚本 |
-| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **277 passed** · build 0 |
+| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **278 passed** · build 0（S1.71 本轮实测） |
 | 管理端 | `cd pet-lumina-web && npm run typecheck && npm run build` | `vue-tsc -b` 0 · build 0 |
-| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（5.1m，Playwright + 系统 Edge；S1.68 实测（2026-12-23），新增 2 条 S1.67 记忆回归；S1.69/S1.70 未改前端未复跑） |
-| 后端 | `cd backend && mvn test` | 35 tests，0 failures / 0 errors，BUILD SUCCESS（S1.70 新增 v2.25 静态守卫） |
+| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（2.9m，Playwright + 系统 Edge；S1.71 本轮实测，导出改逐范围 `/export` 后全量复跑） |
+| 后端 | `cd backend && mvn test` | 35 tests，0 failures / 0 errors，BUILD SUCCESS（18.579s；S1.71 本轮复跑，未改 Java） |
 | 文档 | `cd backend-agent && python scripts/check_docs_consistency.py` | 7 项一致性检查通过（链接 / 索引 / 元信息 / 引用 / BACKLOG / 两份摘要） |
 
 - CI（每次 push 自动跑）：`agent-ci`（ruff + pytest + 真 Redis + MySQL 8.0 service + evals + 镜像构建；pytest 后 `grep skipped` 守卫）、`app-ci`、`web-ci`、`backend-ci`、`e2e-ci`（Playwright + msedge）、`deploy`（GitHub Pages）
 - 可选加跑：`PET_AGENT_TEST_MYSQL_DSN` → MySQL 契约变体；`PET_AGENT_TEST_REDIS_URL` → 跨副本熔断真机用例（DB 15）
 
-文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。S1.69 夜间维护把 Redis 7 + MySQL 8.0 service 加进 agent-ci（pytest 0 skip 守卫），并修幂等回放归属与情景抽取边界（不关闭 BACKLOG 条目）。S1.70 夜间维护修回放真相（失败/取消不再回成 done，`agent_run.error_code` + v2.25 迁移）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）。
+文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。S1.69 夜间维护把 Redis 7 + MySQL 8.0 service 加进 agent-ci（pytest 0 skip 守卫），并修幂等回放归属与情景抽取边界（不关闭 BACKLOG 条目）。S1.70 夜间维护修回放真相（失败/取消不再回成 done，`agent_run.error_code` + v2.25 迁移）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）。S1.71 夜间维护收口审计候选 B6 导出全量（`/export` 不截断 + App 逐范围导出）、B7 管理端 limit 对齐与队列 Infinity 坏 payload（不关闭 BACKLOG 条目）。
 
 ## 更新日志
 
@@ -176,6 +176,7 @@ aiPetShop/
 
 ### 2026-12
 
+- **12-26 · S1.71 夜间维护：导出全量 + 管理端 limit 对齐 + 队列 Infinity 收口**：`GET /agent/memory/me/export` 的 facts / episodes 不再截断 200 条（仓储 `limit=None` 不拼 `LIMIT`）；App「导出」按 scopes 逐范围调 `/export`（不再 `facts?limit=200`），加载仍单次 `facts?limit=50`；`admin/sessions.page_size` 默认 20→10、`admin/profile/versions.limit` 上限 50→20，spec 补 admin memory limit、graph 默认 3/3、会话详情 200 条；Redis 队列 `attempt` / `redrives` 非有限数（`Infinity` / `1e400`）的 `OverflowError` 六入口统一按坏 payload 收口（`_PARSE_ERRORS`）。→ 审计候选 B6 / B7 与 Redis 坏 payload 窄口闭合；pytest 575 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库）/ 553 passed + 3 skipped（未开 DSN/Redis）、ruff 全绿、文档守卫 7 组、mvn 35、App 40 files / 278 tests + vue-tsc 0 + build 0、e2e 32 passed、真机 3 图（`docs/reports/2026-12-26-s1.71-export-limit-align.md`）。
 - **12-25 · S1.70 夜间维护：回放真相 + 流式不重复 + 队列坏消息收口**：`agent_run` 加 `error_code`（迁移 v2.25）——`_finish_failed` / 取消 / janitor 写码，`from_db` 回放与 `follow=1` 收口共用 `terminal.py`，失败/取消回 `error`（`retryable` 与首次一致，取消可重试）、只有成功才 `done`；日志缺终止事件按库内终态补发且不写日志，`RunTimeout.retryable=True`；流式 LLM 一旦已向下游吐过 `delta`，断流/超时/降级不再重试（`ModelError` 如实报错）；Redis 坏 payload 进死信后从 `:processing` 移除。→ S1.69 报告 §4 的 B2b/B3/B4/B5 闭合；pytest 534 passed + 3 skipped（未开 DSN/Redis）、ruff 全绿、文档守卫 7 组、mvn 35、无 UI 改动（不涉及真机测试）。
 - **12-24 · S1.69 夜间维护：agent-ci 真依赖 + 幂等回放归属 + 情景抽取边界**：`agent-ci` 起 `redis:7-alpine` / `mysql:8.0` service，用 `init.sql` 建库并注入 `PET_AGENT_TEST_REDIS_URL` / `PET_AGENT_TEST_MYSQL_DSN`，pytest 后 `grep skipped` 守卫；幂等顺序重试不再先建 0 消息空会话，`from_db` 的 `answer` 不再借用后一轮，竞态败者按 `run.session_id` 回放；情景抽取问句误杀 / 无标点时间词 / 多位数 N 天前 / 周月词 / 非数字 `episode_id` 404 边界加固。→ 3 条真依赖 skip + 18 条 MySQL 变体从 CI skip 变真跑；pytest 503 passed + 3 skipped（未开依赖）/ 523 passed, 0 skipped（全开）、ruff 全绿、文档守卫 7 组、无 UI 改动。首轮 agent-ci run 59 因 MySQL service `options` 传入 `--default-authentication-plugin` 被 `docker create` 判未知 flag（exit 125）而 failed；改 MySQL 8 默认 `caching_sha2_password` + `requirements.txt` 增 `cryptography==51.0.1` 后 **run 60 success**（`51608758847`；check 13 步全 success 含 `Unit tests (real Redis + MySQL)` 0 skip 守卫，image `Build image` success）。
 - **12-23 · S1.68 情景 `source_index` + 真机迁移契约 + S1.67 e2e 回归**：情景同消息同类型多次发生各记一条（`source_index` 从 0 起、四元幂等键、≤5 按总候选计数，迁移 v2.24）；临时 MySQL 真机演练 v2.23→v2.24 并跑 DSN 契约；新增 `app-memory-s1.67.spec.ts` 两条 Playwright 回归（我的记忆聚合单请求 + 导出 limit=200；同消息多情景）。→ C1 残留「同类型只留首条」闭合，S1.67 的记忆改动有 e2e 守护；pytest 498 passed + 3 skipped（带临时 MySQL DSN 516 passed + 2 skipped）、e2e 32 passed、App 277 tests、mvn 34。

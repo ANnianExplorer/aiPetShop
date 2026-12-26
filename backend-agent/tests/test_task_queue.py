@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import time
 
 import pytest
@@ -364,10 +365,32 @@ async def test_redis_dead_letter_count_includes_corrupt_payload() -> None:
     assert await queue.dead_letter_count("t") == 2  # 计数不能漏掉坏消息
 
 
+def _raw_payload_with_counter(*, attempt: str = "1", redrives: str = "0") -> str:
+    """按 JSON 字面量拼消息：`Infinity` / `1e400` 原样进 raw，不被 Python 先转成 inf。"""
+    return (
+        '{"id": "1", "topic": "t", "key": "k", "payload": {}, '
+        f'"attempt": {attempt}, "redrives": {redrives}}}'
+    )
+
+
 @pytest.mark.parametrize(
     "bad_raw",
-    ["{not-json", json.dumps({"id": "1", "topic": "t"})],
-    ids=["malformed-json", "missing-field"],
+    [
+        "{not-json",
+        json.dumps({"id": "1", "topic": "t"}),
+        _raw_payload_with_counter(attempt="Infinity"),
+        _raw_payload_with_counter(redrives="Infinity"),
+        _raw_payload_with_counter(attempt="1e400"),
+        _raw_payload_with_counter(redrives="1e400"),
+    ],
+    ids=[
+        "malformed-json",
+        "missing-field",
+        "attempt-Infinity",
+        "redrives-Infinity",
+        "attempt-1e400",
+        "redrives-1e400",
+    ],
 )
 async def test_bad_payload_dead_lettered_and_removed_from_processing(
     bad_raw: str, caplog: pytest.LogCaptureFixture
@@ -376,6 +399,10 @@ async def test_bad_payload_dead_lettered_and_removed_from_processing(
 
     它没登记 :claimed（sweep 扫不到）；不 LREM 就会永远占着在途，
     还会被 recover_inflight 搬回主队列 → 下一轮 receive 再死信一次，无限循环。
+
+    S1.71：`attempt` / `redrives` 为 `Infinity` 或 `1e400` 时 `json.loads` 给出
+    `float('inf')`，`TaskMessage.from_json` 的 `int(...)` 抛 `OverflowError`；
+    它必须与其它坏 payload 一样进死信，而不是从 `receive` 逃逸、卡在 :processing。
     """
     client = FakeRedis()
     queue = RedisTaskQueue(client, max_attempts=2)
@@ -409,6 +436,18 @@ async def test_bad_payload_dead_lettered_and_removed_from_processing(
     assert await queue.dead_letter_count("t") == 1
 
 
+@pytest.mark.parametrize("token", ["Infinity", "1e400"], ids=["Infinity", "1e400"])
+def test_non_finite_counter_literals_overflow_int(token: str) -> None:
+    """前提校验：两种 JSON 写法都被 `json.loads` 接受成 inf，`int()` 随后抛 OverflowError。
+
+    `TaskMessage.from_json` 的字段类型约定不变（仍拒绝非有限计数），收口只在解析入口的 catch。
+    """
+    parsed = json.loads(_raw_payload_with_counter(attempt=token))
+    assert math.isinf(parsed["attempt"])
+    with pytest.raises(OverflowError):
+        TaskMessage.from_json(parsed)
+
+
 async def test_bad_payload_does_not_disturb_valid_messages() -> None:
     """坏消息只影响它自己：前后正常消息仍能 receive/ack，在途与登记都干净。"""
     client = FakeRedis()
@@ -437,6 +476,77 @@ async def test_bad_payload_does_not_disturb_valid_messages() -> None:
     assert client.zsets.get("pet:task:t:claimed", {}) == {}
     assert await queue.recover_inflight("t") == 0
     assert await queue.receive("t", timeout_s=0.05) is None
+
+
+# --- S1.71 C：Infinity / 1e400 计数器不能在 receive 之外的解析入口逃逸 ----------
+
+
+async def test_dead_letters_skips_infinity_payload() -> None:
+    """dead_letters 展示层跳过非有限计数器，且不妨碍同列表里的合法死信。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    bad_raw = _raw_payload_with_counter(attempt="Infinity")
+    valid_raw = json.dumps(
+        TaskMessage(id="2", topic="t", key="k", payload={}).to_json(), ensure_ascii=False
+    )
+    await client.lpush("pet:task:t:dlq", valid_raw)
+    await client.lpush("pet:task:t:dlq", bad_raw)
+
+    assert [message.id for message in await queue.dead_letters("t")] == ["2"]
+    assert await queue.dead_letter_count("t") == 2
+
+
+async def test_replay_dead_letter_keeps_infinity_payload_in_dlq() -> None:
+    """replay 不能把非有限计数器的坏消息搬回主队列，也不抛 OverflowError。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    bad_raw = _raw_payload_with_counter(redrives="Infinity")
+    await client.lpush("pet:task:t:dlq", bad_raw)
+
+    assert await queue.replay_dead_letter("t", limit=10) == 0
+    assert client.lists.get("pet:task:t:dlq") == [bad_raw]
+    assert client.lists.get("pet:task:t", []) == []
+    assert await queue.dead_letter_count("t") == 1
+
+
+async def test_retry_due_dead_letters_infinity_payload() -> None:
+    """退避到期的 Infinity 消息：从 :retry 摘掉后进死信，不回到主队列。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    bad_raw = _raw_payload_with_counter(attempt="1e400")
+    await client.zadd("pet:task:t:retry", {bad_raw: 0.0})
+
+    assert await queue.retry_due(["t"], now=time.time() + 3600) == 0
+    assert client.lists.get("pet:task:t:dlq") == [bad_raw]
+    assert client.zsets.get("pet:task:t:retry", {}) == {}
+    assert client.lists.get("pet:task:t", []) == []
+
+
+async def test_redrive_dead_letters_skips_infinity_payload() -> None:
+    """自动重投遇到 Infinity 死信：留在死信、不抛异常、不污染主队列。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    bad_raw = _raw_payload_with_counter(attempt="Infinity")
+    await client.lpush("pet:task:t:dlq", bad_raw)
+
+    assert await queue.redrive_dead_letters(["t"], limit_per_topic=5, max_redrives=3) == 0
+    assert client.lists.get("pet:task:t:dlq") == [bad_raw]
+    assert client.lists.get("pet:task:t", []) == []
+
+
+async def test_sweep_dead_letters_infinity_payload() -> None:
+    """巡检回收到的过期在途若是 Infinity 消息：清 :processing/:claimed 后进死信。"""
+    client = FakeRedis()
+    queue = RedisTaskQueue(client, max_attempts=2)
+    bad_raw = _raw_payload_with_counter(attempt="Infinity")
+    await client.lpush("pet:task:t:processing", bad_raw)
+    await client.zadd("pet:task:t:claimed", {bad_raw: time.time() - 100})
+
+    assert await queue.sweep(["t"], older_than_s=1) == 0
+    assert client.lists.get("pet:task:t:dlq") == [bad_raw]
+    assert client.lists.get("pet:task:t:processing", []) == []
+    assert client.zsets.get("pet:task:t:claimed", {}) == {}
+    assert client.lists.get("pet:task:t", []) == []
 
 
 async def test_recover_returns_inflight_messages(queue) -> None:

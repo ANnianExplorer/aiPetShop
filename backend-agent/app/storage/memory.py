@@ -332,16 +332,17 @@ class InMemoryRepository:
         return self._facts.pop(slot, None) is not None
 
     async def list_memory_facts(
-        self, user_id: str, pet_id: str | None, limit: int = 10
+        self, user_id: str, pet_id: str | None, limit: int | None = 10
     ) -> list[MemoryFact]:
-        if limit <= 0:
+        if limit is not None and limit <= 0:
             return []
         items = [
             f
             for (uid, pid, _key), f in self._facts.items()
             if uid == user_id and pid == (pet_id or "")
         ]
-        return _sort_memory_facts(items)[:limit]
+        items = _sort_memory_facts(items)
+        return items if limit is None else items[:limit]
 
     async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
         """该用户全部范围（通用 + 所有宠物）的事实，一次遍历；排序同单范围。"""
@@ -367,9 +368,9 @@ class InMemoryRepository:
         return episode
 
     async def list_memory_episodes(
-        self, user_id: str, pet_id: str | None, limit: int = 50
+        self, user_id: str, pet_id: str | None, limit: int | None = 50
     ) -> list[MemoryEpisode]:
-        if limit <= 0:
+        if limit is not None and limit <= 0:
             return []
         slot = pet_id or ""
         items = [
@@ -380,7 +381,7 @@ class InMemoryRepository:
         items.sort(
             key=lambda e: (e.occurred_at or "", e.create_time or "", e.id), reverse=True
         )
-        return items[:limit]
+        return items if limit is None else items[:limit]
 
     async def delete_memory_episode(
         self, user_id: str, pet_id: str | None, episode_id: str

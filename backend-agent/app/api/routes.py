@@ -436,10 +436,13 @@ async def export_memory(
     request: Request,
     pet_id: str | None = Query(default=None, max_length=32),
 ) -> MemoryExportOut:
-    """导出我的全部长期事实与往事：给用户留底，也便于迁移。"""
+    """导出我的全部长期事实与往事：给用户留底，也便于迁移。
+
+    这是全量导出，不套用列表接口的 1–200 条上限（仓储 `limit=None` 表示不截断）。
+    """
     identity = await _identity(request)
-    facts = await _repo(request).list_memory_facts(identity.user_id, pet_id, 200)
-    episodes = await _repo(request).list_memory_episodes(identity.user_id, pet_id, 200)
+    facts = await _repo(request).list_memory_facts(identity.user_id, pet_id, None)
+    episodes = await _repo(request).list_memory_episodes(identity.user_id, pet_id, None)
     return MemoryExportOut(
         version=2,
         exported_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -527,7 +530,7 @@ async def admin_profile_versions(
     request: Request,
     user_id: str = Query(min_length=1, max_length=32),
     pet_id: str | None = Query(default=None, max_length=32),
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=10, ge=1, le=20),
 ) -> ProfileListOut:
     """管理端：画像版本历史（新→旧），用于 diff 与追责。"""
     admin = await _admin_identity(request)
@@ -784,7 +787,7 @@ async def admin_delete_feature_flag(
 async def admin_sessions(
     request: Request,
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=50),
+    page_size: int = Query(default=10, ge=1, le=50),
     user_id: str | None = Query(default=None, max_length=32),
     q: str | None = Query(default=None, max_length=64),
 ) -> AdminSessionList:
@@ -890,7 +893,10 @@ async def admin_memory(
     pet_id: str | None = Query(default=None, max_length=32),
     limit: int = Query(default=20, ge=1, le=50),
 ) -> MemoryOut:
-    """管理员视角看某个账号记住了什么：抽取错了能当场发现。"""
+    """管理员视角看某个账号记住了什么：抽取错了能当场发现。
+
+    `limit` 默认 20、取值 1–50（对外契约见 spec 6.3）。
+    """
     admin = await _admin_identity(request)
     log_event(
         admin_log,
@@ -956,6 +962,7 @@ async def admin_graph(
 
     刻意不画业务库里的健康记录/生活记录：那些数据的所有权在 Java 侧，
     要在 Agent 里画就得复制一份口径，迟早对不上。这里的"事件"指 Agent 自己的 run。
+    `sessions` / `runs_per_session` 默认 3、取值 1–10；事实最多取 50 条。
     """
     admin = await _admin_identity(request)
     log_event(

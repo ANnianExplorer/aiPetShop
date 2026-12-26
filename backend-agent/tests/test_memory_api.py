@@ -437,3 +437,83 @@ async def test_aggregate_facts_empty_and_isolated_between_users(ctx) -> None:
     }
     other = (await client.get("/agent/memory/me/facts", headers=OTHER_HEADERS)).json()
     assert {item["value"] for item in other["facts"]} == {"冻干", "牛奶", "豆豆", "花花"}
+
+
+# ------------------------------------------------------------ B6 全量导出（不套列表的 200 条上限）
+# GET /agent/memory/me/export 是给用户留底的全量导出；同一个范围的 /me/facts 仍按 1–200 截断。
+
+
+@pytest.mark.parametrize("pet_id", [None, "5001"], ids=["general", "per_pet"])
+async def test_export_returns_all_facts_and_episodes_beyond_200(
+    ctx, pet_id: str | None
+) -> None:
+    client, repo = ctx
+    total = 205
+    for index in range(total):
+        await repo.upsert_memory_fact(
+            MemoryFact(
+                id="",
+                user_id="1001",
+                pet_id=pet_id,
+                key=f"export_fact_{index:03d}",
+                value=f"事实 {index}",
+                confidence=0.5 + (index % 40) / 100,
+            )
+        )
+        await repo.add_memory_episode(
+            MemoryEpisode(
+                id="",
+                user_id="1001",
+                pet_id=pet_id,
+                summary=f"往事 {index}",
+                occurred_at="2026-11-12 00:00:00",
+                kind="bath",
+                source_message_id=str(100000 + index),
+            )
+        )
+
+    # 诱饵：另一个范围、另一个用户都不能出现在本次导出里（全量不等于不筛选）。
+    other_scope = "5002" if pet_id is not None else "5001"
+    await _seed_scoped(repo, "1001", other_scope, items=(("decoy_scope", "别的范围", 0.99),))
+    await _seed_scoped(repo, "2002", pet_id, items=(("decoy_user", "别的用户", 0.99),))
+    await _seed_episode(repo, user_id="1001", pet_id=other_scope)
+    await _seed_episode(repo, user_id="2002", pet_id=pet_id)
+
+    # 通用范围的 pet_id 必须"不传"而不是传 None：httpx 会把 None 编码成 `pet_id=`（空串）。
+    params = {"pet_id": pet_id} if pet_id is not None else None
+    response = await client.get(
+        "/agent/memory/me/export", params=params, headers=AUTH_HEADERS
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["version"] == 2
+    assert payload["pet_id"] == pet_id
+    # 205 条全部导出：旧实现按 200 截断，这里会少 5 条。
+    assert len(payload["facts"]) == total
+    assert len(payload["episodes"]) == total
+    assert {item["key"] for item in payload["facts"]} == {
+        f"export_fact_{index:03d}" for index in range(total)
+    }
+    assert {item["summary"] for item in payload["episodes"]} == {
+        f"往事 {index}" for index in range(total)
+    }
+    assert all(item["value"] != "别的范围" for item in payload["facts"])
+    assert all(item["value"] != "别的用户" for item in payload["facts"])
+    assert all(item["summary"] != "上周给豆豆洗澡了" for item in payload["episodes"])
+
+    # 列表接口仍保留每范围 1–200 的上限：205 条只给 200，201 直接 422。
+    listed = await client.get(
+        "/agent/memory/me/facts", params={"limit": 200}, headers=AUTH_HEADERS
+    )
+    assert listed.status_code == 200
+    scoped_keys = [
+        item["key"] for item in listed.json()["facts"] if item["pet_id"] == pet_id
+    ]
+    assert len(scoped_keys) == 200
+    assert len(set(scoped_keys)) == 200
+    assert "decoy_scope" not in scoped_keys
+
+    too_many = await client.get(
+        "/agent/memory/me/facts", params={"limit": 201}, headers=AUTH_HEADERS
+    )
+    assert too_many.status_code == 422

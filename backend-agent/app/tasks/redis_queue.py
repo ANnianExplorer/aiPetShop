@@ -31,6 +31,12 @@ _PROCESSING_SUFFIX = ":processing"
 _CLAIMED_SUFFIX = ":claimed"
 _RETRY_SUFFIX = ":retry"
 
+# 坏 payload 的统一解析错误集。注意 `json.loads` 接受 `Infinity` / `1e400`
+# 并解析成 `float('inf')`，随后 `TaskMessage.from_json` 的 `int(...)` 抛
+# `OverflowError`；它不是 `ValueError` 的子类，必须显式列出，否则坏消息会
+# 从下面每个解析入口逃逸（receive 直接异常、消息卡在 :processing）。
+_PARSE_ERRORS = (ValueError, KeyError, TypeError, OverflowError)
+
 
 class RedisLike(Protocol):
     """只声明用到的命令，方便测试注入 FakeRedis。"""
@@ -99,7 +105,7 @@ class RedisTaskQueue:
             return None
         try:
             message = TaskMessage.from_json(json.loads(raw))
-        except (ValueError, KeyError, TypeError) as exc:
+        except _PARSE_ERRORS as exc:
             # 坏消息不能卡住队列：先进死信，再从 :processing 摘掉并返回 None。
             # 它没登记 :claimed（sweep 扫不到），不 LREM 就会永远占着在途；
             # 还会被 recover_inflight 搬回主队列 → 下一轮 receive 再死信一次，无限循环。
@@ -143,7 +149,7 @@ class RedisTaskQueue:
         raws = await self._redis.lrange(self._dlq_key(topic), 0, -1)
         out: list[TaskMessage] = []
         for raw in raws:
-            with contextlib.suppress(ValueError, KeyError, TypeError):
+            with contextlib.suppress(*_PARSE_ERRORS):
                 out.append(TaskMessage.from_json(json.loads(raw)))
         return out
 
@@ -187,7 +193,7 @@ class RedisTaskQueue:
             await self._redis.lrem(self._topic_key(topic), 1, raw)
             try:
                 message = TaskMessage.from_json(json.loads(raw))
-            except (ValueError, KeyError, TypeError):
+            except _PARSE_ERRORS:
                 # 坏到连结构都没有：留在死信里，别把主队列污染了
                 await self._redis.lpush(self._dlq_key(topic), raw)
                 continue
@@ -211,7 +217,7 @@ class RedisTaskQueue:
                 await self._redis.zrem(self._retry_key(topic), raw)
                 try:
                     TaskMessage.from_json(json.loads(raw))
-                except (ValueError, KeyError, TypeError):
+                except _PARSE_ERRORS:
                     await self._redis.lpush(self._dlq_key(topic), raw)
                     continue
                 await self._redis.lpush(self._topic_key(topic), raw)
@@ -235,7 +241,7 @@ class RedisTaskQueue:
                 await self._redis.lrem(self._topic_key(topic), 1, raw)
                 try:
                     message = TaskMessage.from_json(json.loads(raw))
-                except (ValueError, KeyError, TypeError):
+                except _PARSE_ERRORS:
                     await self._redis.lpush(self._dlq_key(topic), raw)
                     break
                 if message.redrives >= max_redrives:
@@ -273,7 +279,7 @@ class RedisTaskQueue:
                     continue  # 已经被 ack/nack 掉了，只是登记没清干净
                 try:
                     message = TaskMessage.from_json(json.loads(raw))
-                except (ValueError, KeyError, TypeError):
+                except _PARSE_ERRORS:
                     await self._redis.lpush(self._dlq_key(topic), raw)
                     continue
                 retried = message.reborn(

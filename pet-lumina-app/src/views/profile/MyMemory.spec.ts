@@ -13,7 +13,7 @@ import {
 import { useToast } from '@/composables/useToast'
 import { downloadTextFile } from '@/utils/download'
 import { useUserStore } from '@/stores/user'
-import type { AgentMemoryFact, AgentScopedMemoryFact } from '@/types/agent'
+import type { AgentMemoryExport, AgentMemoryFact, AgentScopedMemoryFact } from '@/types/agent'
 import type { Pet } from '@/types'
 import MyMemory from './MyMemory.vue'
 
@@ -123,6 +123,57 @@ const aggregatedFacts: AgentScopedMemoryFact[] = [
   }),
 ]
 
+/**
+ * 导出接口（GET /agent/memory/me/export）按范围返回的服务端全量事实。
+ * 故意让 5001 导出有 2 条不同 key（allergy + pet.name；列表侧 mock 只有 allergy 1 条），
+ * 且总数 4 与列表 3 条不同，用来说明导出文件直接采用各范围 /export 的事实、
+ * toast 计数来自导出文件本身。
+ */
+const exportFacts: Record<string, AgentMemoryFact[]> = {
+  general: [
+    {
+      id: 'g1',
+      key: 'user.city',
+      label: '城市',
+      value: '杭州',
+      confidence: 0.72,
+      update_time: '2026-11-16T08:00:00',
+    },
+  ],
+  '5001': [
+    {
+      id: 'p1',
+      key: 'pet.allergy',
+      label: '过敏',
+      value: '牛奶',
+      confidence: 0.95,
+      update_time: '2026-11-17T09:00:00',
+    },
+    {
+      id: 'p1-name',
+      key: 'pet.name',
+      label: '宠物名字',
+      value: '豆豆',
+      confidence: 0.9,
+      update_time: '2026-11-17T08:00:00',
+    },
+  ],
+  '5002': [
+    {
+      id: 'p2',
+      key: 'pet.name',
+      label: '宠物名字',
+      value: '花花',
+      confidence: 0.9,
+      update_time: '2026-11-17T08:30:00',
+    },
+  ],
+}
+
+function exportPayload(petId: string | null, facts: AgentMemoryFact[]): AgentMemoryExport {
+  return { version: 2, exported_at: '2026-11-17T08:00:00', pet_id: petId, facts }
+}
+
 function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -151,6 +202,10 @@ beforeEach(() => {
   useToast().toasts.value.splice(0)
   vi.mocked(fetchAllMemoryFacts).mockResolvedValue(aggregatedFacts)
   vi.mocked(deleteMemoryFact).mockResolvedValue(undefined)
+  // 导出按 scopes 逐范围调 /export：默认每个范围返回该范围的服务端全量事实。
+  vi.mocked(exportMemory).mockImplementation(async (petId: string | null = null) =>
+    exportPayload(petId, exportFacts[petId ?? 'general'] ?? []),
+  )
 })
 
 describe('MyMemory', () => {
@@ -296,18 +351,20 @@ describe('MyMemory', () => {
     expect(chip(wrapper, '全部')?.text()).toMatch(/全部\s*0/)
   })
 
-  it('导出用同一聚合接口 limit=200 的单请求，文件含 3 个 scope（通用 + 两宠）', async () => {
+  it('导出按 scopes 逐范围调 exportMemory（通用 → 宠物），文件沿用 v1 形状，事实来自各范围 /export', async () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(vi.mocked(exportMemory)).not.toHaveBeenCalled()
     const exportButton = wrapper.findAll('button').find(button => button.text().includes('导出'))
     expect(exportButton).toBeTruthy()
     await exportButton?.trigger('click')
     await flushPromises()
 
-    // 加载 1 次（limit=50）+ 导出 1 次（limit=200）；旧的按范围导出接口不再调用
-    expect(vi.mocked(fetchAllMemoryFacts).mock.calls.map(call => call[0])).toEqual([50, 200])
-    expect(vi.mocked(exportMemory)).not.toHaveBeenCalled()
+    // 导出逐范围调 /export，顺序 = scopes（通用 null 在前，然后 5001、5002）；
+    // 加载仍只有那一次聚合 facts?limit=50，不再有 limit=200，旧单范围接口不调用。
+    expect(vi.mocked(exportMemory).mock.calls).toEqual([[null], ['5001'], ['5002']])
+    expect(vi.mocked(fetchAllMemoryFacts).mock.calls.map(call => call[0])).toEqual([50])
     expect(vi.mocked(fetchMemoryFacts)).not.toHaveBeenCalled()
     expect(vi.mocked(downloadTextFile)).toHaveBeenCalledTimes(1)
 
@@ -322,11 +379,13 @@ describe('MyMemory', () => {
     expect(Number.isNaN(Date.parse(parsed.exported_at))).toBe(false)
     expect(parsed.scopes.map(scope => scope.pet_id)).toEqual([null, '5001', '5002'])
     expect(parsed.scopes.map(scope => scope.pet_name)).toEqual(['通用', '豆豆', '花花'])
-    // 每个 scope 的事实与列表同源：去重、按置信度排序、未知宠物丢弃
-    expect(parsed.scopes[0].facts.map(item => item.value)).toEqual(['杭州'])
-    expect(parsed.scopes[1].facts.map(item => item.value)).toEqual(['牛奶'])
-    expect(parsed.scopes[2].facts.map(item => item.value)).toEqual(['花花'])
-    expect(parsed.scopes.flatMap(scope => scope.facts)).toHaveLength(3)
+    // 各 scope 的 facts 原样来自对应范围的 /export 响应（不再经列表式去重/截断）
+    expect(parsed.scopes.map(scope => scope.facts.map(item => item.value))).toEqual([
+      ['杭州'],
+      ['牛奶', '豆豆'],
+      ['花花'],
+    ])
+    expect(parsed.scopes.flatMap(scope => scope.facts)).toHaveLength(4)
     // 导出事实只带原字段，不带聚合接口的 pet_id / 行上的 petName
     expect(Object.keys(parsed.scopes[1].facts[0]).sort()).toEqual([
       'confidence',
@@ -337,22 +396,74 @@ describe('MyMemory', () => {
       'value',
     ])
     const messages = useToast().toasts.value.map(toast => toast.message)
-    expect(messages.some(message => message.includes('已导出 3 条记忆'))).toBe(true)
+    expect(messages.some(message => message.includes('已导出 4 条记忆'))).toBe(true)
   })
 
-  it('导出整次失败时提示且不下载文件，已加载的列表不受影响', async () => {
+  it('单个 scope 的 /export 返回 205 条事实时全部写进文件，不被 200 截断', async () => {
+    const bulkFacts: AgentMemoryFact[] = Array.from({ length: 205 }, (_, index) => ({
+      id: `bulk-${index}`,
+      key: `bulk_${String(index).padStart(3, '0')}`,
+      label: '批量事实',
+      value: `第 ${index + 1} 条`,
+      confidence: 0.9,
+      update_time: '2026-11-17T08:00:00',
+    }))
+    vi.mocked(exportMemory).mockImplementation(async (petId: string | null = null) =>
+      exportPayload(petId, petId === '5001' ? bulkFacts : []),
+    )
     const wrapper = mountView()
     await flushPromises()
 
-    vi.mocked(fetchAllMemoryFacts).mockRejectedValueOnce(new Error('boom'))
     const exportButton = wrapper.findAll('button').find(button => button.text().includes('导出'))
     await exportButton?.trigger('click')
     await flushPromises()
 
+    expect(vi.mocked(exportMemory).mock.calls).toEqual([[null], ['5001'], ['5002']])
+    expect(vi.mocked(downloadTextFile)).toHaveBeenCalledTimes(1)
+    const [, content] = vi.mocked(downloadTextFile).mock.calls[0]
+    const parsed = JSON.parse(content) as {
+      version: number
+      scopes: { pet_id: string | null; facts: AgentMemoryFact[] }[]
+    }
+    expect(parsed.version).toBe(1)
+    expect(parsed.scopes.map(scope => scope.pet_id)).toEqual([null, '5001', '5002'])
+    expect(parsed.scopes[1].facts).toHaveLength(205)
+    expect(parsed.scopes[1].facts.map(item => item.key)).toEqual(bulkFacts.map(item => item.key))
+    expect(parsed.scopes[1].facts[204].value).toBe('第 205 条')
+    expect(parsed.scopes.flatMap(scope => scope.facts)).toHaveLength(205)
+    // 列表仍来自聚合接口的 3 条；导出条数不受它影响
+    expect(wrapper.text()).toContain('3 条记忆')
+    const messages = useToast().toasts.value.map(toast => toast.message)
+    expect(messages.some(message => message.includes('已导出 205 条记忆'))).toBe(true)
+  })
+
+  it('任一范围的 exportMemory 失败时提示且不下载文件，已加载的列表不受影响', async () => {
+    vi.mocked(exportMemory).mockImplementation(async (petId: string | null = null) => {
+      if (petId === '5001') {
+        throw new AgentRequestError('服务端说：太频繁', 'rate_limited', true, { retry_after_s: 3 })
+      }
+      return exportPayload(petId, exportFacts[petId ?? 'general'] ?? [])
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const exportButton = wrapper.findAll('button').find(button => button.text().includes('导出'))
+    await exportButton?.trigger('click')
+    await flushPromises()
+
+    // Promise.all 仍会为每个范围发起请求；任一失败 → 整次导出失败。
+    expect(vi.mocked(exportMemory).mock.calls).toEqual([[null], ['5001'], ['5002']])
     expect(vi.mocked(downloadTextFile)).not.toHaveBeenCalled()
     expect(wrapper.findAll('article')).toHaveLength(3)
+    expect(wrapper.text()).toContain('牛奶')
+    expect(wrapper.text()).toContain('3 条记忆')
     const messages = useToast().toasts.value.map(toast => toast.message)
     expect(messages.some(message => message.includes('导出失败'))).toBe(true)
+    expect(messages.some(message => message.includes('请求太频繁，请 3 秒后再试'))).toBe(true)
+    expect(messages.some(message => message.includes('服务端说'))).toBe(false)
     expect(messages.some(message => message.includes('已导出'))).toBe(false)
+    // 导出态复位：按钮恢复可点，可再次重试
+    const retryButton = wrapper.findAll('button').find(button => button.text().includes('导出'))
+    expect(retryButton?.attributes('disabled')).toBeUndefined()
   })
 })

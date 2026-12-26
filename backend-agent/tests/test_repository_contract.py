@@ -496,3 +496,145 @@ async def test_memory_episode_without_source_is_not_deduped(repo: AgentRepositor
     assert len(await repo.list_memory_episodes(user_id, None)) == 2
     for episode in episodes:
         assert await repo.delete_memory_episode(user_id, None, episode.id) is True
+
+
+# ------------------------------------------- limit=None 全量导出契约（内存 / MySQL 同一套断言）
+# 导出接口要把某个范围的全部事实/往事交出去：limit=None 不截断、limit<=0 仍是空；
+# 不传 limit 时旧的默认值（事实 10、往事 50）必须原样保留。
+
+
+async def test_memory_fact_limit_none_returns_all_and_non_positive_empty(
+    repo: AgentRepository,
+) -> None:
+    from app.domain.models import MemoryFact
+
+    user_id, pet_id = _unique_id(51), _unique_id(52)
+    other_user, other_pet = _unique_id(53), _unique_id(54)
+    total = 12  # 大于缺省 limit=10，缺省仍须只回 10 条
+    for index in range(total):
+        await repo.upsert_memory_fact(
+            MemoryFact(
+                id="",
+                user_id=user_id,
+                pet_id=pet_id,
+                key=f"limit_fact_{index:02d}",
+                value=f"值 {index}",
+                confidence=round(0.50 + index / 100, 2),
+            )
+        )
+    # 诱饵：置信度更高；如果 limit=None 顺手丢了范围过滤，就会排在最前面露馅。
+    await repo.upsert_memory_fact(
+        MemoryFact(
+            id="", user_id=user_id, pet_id=other_pet, key="decoy_scope", value="别的范围",
+            confidence=0.99,
+        )
+    )
+    await repo.upsert_memory_fact(
+        MemoryFact(
+            id="", user_id=other_user, pet_id=pet_id, key="decoy_user", value="别的用户",
+            confidence=0.99,
+        )
+    )
+
+    all_facts = await repo.list_memory_facts(user_id, pet_id, limit=None)
+    assert len(all_facts) == total
+    assert [f.key for f in all_facts] == [
+        f"limit_fact_{index:02d}" for index in range(total - 1, -1, -1)
+    ]
+    assert all(f.user_id == user_id and f.pet_id == pet_id for f in all_facts)
+    assert not any(f.key.startswith("decoy_") for f in all_facts)
+
+    # 缺省行为不变：仍是最多 10 条，且是同一排序下的前 10 条。
+    default = await repo.list_memory_facts(user_id, pet_id)
+    assert len(default) == 10
+    assert [f.key for f in default] == [f.key for f in all_facts[:10]]
+    assert [f.key for f in default] == [
+        f"limit_fact_{index:02d}" for index in range(total - 1, 1, -1)
+    ]
+
+    # 正数 limit 仍生效（含大于总数的值）。
+    assert [f.key for f in await repo.list_memory_facts(user_id, pet_id, limit=3)] == [
+        "limit_fact_11",
+        "limit_fact_10",
+        "limit_fact_09",
+    ]
+    assert len(await repo.list_memory_facts(user_id, pet_id, limit=100)) == total
+    # limit<=0 不是"不截断"，而是空列表。
+    assert await repo.list_memory_facts(user_id, pet_id, limit=0) == []
+    assert await repo.list_memory_facts(user_id, pet_id, limit=-1) == []
+    # limit=None 也不会把空范围变成报错。
+    assert await repo.list_memory_facts(_unique_id(55), pet_id, limit=None) == []
+
+
+async def test_memory_episode_limit_none_returns_all_and_non_positive_empty(
+    repo: AgentRepository,
+) -> None:
+    from app.domain.models import MemoryEpisode
+
+    user_id, pet_id = _unique_id(61), _unique_id(62)
+    other_user, other_pet = _unique_id(63), _unique_id(64)
+    total = 55  # 大于缺省 limit=50，缺省仍须只回 50 条
+    for index in range(total):
+        await repo.add_memory_episode(
+            MemoryEpisode(
+                id="",
+                user_id=user_id,
+                pet_id=pet_id,
+                source_message_id=_unique_id(1000 + index),
+                kind="bath",
+                summary=f"契约往事 {index}",
+                # 发生时间唯一（11-12 → 11-14），排序不靠时钟或平局规则。
+                occurred_at=f"2026-11-{12 + index // 24:02d} {index % 24:02d}:00:00",
+            )
+        )
+    # 诱饵：发生时间更新、置信度无关；如果 limit=None 丢了范围过滤会排到最前面。
+    await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=user_id,
+            pet_id=other_pet,
+            source_message_id=_unique_id(2000),
+            kind="bath",
+            summary="别处往事",
+            occurred_at="2026-12-01 00:00:00",
+        )
+    )
+    await repo.add_memory_episode(
+        MemoryEpisode(
+            id="",
+            user_id=other_user,
+            pet_id=pet_id,
+            source_message_id=_unique_id(2001),
+            kind="bath",
+            summary="别人往事",
+            occurred_at="2026-12-02 00:00:00",
+        )
+    )
+
+    all_episodes = await repo.list_memory_episodes(user_id, pet_id, limit=None)
+    assert len(all_episodes) == total
+    assert [e.summary for e in all_episodes] == [
+        f"契约往事 {index}" for index in range(total - 1, -1, -1)
+    ]
+    assert all(e.user_id == user_id and e.pet_id == pet_id for e in all_episodes)
+    assert not any("别" in e.summary for e in all_episodes)
+
+    # 缺省行为不变：仍是按发生时间倒序的前 50 条（恰为全量结果的前缀）。
+    default = await repo.list_memory_episodes(user_id, pet_id)
+    assert len(default) == 50
+    assert [e.id for e in default] == [e.id for e in all_episodes[:50]]
+    assert default[0].summary == "契约往事 54"
+    assert default[-1].summary == "契约往事 5"
+
+    # 正数 limit 仍生效（含大于总数的值）。
+    assert [e.summary for e in await repo.list_memory_episodes(user_id, pet_id, limit=3)] == [
+        "契约往事 54",
+        "契约往事 53",
+        "契约往事 52",
+    ]
+    assert len(await repo.list_memory_episodes(user_id, pet_id, limit=500)) == total
+    # limit<=0 不是"不截断"，而是空列表。
+    assert await repo.list_memory_episodes(user_id, pet_id, limit=0) == []
+    assert await repo.list_memory_episodes(user_id, pet_id, limit=-1) == []
+    # limit=None 也不会把空范围变成报错。
+    assert await repo.list_memory_episodes(_unique_id(65), pet_id, limit=None) == []

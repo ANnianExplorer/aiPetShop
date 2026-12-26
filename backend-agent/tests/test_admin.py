@@ -15,7 +15,7 @@ import pytest
 from conftest import AUTH_HEADERS, make_http, make_settings
 
 from app.api import create_app
-from app.domain.models import MemoryFact, Usage
+from app.domain.models import Intent, MemoryFact, ProfileSnapshot, Route, Run, Usage
 from app.graph.prompts import PROMPT_VERSION
 from app.llm import ScriptedModel
 from app.storage import InMemoryRepository
@@ -377,3 +377,234 @@ async def test_admin_graph_has_three_layers() -> None:
         pet_id = next(n["id"] for n in body["nodes"] if n["kind"] == "pet")
         assert all(edge["source"] == pet_id for edge in body["edges"])
         assert {edge["kind"] for edge in body["edges"]} == {"remembered", "happened"}
+
+
+# ------------------------------------------------- S1.71 管理端分页/上限对齐（与对外契约一致）
+
+
+@pytest.mark.asyncio
+async def test_admin_sessions_default_page_size_is_10(
+    client: httpx.AsyncClient, repo: InMemoryRepository
+) -> None:
+    """管理端会话列表默认每页 10 条（不是 20）；page_size 上限仍是 50。"""
+    for index in range(12):
+        await repo.get_or_create_session(None, "1001", None, "app", f"分页会话 {index:02d}")
+
+    default = await client.get(
+        "/agent/admin/sessions", params={"user_id": "1001"}, headers=ADMIN_HEADERS
+    )
+    assert default.status_code == 200
+    body = default.json()
+    assert body["page"] == 1
+    assert body["page_size"] == 10
+    assert body["total"] == 12
+    assert len(body["items"]) == 10
+    assert all(item["user_id"] == "1001" for item in body["items"])
+
+    # 第二页接下剩下的 2 条：分页窗口对得上 total，不重不漏。
+    second = (
+        await client.get(
+            "/agent/admin/sessions",
+            params={"user_id": "1001", "page": 2},
+            headers=ADMIN_HEADERS,
+        )
+    ).json()
+    assert second["page"] == 2
+    assert second["page_size"] == 10
+    assert second["total"] == 12
+    assert len(second["items"]) == 2
+    first_ids = {item["id"] for item in body["items"]}
+    second_ids = {item["id"] for item in second["items"]}
+    assert first_ids.isdisjoint(second_ids)
+    assert len(first_ids | second_ids) == 12
+
+    # 上限 50 仍合法：一次能拿全 12 条。
+    at_max = await client.get(
+        "/agent/admin/sessions",
+        params={"user_id": "1001", "page_size": 50},
+        headers=ADMIN_HEADERS,
+    )
+    assert at_max.status_code == 200
+    assert at_max.json()["page_size"] == 50
+    assert len(at_max.json()["items"]) == 12
+
+    # 51 越界（page_size 上限仍是 50）：参数校验直接 422。
+    too_large = await client.get(
+        "/agent/admin/sessions",
+        params={"user_id": "1001", "page_size": 51},
+        headers=ADMIN_HEADERS,
+    )
+    assert too_large.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_admin_profile_versions_limit_bounds(
+    client: httpx.AsyncClient, repo: InMemoryRepository
+) -> None:
+    """画像版本历史默认 10 条，上限收到 20：limit=20 合法、21 → 422。"""
+    for version in range(1, 16):
+        await repo.save_profile_snapshot(
+            ProfileSnapshot(
+                id=f"pv-{version}",
+                user_id="1001",
+                pet_id=None,
+                version=version,
+                data={"summary": f"画像 v{version}"},
+            )
+        )
+
+    default = await client.get(
+        "/agent/admin/profile/versions", params={"user_id": "1001"}, headers=ADMIN_HEADERS
+    )
+    assert default.status_code == 200
+    body = default.json()
+    assert body["total"] == 10
+    # 新 → 旧：默认取最近 10 个版本（15..6）。
+    assert [item["version"] for item in body["items"]] == list(range(15, 5, -1))
+
+    # limit=20 合法：15 个版本全部返回。
+    at_max = await client.get(
+        "/agent/admin/profile/versions",
+        params={"user_id": "1001", "limit": 20},
+        headers=ADMIN_HEADERS,
+    )
+    assert at_max.status_code == 200
+    assert at_max.json()["total"] == 15
+    assert [item["version"] for item in at_max.json()["items"]] == list(range(15, 0, -1))
+
+    # 21 越界（旧上限 50 已不再接受）；0 也不合法。
+    for bad in ("21", "0", "-1"):
+        response = await client.get(
+            "/agent/admin/profile/versions",
+            params={"user_id": "1001", "limit": bad},
+            headers=ADMIN_HEADERS,
+        )
+        assert response.status_code == 422, bad
+
+
+@pytest.mark.asyncio
+async def test_admin_memory_limit_default_and_bounds(
+    client: httpx.AsyncClient, repo: InMemoryRepository
+) -> None:
+    """管理端看记忆：默认 limit 20；上限 50；0 与 51 都是 422。"""
+    total = 25
+    for index in range(total):
+        await repo.upsert_memory_fact(
+            MemoryFact(
+                id="",
+                user_id="1001",
+                key=f"admin_fact_{index:02d}",
+                value=f"值 {index}",
+                confidence=round(0.90 - index / 100, 2),
+            )
+        )
+    # 诱饵：别的用户的事实无论 limit 多大都不该混进来。
+    await repo.upsert_memory_fact(
+        MemoryFact(
+            id="", user_id="2002", key="someone_else", value="不该出现", confidence=0.99
+        )
+    )
+
+    default = await client.get(
+        "/agent/admin/memory", params={"user_id": "1001"}, headers=ADMIN_HEADERS
+    )
+    assert default.status_code == 200
+    body = default.json()
+    assert len(body["facts"]) == 20
+    assert [item["key"] for item in body["facts"]] == [
+        f"admin_fact_{index:02d}" for index in range(20)
+    ]
+
+    at_max = await client.get(
+        "/agent/admin/memory",
+        params={"user_id": "1001", "limit": 50},
+        headers=ADMIN_HEADERS,
+    )
+    assert at_max.status_code == 200
+    facts_at_max = at_max.json()["facts"]
+    assert len(facts_at_max) == total
+    assert {item["key"] for item in facts_at_max} == {
+        f"admin_fact_{index:02d}" for index in range(total)
+    }
+    assert all(item["key"] != "someone_else" for item in facts_at_max)
+
+    # 小 limit 仍按置信度降序截断。
+    small = await client.get(
+        "/agent/admin/memory",
+        params={"user_id": "1001", "limit": 1},
+        headers=ADMIN_HEADERS,
+    )
+    assert small.status_code == 200
+    assert [item["key"] for item in small.json()["facts"]] == ["admin_fact_00"]
+
+    # 0 与 51 越界 → 422（limit 取 1–50；0 不是"取全部"）。
+    for bad in ("0", "51"):
+        response = await client.get(
+            "/agent/admin/memory",
+            params={"user_id": "1001", "limit": bad},
+            headers=ADMIN_HEADERS,
+        )
+        assert response.status_code == 422, bad
+
+
+@pytest.mark.asyncio
+async def test_admin_graph_limit_bounds_and_defaults(
+    client: httpx.AsyncClient, repo: InMemoryRepository
+) -> None:
+    """图谱默认 3 个会话 × 每会话最近 3 条 run；两参数取值 1–10，11 → 422。"""
+    for session_index in range(5):
+        session = await repo.get_or_create_session(
+            None, "1001", None, "app", f"图谱会话 {session_index:02d}"
+        )
+        for _ in range(5):
+            await repo.start_run(
+                Run(
+                    id="",
+                    session_id=session.id,
+                    user_message_id="",
+                    route=Route.L1,
+                    intent=Intent.CHAT,
+                    model="scripted",
+                    user_id="1001",
+                )
+            )
+
+    default = await client.get(
+        "/agent/admin/graph", params={"user_id": "1001"}, headers=ADMIN_HEADERS
+    )
+    assert default.status_code == 200
+    kinds = [node["kind"] for node in default.json()["nodes"]]
+    assert kinds.count("pet") == 1
+    assert kinds.count("fact") == 0
+    # 5 个会话 × 5 条 run 里只取默认的 3 × 3：多画或少画都说明默认值没对齐。
+    assert kinds.count("event") == 3 * 3
+
+    # 上下界 1 合法：单会话单 run 只画 1 个事件。
+    one = await client.get(
+        "/agent/admin/graph",
+        params={"user_id": "1001", "sessions": 1, "runs_per_session": 1},
+        headers=ADMIN_HEADERS,
+    )
+    assert one.status_code == 200
+    assert [n["kind"] for n in one.json()["nodes"]].count("event") == 1
+
+    # 上界 10 合法：5 个会话 × 5 条 run 全部纳入（25 个事件）。
+    full = await client.get(
+        "/agent/admin/graph",
+        params={"user_id": "1001", "sessions": 10, "runs_per_session": 10},
+        headers=ADMIN_HEADERS,
+    )
+    assert full.status_code == 200
+    assert [n["kind"] for n in full.json()["nodes"]].count("event") == 25
+
+    # 11 越界 → 422；两个参数各自校验，不能只拦其中一个。
+    for params in (
+        {"user_id": "1001", "sessions": 11},
+        {"user_id": "1001", "runs_per_session": 11},
+        {"user_id": "1001", "sessions": 0},
+        {"user_id": "1001", "runs_per_session": 0},
+    ):
+        response = await client.get(
+            "/agent/admin/graph", params=params, headers=ADMIN_HEADERS
+        )
+        assert response.status_code == 422, params

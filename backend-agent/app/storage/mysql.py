@@ -470,19 +470,23 @@ class MySqlRepository:
             return cur.rowcount > 0
 
     async def list_memory_facts(
-        self, user_id: str, pet_id: str | None, limit: int = 10
+        self, user_id: str, pet_id: str | None, limit: int | None = 10
     ) -> list[MemoryFact]:
-        if limit <= 0:
+        if limit is not None and limit <= 0:
             return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
-            await cur.execute(
+            sql = (
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
                 " WHERE user_id=%s AND pet_id=%s AND is_delete=0"
-                " ORDER BY confidence DESC, update_time DESC, fact_key ASC LIMIT %s",
-                (int(user_id), _pet_slot(pet_id), int(limit)),
+                " ORDER BY confidence DESC, update_time DESC, fact_key ASC"
             )
+            params: tuple[object, ...] = (int(user_id), _pet_slot(pet_id))
+            if limit is not None:
+                sql += " LIMIT %s"
+                params = (*params, int(limit))
+            await cur.execute(sql, params)
             rows = await cur.fetchall()
         return [_row_to_fact(row) for row in rows]
 
@@ -568,19 +572,23 @@ class MySqlRepository:
         return _row_to_episode(row) if row else episode
 
     async def list_memory_episodes(
-        self, user_id: str, pet_id: str | None, limit: int = 50
+        self, user_id: str, pet_id: str | None, limit: int | None = 50
     ) -> list[MemoryEpisode]:
-        if limit <= 0:
+        if limit is not None and limit <= 0:
             return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
-            await cur.execute(
+            sql = (
                 "SELECT id,user_id,pet_id,session_id,source_message_id,source_index,kind,"
                 "summary,detail,occurred_at,create_time FROM memory_episode"
                 " WHERE user_id=%s AND pet_id=%s AND is_delete=0"
-                " ORDER BY occurred_at DESC, create_time DESC, id DESC LIMIT %s",
-                (int(user_id), _pet_slot(pet_id), int(limit)),
+                " ORDER BY occurred_at DESC, create_time DESC, id DESC"
             )
+            params: tuple[object, ...] = (int(user_id), _pet_slot(pet_id))
+            if limit is not None:
+                sql += " LIMIT %s"
+                params = (*params, int(limit))
+            await cur.execute(sql, params)
             rows = await cur.fetchall()
         return [_row_to_episode(row) for row in rows]
 

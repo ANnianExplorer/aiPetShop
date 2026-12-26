@@ -1,8 +1,8 @@
 # 未完成事项清单（Backlog）
 
 - 状态：活文档（每次交付后更新；做完的条目移到对应 REPORT，并从本表删除）
-- 更新：2026-12-25
-- 基线：`main` @ S1.70 提交（2026-12-25，见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`）；上一基线 S1.69 提交（2026-12-24，见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`）；再上一基线 S1.68 提交（2026-12-23，见 `docs/reports/2026-12-23-s1.68.md`）
+- 更新：2026-12-26
+- 基线：`main` @ S1.71 提交（2026-12-26，见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`）；上一基线 S1.70 提交（2026-12-25，见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`）；再上一基线 S1.69 提交（2026-12-24，见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`）
 
 ## 0. 怎么读这份文档
 
@@ -150,13 +150,15 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 
 30. ~~**S1.70 夜间维护：回放终态真相 + 流式不重复 + 队列坏消息收口**~~ ✅ 已完成（2026-12-25）：A 回放/巡检按库内终态合成唯一终止事件——`failed`/`cancelled` 回放 `error`（`code` 取 `agent_run.error_code`，旧行缺失回退 `internal_error`；取消一律 `retryable=true`，其余按与实时事件一致的可重试表；`run_timeout.retryable` 修正为 `true`），只有 `succeeded` 才回放 `done`（答案/版本只认属于本 run 的 assistant），`follow_events` 在库已终态而日志缺终止事件时同样补齐；新增 `agent_run.error_code`（迁移 `v2.25`）并由仓储读出 `error_code`/`error`，`_finish_failed` / 取消 / 巡检都落 code。B 流式响应一旦已向下游 `yield` 过增量就不再重试（改抛带明确文案的 `ModelError`，`retryable=true`），未吐字时保持原重试。C Redis `receive` 对无法解析的坏 payload 在 `LPUSH :dlq` 后 `LREM :processing`，不再永久滞留、不进 `:claimed`、不重复计死信。测试：新增 `tests/test_replay_truth.py` 13 例、`tests/test_llm_stream_retry.py` 15 例（11 个测试函数，含参数化）、`tests/test_task_queue.py` 2 例；定向 66 passed（2.23s），`ruff check .` 全绿；全量 **534 passed + 3 skipped**（未开 DSN/Redis，本轮实测；skip = 2×Redis + 1×DSN）；`mvn test` **35 例**（首跑 2 failed：SQL 注释含 `;`，改逗号后 BUILD SUCCESS 5.825s）；App 未改未跑；无 UI 改动，**不涉及真机测试**。**下一批**：B6 导出 200 硬顶、B7 管理端 limit 漂移等残余见 §8；BACKLOG 7 条仍外部依赖。见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`。
 
+31. ~~**S1.71 夜间维护：导出全量 + 管理端 limit 对齐 + 队列 Infinity 收口**~~ ✅ 已完成（2026-12-26）：A（B6）`GET /agent/memory/me/export` 的 facts / episodes 不再截断 200 条（仓储 `limit=None` 不拼 `LIMIT`、`<=0` 仍 `[]`）；App「导出」按 scopes 顺序逐范围调 `/export`（不再 `facts?limit=200`），加载仍单次 `facts?limit=50`；B（B7）`admin/sessions.page_size` 默认 20→10、`admin/profile/versions.limit` 上限 50→20，spec 补 `admin/memory.limit`（20，1–50）、graph 默认 3/3、会话详情消息最多 200 条，其余 limit 逐项核对无漂移；C Redis 队列 `attempt` / `redrives` 为 `Infinity` / `1e400` 时 `OverflowError` 在六个解析入口统一按坏 payload 收口。测试：pytest **575 passed, 0 skipped**（开 Redis DB 15 + 临时 MySQL 库，本轮实测） / **553 passed + 3 skipped**（未开 DSN/Redis，本轮实测）、`ruff check .` 全绿、文档守卫 7 组；App `vue-tsc -b` 0 + 40 files / **278 tests** + build 0；e2e **32 passed**；临时库演练 v2.25 迁移；真机 Edge 3 图。见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`。
+
 ---
 
 ## 8. 审计候选（未入编号、不计入统计）
 
-以下来自 S1.69 / S1.70 审计，是 `docs/reports/` 里记录、尚未排期的候选；编号沿用审计报告编号，**与上表历史 B6/B7 条目无关**，不进 P0–P3 统计。
+以下来自 S1.69 / S1.70 审计；编号沿用审计报告编号，**与上表历史 B6/B7 条目无关**，不进 P0–P3 统计。B6 / B7 与 Redis 坏 payload 窄口已在 S1.71 交付（见下）。
 
-- **B6 导出 200 硬顶**：`GET /agent/memory/me/export` 的记忆导出仍写死 200 条上限，超量用户导出不全（S1.69 报告 §4 起记录，S1.70 未动）。
-- **B7 管理端 limit 漂移**：管理端若干列表接口的 `limit` 默认值/上限与约定不一致，未逐一收口（S1.69 报告 §4 起记录，S1.70 未动）。
-- **Redis 坏 payload 的异常窄口**：`receive` 只捕获 `(ValueError, KeyError, TypeError)`；`attempt=Infinity` 这类 payload 会被 `json.loads` 接受、`int(inf)` 抛 `OverflowError`，仍会滞留 `:processing`（泄漏，非死循环；S1.70 报告 §4）。
+- ~~**B6 导出 200 硬顶**~~ ✅ 已交付（S1.71，2026-12-26）：`/agent/memory/me/export` 的 facts / episodes 全量返回（仓储 `limit=None`），App「导出」改逐范围调 `/export`；证据见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`。
+- ~~**B7 管理端 limit 漂移**~~ ✅ 已交付（S1.71，2026-12-26）：`admin/sessions.page_size` 默认 10、`admin/profile/versions.limit` 1–20，admin memory limit / graph 默认值 / 会话详情 200 条写入 spec 6.3 / 6.8 / 6.9 与 I64，4 例新测试；证据同上。
+- ~~**Redis 坏 payload 的异常窄口**~~ ✅ 已交付（S1.71，2026-12-26）：`_PARSE_ERRORS` 增 `OverflowError`，六个解析入口统一按坏 payload 收口（I65，7 例新测试）；证据同上。
 - **向量语义召回 / RocketMQ / 语音 / 人工读屏** 等仍是原 BACKLOG 外部依赖项，本轮未动。

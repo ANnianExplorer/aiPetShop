@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
  * S1.68 回归：补 S1.67 留下的两条 e2e 缺口（仅测试，不改产品代码）。
  *
  * 1. 「我的记忆」加载只发一次聚合 facts 请求（limit=50），不再按范围打旧接口；
- *    导出复用聚合接口（limit=200）并提示导出了 1 条。
+ *    S1.71 起导出改为按 scopes（通用 → 宠物）逐范围调 /export 全量导出，
+ *    不再发 limit=200 的聚合请求；仍提示导出了 1 条。
  * 2. 同一条消息里的两个情景（洗澡 + 剪指甲）在真实聊天链路写入后，
  *    通过 episodes 接口可见两条：同 source_message_id、source_index 均为 0；
  *    同时抽出的 allergy=鸡肉 事实归属宠物 5001。
@@ -48,6 +49,12 @@ interface FactsPayload {
 
 interface FactsCall {
   limit: string | null
+}
+
+interface ExportCall {
+  method: string
+  /** 导出请求的 pet_id 查询参数；通用范围不传该参数，记为 null。 */
+  petId: string | null
 }
 
 test.beforeEach(async ({ page }) => {
@@ -94,16 +101,19 @@ function isMemoryApi(pathname: string): boolean {
   )
 }
 
-test('我的记忆：加载只发一次聚合 facts 请求，导出再发一次 limit=200 且不再调旧接口', async ({
+test('我的记忆：加载只发一次聚合 facts 请求（limit=50），导出按 scopes 逐范围调 /export', async ({
   page,
 }) => {
   const factsCalls: FactsCall[] = []
+  const exportCalls: ExportCall[] = []
   const legacyCalls: string[] = []
   page.on('request', (request) => {
     const url = new URL(request.url())
     if (!isMemoryApi(url.pathname)) return
     if (url.pathname === '/agent/memory/me/facts') {
       factsCalls.push({ limit: url.searchParams.get('limit') })
+    } else if (url.pathname === '/agent/memory/me/export') {
+      exportCalls.push({ method: request.method(), petId: url.searchParams.get('pet_id') })
     } else {
       legacyCalls.push(`${request.method()} ${url.pathname}`)
     }
@@ -120,6 +130,7 @@ test('我的记忆：加载只发一次聚合 facts 请求，导出再发一次 
 
   // 只统计进入「我的记忆」之后的请求：聊天链路不参与这里的聚合接口断言。
   factsCalls.length = 0
+  exportCalls.length = 0
   legacyCalls.length = 0
 
   await page.goto(`${APP_URL}/#/my-memory`, { waitUntil: 'domcontentloaded' })
@@ -127,15 +138,22 @@ test('我的记忆：加载只发一次聚合 facts 请求，导出再发一次 
   await expect(page.getByText('1 条记忆')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('article').filter({ hasText: '鸡肉' })).toHaveCount(1)
 
-  // 首屏仅一次聚合请求（每范围 limit=50），旧单范围列表与旧导出接口都不调用。
+  // 首屏仅一次聚合请求（每范围 limit=50）；导出接口不预热，旧单范围列表也不调用。
   expect(factsCalls).toEqual([{ limit: '50' }])
+  expect(exportCalls).toEqual([])
   expect(legacyCalls).toEqual([])
 
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByText('已导出 1 条记忆')).toBeVisible({ timeout: 15_000 })
 
-  // 导出复用聚合接口、limit=200 取每范围全量；全程不退回旧接口。
-  expect(factsCalls).toEqual([{ limit: '50' }, { limit: '200' }])
+  // S1.71：导出按 scopes 顺序逐范围调 /export——通用（不带 pet_id）在前，随后是宠物。
+  // 用户 1006 的宠物来自 stub /pet/list，只有 5001（Lumina），所以仅这两个范围；
+  // facts 保持加载时那一次 limit=50，不再出现 limit=200，也不退回旧单范围列表接口。
+  expect(exportCalls).toEqual([
+    { method: 'GET', petId: null },
+    { method: 'GET', petId: '5001' },
+  ])
+  expect(factsCalls).toEqual([{ limit: '50' }])
   expect(legacyCalls).toEqual([])
 })
 

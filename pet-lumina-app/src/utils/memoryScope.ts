@@ -7,6 +7,9 @@
  * `GET /agent/memory/me/facts` 一次返回带 `pet_id` 的全部范围事实，这里新增
  * `groupAggregatedFacts` / `buildMemoryRowsFromAggregated` /
  * `buildMemoryExportFromAggregated`，归组后复用同一套去重、排序规则。
+ * S1.71 起：列表仍用聚合接口（每范围最多 limit=50 条）；导出改为按 scopes 逐范围调
+ * 全量 `GET /agent/memory/me/export`，再用 `buildMemoryExport` 拼文件；
+ * `buildMemoryExportFromAggregated` 仅保留兼容旧调用与单测，页面不再调用。
  */
 
 import type { AgentMemoryExport, AgentMemoryFact, AgentScopedMemoryFact } from '@/types/agent'
@@ -146,8 +149,9 @@ export function memoryExportFilename(now: Date): string {
 /**
  * 把各范围的服务端导出拼成一个文件。
  *
- * 已知偏差：这不是服务端单一文件的逐字节结果，是客户端聚合；
- * 事实内容仍来自服务端 export 接口（limit=200），`pet_name` 只为可读性。
+ * 已知偏差：这不是服务端单一文件的逐字节结果，是客户端按范围聚合；
+ * 每个 scope 的 facts 来自 `GET /agent/memory/me/export` 的该范围全量导出
+ * （服务端不截断 200 条），`pet_name` 只为可读性。
  */
 export function buildMemoryExport(
   results: { scope: MemoryScope; payload: AgentMemoryExport }[],
@@ -165,12 +169,14 @@ export function buildMemoryExport(
 }
 
 /**
- * 用聚合接口的全量数据（App 传 limit=200）拼导出文件。
+ * 用聚合接口数据（`/agent/memory/me/facts`，每范围最多 limit 条）拼导出文件。
  *
+ * 仅保留兼容旧调用与单测：S1.71 起「我的记忆」导出改为逐范围调 `/export` 再
+ * `buildMemoryExport`，不再经过本函数（聚合接口有 limit 上限，会截断）。
  * 文件形状与 `buildMemoryExport` 一致（version 1，scopes 顺序 = 传入 scopes：
  * 通用 → 各宠物），未知 pet_id 忽略；`pet_name` 只为可读性。
  * 每个 scope 的 facts 与页面列表同源（`buildMemoryRowsFromAggregated`），因此
- * 置信度去重、排序口径与列表完全一致，导出条数 = 页面「N 条记忆」。
+ * 置信度去重、排序口径与列表完全一致。
  */
 export function buildMemoryExportFromAggregated(
   facts: AgentScopedMemoryFact[],

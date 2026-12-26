@@ -236,7 +236,8 @@ export async function uploadDocument(file: File, petId: string | null = null): P
 // 契约（docs/spec/agent-runtime-api.md 6.1）：
 // `pet_id` 为空表示「不带宠物维度」的事实，不是「全部事实」；
 // 单范围接口保留兼容；想一次拿全部范围用 `fetchAllMemoryFacts`（B7 聚合接口），
-// 分组/合并规则见 utils/memoryScope.ts。
+// 分组/合并规则见 utils/memoryScope.ts。「我的记忆」导出不走聚合列表，
+// 而是逐范围调 `exportMemory`（服务端全量导出）再用 `buildMemoryExport` 拼 v1 文件。
 
 function memoryQuery(petId: string | null, extra: Record<string, string> = {}): string {
   const query = new URLSearchParams(extra)
@@ -263,7 +264,8 @@ export async function fetchMemoryFacts(
  *
  * 每个范围最多返回 limit 条（default 50，契约上限 200，越界由后端 422 拒绝）；
  * 排序沿用单范围接口（confidence DESC → update_time DESC → key ASC）。
- * 「我的记忆」页一次加载即用它；导出时用 limit=200 再拉一次全量再拼导出文件。
+ * 「我的记忆」页一次加载即用它（limit=50）；导出不走它，改为逐范围调用 `exportMemory`，
+ * 由服务端返回该范围全部事实（不再有 limit=200 的截断）。
  */
 export async function fetchAllMemoryFacts(limit = 50): Promise<AgentScopedMemoryFact[]> {
   const query = new URLSearchParams({ limit: String(limit) })
@@ -288,7 +290,7 @@ export async function deleteMemoryFact(
   await assertOk(response)
 }
 
-/** 某范围的全量导出（后端内部 limit=200，不受列表 50 条限制）。 */
+/** 某范围的全量导出（服务端不截断，不受列表 50 / 200 条限制）；导出时按 scopes 逐范围调用。 */
 export async function exportMemory(petId: string | null = null): Promise<AgentMemoryExport> {
   const query = memoryQuery(petId)
   const suffix = query ? `?${query}` : ''

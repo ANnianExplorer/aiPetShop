@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.31
+# 规格：Agent Runtime HTTP/SSE 契约 v1.32
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-25（v1.31 夜间维护：回放真相 / 流式重试不重复 / 队列坏消息收口；v1.30 夜间维护：agent-ci 真依赖 / 幂等回放归属 / 情景抽取边界；v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-26（v1.32 夜间维护：导出全量 / 管理端 limit 对齐 / 队列 Infinity 坏 payload 收口；v1.31 夜间维护：回放真相 / 流式重试不重复 / 队列坏消息收口；v1.30 夜间维护：agent-ci 真依赖 / 幂等回放归属 / 情景抽取边界；v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -261,11 +261,11 @@ data: {"text":"9月1日打过疫苗，"}
 2. **只记已发生的事**：整句问句不记；否定只跳过所在片段（「今天没洗澡，只剪了指甲」只记剪指甲）；习惯句不记；没有时间词时必须有「了/过/刚/已经」等完成标记。相对时间（上周/上个月/N 天前）按自然日近似，`occurred_at` 只精确到日；后一片段没有自己的时间词时继承前面最近一次识别到的时间（「昨天体检了，顺便打了疫苗」→ 都是昨天）。**v1.30 问句判定**：先抹除 `没什么` / `没怎么` / `哪里都` 等非疑问搭配，再看是否含疑问词、疑问结构（`是不是`、`有没有`、`能不能`、`要不要`、`会不会`、`可不可以`、`该不该`、`行不行`、`用不用`）或句尾 `几次` / `几天`；「吐了几次了」是陈述。
 3. **召回是确定性规则**：事件类型命中 + 中文字符重叠 + 90 天新鲜度，阈值 0.50（类型必须命中），最多注入 3 条；没有向量库，语义改写召回不了。
 4. **注入位置是 system prompt**：在事实块之后追加「与这次问题相关的往事」，每行带日期、类型、原话与来源消息 id；召回失败降级为不注入。
-5. **导出升 v2**：`GET /agent/memory/me/export` 返回 `{version:2, ..., facts:[...], episodes:[...]}`；v1 消费方可忽略新字段。
+5. **导出升 v2 且全量（v1.32）**：`GET /agent/memory/me/export` 返回 `{version:2, ..., facts:[...], episodes:[...]}`；v1 消费方可忽略新字段；返回该范围**全部**事实与情景，不套用列表接口的 1–200 条上限（仓储 `limit=None` 不截断），见 6.7。
 
 ### 6.1.2 全范围记忆事实（v1.28 / BACKLOG B7）
 
-`GET /agent/memory/me/facts?limit=`：一次返回当前用户**全部范围**（通用 + 所有宠物）的长期事实，供「我的记忆」页与导出使用，消除按宠物逐范围请求的 N+1（S1.67）。
+`GET /agent/memory/me/facts?limit=`：一次返回当前用户**全部范围**（通用 + 所有宠物）的长期事实，供「我的记忆」页聚合展示使用（导出走 `/agent/memory/me/export`，全量不分页），消除按宠物逐范围请求的 N+1（S1.67）。
 
 | 参数 | 默认 | 约束 |
 | --- | --- | --- |
@@ -299,8 +299,8 @@ data: {"text":"9月1日打过疫苗，"}
 | 接口 | 参数 | 200 返回 |
 | --- | --- | --- |
 | `GET /agent/admin/sessions` | `page`(1) / `page_size`(10, ≤50) / `user_id?` / `q?`（标题包含，忽略大小写） | `{total, page, page_size, items:[{id,user_id,pet_id,channel,title,message_count,create_time}]}`，按最后活跃时间倒序 |
-| `GET /agent/admin/sessions/{id}` | — | `{session, messages:[{id,role,content,run_id,citations,create_time,meta}], runs:[{id,route,intent,status,prompt_tokens,completion_tokens,total_tokens,latency_ms,error,steps:[{seq,kind,name,status,latency_ms,error}]}]}`；`meta` 是 assistant 落库的内部调试信息（`route`/`intent`/`reason`/`model`/`prompt_version`/`prompt_canary`/`memory_facts`/`memory_episodes`，缺省或历史消息为 `{}`）；未知会话 `404` |
-| `GET /agent/admin/memory` | `user_id`（必填）/ `pet_id?` | `{pet_id, facts:[{id,key,label,value,confidence,update_time}]}` |
+| `GET /agent/admin/sessions/{id}` | — | `{session, messages:[{id,role,content,run_id,citations,create_time,meta}], runs:[{id,route,intent,status,prompt_tokens,completion_tokens,total_tokens,latency_ms,error,steps:[{seq,kind,name,status,latency_ms,error}]}]}`；`meta` 是 assistant 落库的内部调试信息（`route`/`intent`/`reason`/`model`/`prompt_version`/`prompt_canary`/`memory_facts`/`memory_episodes`，缺省或历史消息为 `{}`）；`messages` 取最近 200 条（旧→新，超出部分不返回）；未知会话 `404` |
+| `GET /agent/admin/memory` | `user_id`（必填）/ `pet_id?` / `limit`(20, 1–50) | `{pet_id, facts:[{id,key,label,value,confidence,update_time}]}`，最多 `limit` 条 |
 | `GET /agent/admin/usage` | `days`(7, 1–90) | `{days, runs, users, prompt_tokens, completion_tokens, total_tokens, avg_latency_ms, by_day:[{day,runs,tokens}], by_model:[{model,runs,prompt_tokens,completion_tokens,total_tokens,cost_usd}]}` |
 
 `by_model` 只统计 `succeeded` 的 run，模型取 `agent_run.model`，空值归为 `unknown`；同一 `days` 口径下各行 runs/token 之和等于顶层总量。`cost_usd` 是按 `PET_AGENT_MODEL_PRICES`（JSON，USD / 1M tokens，如 `{"deepseek-chat":{"input_per_mtok":0.27,"output_per_mtok":1.10}}`）估算的展示值，四舍五入到 6 位小数；未配置该模型单价时为 `null`，不是 0。价格是部署配置快照，历史成本会随配置重算。
@@ -359,7 +359,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | DELETE | `/agent/memory/me?key=&pet_id=` | 删除本人一条事实（物理删除）；不存在返回 `404 not_found` |
-| GET | `/agent/memory/me/export?pet_id=` | 导出本人全部事实与往事：`{version:2, exported_at, pet_id, facts:[...], episodes:[...]}` |
+| GET | `/agent/memory/me/export?pet_id=` | 导出本人全部事实与往事（**全量，不套用 200 条上限**）：`{version:2, exported_at, pet_id, facts:[...], episodes:[...]}` |
 | GET | `/metrics` | Prometheus 文本（`text/plain; version=0.0.4`），**不加鉴权**，不含任何用户内容 |
 
 约定：
@@ -382,7 +382,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 
 1. **全部需要 `role == "admin"`**：`/agent/admin/**` 统一走 `_admin_identity`；backend 模式下 `role` 只来自 Java `/auth/current`，请求头一律忽略。
 2. **图谱只画 Agent 自己库里的数据**（`memory_fact` / `agent_run`），不反查 Java 业务库——业务真源在 Java，跨服务拼图容易把权限边界拼漏。
-3. **图谱规模有上限**：事实最多 50 条，会话最多 10 个、每会话最多 10 轮；超出部分不画（避免前端力导向图卡死）。
+3. **图谱规模有上限**：`sessions` / `runs_per_session` 默认 3、取值 1–10；事实最多 50 条，会话最多 10 个、每会话最多 10 轮；超出部分不画（避免前端力导向图卡死）。
 4. **管理端写操作必须审计**：删记忆记 `admin.access` 且 `scope="memory.delete"`，看图记 `scope="graph"`，只记关系不记正文。
 
 ## 6.9 宠物画像（S1.18 / BACKLOG C2）
@@ -392,7 +392,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 | GET | `/agent/profile/me?pet_id=` | 本人当前画像：`{id, pet_id, version, fact_count, confidence, create_time, stale, data}`；从未生成过 `404` |
 | POST | `/agent/profile/me/refresh?pet_id=` | 强制重算并返回新版本（版本号单调 +1） |
 | GET | `/agent/admin/profile?user_id=&pet_id=` | 管理员查看他人画像；不存在 `404`；读操作必留审计 |
-| GET | `/agent/admin/profile/versions?user_id=&pet_id=&limit=` | 版本历史（新→旧），`limit` 1–20 |
+| GET | `/agent/admin/profile/versions?user_id=&pet_id=&limit=` | 版本历史（新→旧），`limit` 默认 10、1–20 |
 
 画像 `data` 的固定结构（**字段要么有值、要么整组不出现**，不做占位）：
 
@@ -663,6 +663,9 @@ Span 树（span 名为稳定契约）：
 | I60 | 事件日志过期或缺少终止事件时，回放与 `follow=1` 的结尾必须与库内终态一致：`succeeded` 才补 `done`，`failed` / `cancelled` 只补 `error`，绝不把失败/取消回放成 `done`；`error.code` 取 `agent_run.error_code`（缺失回退 `internal_error`），`retryable` 与首次一致（取消类一律 `true`）；合成事件 `id = 最后已回放 id + 1` 且不写事件日志（v1.31） | `test_replay_truth.py::test_failed_run_from_db_replays_as_error_not_done`、`test_cancelled_run_replays_as_retryable_error`、`test_janitor_swept_run_replays_as_run_timeout_error`、`test_failed_run_with_intact_log_replays_once_without_duplicate_error`、`test_follow_synthesizes_error_when_event_log_lost`、`test_partial_log_is_completed_with_synthesized_terminal` |
 | I61 | 流式 LLM 已向下游 yield 过任意 `delta` 后，超时 / 断流 / `stream_options` 降级不得重试，直接抛 `ModelError`；未吐字前的重试次数与退避不变；已输出的增量只出现一次（v1.31） | `test_llm_stream_retry.py::test_interrupted_stream_after_delta_is_not_retried`、`test_downgrade_is_skipped_once_any_chunk_was_yielded`、`test_transport_error_before_first_chunk_retries_and_succeeds` |
 | I62 | Redis 队列收到无法解析的坏 payload：原样 `LPUSH :dlq` 后从 `:processing` 移除，不登记 `:claimed`；`recover_inflight` / `sweep` 不再捞回，正常消息与死信计数不受影响（v1.31） | `test_task_queue.py::test_bad_payload_dead_lettered_and_removed_from_processing`、`test_bad_payload_does_not_disturb_valid_messages` |
+| I63 | 记忆导出为全量：`GET /agent/memory/me/export` 的 facts / episodes 不再各截断 200 条（仓储 `limit=None` 不拼 `LIMIT`，`limit<=0` 仍 `[]`）；App「导出」按 scopes 顺序逐范围调 `/export`（通用 → 各宠物），不再调 `facts?limit=200`，单个 scope >200 条全部进文件，任一范围失败不下载并提示导出失败（v1.32） | `test_memory_api.py::test_export_returns_all_facts_and_episodes_beyond_200`、`test_repository_contract.py::test_memory_fact_limit_none_returns_all_and_non_positive_empty`、`test_memory_episode_limit_none_returns_all_and_non_positive_empty`、`MyMemory.spec.ts`（3 例导出）、`e2e/app-memory-s1.67.spec.ts` |
+| I64 | 管理端 limit 与 6.3 / 6.8 / 6.9 一致：`admin/sessions.page_size` 默认 10（1–50）；`admin/profile/versions.limit` 默认 10（1–20）；`admin/memory.limit` 默认 20（1–50）；`admin/graph.sessions` / `runs_per_session` 默认 3（1–10）；超界 422，分页形状与 `total` 不变（v1.32） | `test_admin.py::test_admin_sessions_default_page_size_is_10`、`test_admin_profile_versions_limit_bounds`、`test_admin_memory_limit_default_and_bounds`、`test_admin_graph_limit_bounds_and_defaults` |
+| I65 | 非有限数计数器（`attempt` / `redrives` 为 `Infinity` 或 `1e400`）的坏 payload 在六个解析入口一律按坏 payload 收口：`receive` 原样进 DLQ 并清 `:processing`、不登记 `:claimed`；`dead_letters` 跳过；`replay_dead_letter` 把坏信放回 DLQ 后继续；`redrive_dead_letters` 把坏信放回 DLQ 并 `break` 终止该 topic 本轮；`retry_due` 进死信；`sweep` 清在途后进死信；均不抛 `OverflowError`（v1.32） | `test_task_queue.py::test_non_finite_counter_literals_overflow_int`、`test_bad_payload_dead_lettered_and_removed_from_processing`、`test_dead_letters_skips_infinity_payload`、`test_replay_dead_letter_keeps_infinity_payload_in_dlq`、`test_retry_due_dead_letters_infinity_payload`、`test_redrive_dead_letters_skips_infinity_payload`、`test_sweep_dead_letters_infinity_payload` |
 
 ## 8. 验收用例（可执行）
 
@@ -671,7 +674,7 @@ cd backend-agent
 # 含真机仓储契约测试（需要 DSN，否则跳过 mysql 变体）
 $env:PET_AGENT_TEST_MYSQL_DSN = "mysql://root:<本机口令>@127.0.0.1:3306/petlumina"
 $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断契约用例
-.\.venv\Scripts\python -m pytest              # 534 passed + 3 skipped（S1.70，2026-12-25，未开 DSN/Redis，本轮实测）；S1.69 历史 503 passed + 3 skipped / 开 Redis DB 15 + 临时 MySQL 库 523 passed, 0 skipped；S1.68 历史 498 passed + 3 skipped / DSN 516 passed + 2 skipped
+.\.venv\Scripts\python -m pytest              # 553 passed + 3 skipped（S1.71，2026-12-26，未开 DSN/Redis，本轮实测）；开 Redis DB 15 + 临时 MySQL 库 575 passed, 0 skipped（本轮实测）；S1.70 历史 534 passed + 3 skipped
 .\.venv\Scripts\python -m evals.run           # routing 15/15, safety 6/6, memory 48/48
 .\.venv\Scripts\python -m scripts.e2e_smoke       # 10/10
 .\.venv\Scripts\python -m scripts.p1_smoke        # 9/9（配额/用量/记忆）
@@ -720,3 +723,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.29 | 2026-12-23 | 6.1.1 情景新增 `source_index`（同消息内同 kind 从 0 起的出现序号）：同消息同 kind 多次发生各记一条、≤5 上限按总候选计数、四元幂等键 `(user_id, source_message_id, kind, source_index)`、迁移 `v2.24`（旧行默认 0）；示例 / I44 / I57 同步；验收 498 passed + 3 skipped（DSN 516 passed + 2 skipped）、`ruff` 全绿、`mvn test` 34 例、App 40 files / 277 tests + `vue-tsc -b` 0 + build 0、真实 MySQL 临时库 v2.23→v2.24 迁移演练 + DSN 定向 34 passed、e2e 32 passed；见 `docs/reports/2026-12-23-s1.68.md`（BACKLOG C1 残留 / S1.68） |
 | v1.30 | 2026-12-24 | 夜间维护三刀（不关闭 BACKLOG 条目）：A `agent-ci` 起 `redis:7-alpine` + `mysql:8.0` service，`init.sql` 建库，注入 `PET_AGENT_TEST_REDIS_URL` / `PET_AGENT_TEST_MYSQL_DSN`，pytest 后 `grep skipped` 守卫（0 skip；MySQL 8 默认 `caching_sha2_password`，`requirements.txt` 新增 `cryptography==51.0.1`）；B 幂等顺序重试不再先建 0 消息空会话、`from_db` 的 `answer` 只在 assistant 属于本 run 时取否则 `""`、竞态败者回放 `run.session_id`；C 问句判定先抹除非疑问搭配（补 `是不是` 等结构与句尾 `几次` / `几天`）、无标点时间词归后段、`N 天前` 多位数与 `上上上周` / `上上上个月` / `这周` / `本周`、非数字 `episode_id` 404；增 I59 并更新 I45 / I53 / I57；验收 503 passed + 3 skipped（未开 DSN/Redis，本轮实测）/ 开 Redis DB 15 + 临时 MySQL 库 523 passed, 0 skipped / caching_sha2 临时用户未开 Redis 521 passed, 2 skipped、`ruff` 全绿、文档守卫 7 组、`mvn` 与 App 未改未跑；agent-ci run 59 因 service `options` 传 `--default-authentication-plugin` 被 `docker create` 判未知 flag（exit 125）而 failed，改默认认证 + cryptography 后 run 60 success（`51608758847`；check 13 步全 success 含 `Unit tests (real Redis + MySQL)` 0 skip 守卫）；见 `docs/reports/2026-12-24-s1.69-ci-replay-memory.md`（S1.69） |
 | v1.31 | 2026-12-25 | 回放与终止事件补真相（B2b）：`agent_run.error_code`（迁移 `v2.25`）落库并在仓储读出（管理端 `AdminRunOut` 未新增字段）；`_replay` 日志缺终止事件时按库内终态合成唯一终止事件——`failed`/`cancelled` → `error`（code 取 `error_code`，缺失回退 `internal_error`；取消一律 `retryable=true`，其余与实时可重试表一致），`succeeded` → `done`（只认本 run 的 assistant），`running` → 挂 `follow` 不重跑；`follow_events` 在库已终态而日志无终止事件时同样补发；`run_timeout.retryable` 改为 `true`；合成事件不写事件日志；流式已 yield 过 delta 后不重试直接 `ModelError`（B3）；Redis 坏 payload `LPUSH :dlq` 后 `LREM :processing`（B5）；增 I60–I62；验收 534 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`ruff` 全绿、文档守卫 7 组、`mvn test` 35 例、App 未改未跑、无 UI 不涉及真机测试；见 `docs/reports/2026-12-25-s1.70-replay-retry-truth.md`（S1.70） |
+| v1.32 | 2026-12-26 | 夜间维护三刀（不关闭 BACKLOG 条目）：A 记忆导出全量（B6）——`GET /agent/memory/me/export` 的 facts / episodes 不再截断 200 条（仓储两方法 `limit=None` 不拼 `LIMIT`、`<=0` 仍 `[]`），App「导出」按 scopes 顺序逐范围调 `/export`（通用 → 各宠物），不再调 `facts?limit=200`，单 scope >200 条全部进文件，任一失败不下载；加载仍单次 `facts?limit=50`；B 管理端 limit 对齐（B7）——`admin/sessions.page_size` 默认 20→10、`admin/profile/versions.limit` 上限 50→20，6.3 补 `admin/memory.limit`（20，1–50）与会话详情消息最多 200 条、6.8 补 graph 默认 3/3（1–10）、6.9 写全 versions（1–20，默认 10）；C 队列 `Infinity` / `1e400` 计数器——`_PARSE_ERRORS` 增 `OverflowError`，`receive` / `dead_letters` / `replay_dead_letter` / `retry_due` / `redrive_dead_letters` / `sweep` 六入口统一按坏 payload 收口；增 I63–I65；验收 575 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库，本轮实测）/ 553 passed + 3 skipped（未开 DSN/Redis，本轮实测）、`ruff check .` 全绿、文档守卫 7 组、`mvn test` 35 例（本轮复跑）、App `vue-tsc -b` 0 + 40 files / 278 tests + build 0、e2e 32 passed、真机 3 图；见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`（S1.71） |

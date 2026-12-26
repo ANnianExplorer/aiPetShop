@@ -4,11 +4,16 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToast } from '@/composables/useToast'
 import { useUserStore } from '@/stores/user'
-import { deleteMemoryFact, fetchAllMemoryFacts, AgentRequestError } from '@/api/agent'
+import {
+  deleteMemoryFact,
+  exportMemory,
+  fetchAllMemoryFacts,
+  AgentRequestError,
+} from '@/api/agent'
 import { translateAgentError } from '@/utils/agentError'
 import { downloadTextFile } from '@/utils/download'
 import {
-  buildMemoryExportFromAggregated,
+  buildMemoryExport,
   buildMemoryRowsFromAggregated,
   confidenceLevel,
   filterMemoryRows,
@@ -149,10 +154,15 @@ async function handleExport() {
   if (exporting.value || loading.value) return
   exporting.value = true
   try {
-    // 导出走同一个聚合接口，limit=200 拿每范围全量；scopes 顺序仍是 通用 → 宠物。
-    const facts = await fetchAllMemoryFacts(200)
+    // 导出逐范围调服务端 /export（每个范围全量，不受列表 limit 截断）；
+    // scopes 顺序仍是 通用 → 宠物，按同一顺序拼 v1 文件。
+    const exportScopes = scopes.value
+    const payloads = await Promise.all(exportScopes.map(scope => exportMemory(scope.petId)))
     const now = new Date()
-    const file = buildMemoryExportFromAggregated(facts, scopes.value, now)
+    const file = buildMemoryExport(
+      exportScopes.map((scope, i) => ({ scope, payload: payloads[i] })),
+      now,
+    )
     downloadTextFile(memoryExportFilename(now), JSON.stringify(file, null, 2))
     const count = file.scopes.reduce((sum, scope) => sum + scope.facts.length, 0)
     showToast(t('memory.exportSuccess', { count }), 'success')

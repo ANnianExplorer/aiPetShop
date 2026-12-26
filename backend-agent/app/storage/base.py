@@ -115,8 +115,13 @@ class AgentRepository(Protocol):
     async def upsert_memory_fact(self, fact: MemoryFact) -> MemoryFact: ...
 
     async def list_memory_facts(
-        self, user_id: str, pet_id: str | None, limit: int = 10
-    ) -> list[MemoryFact]: ...
+        self, user_id: str, pet_id: str | None, limit: int | None = 10
+    ) -> list[MemoryFact]:
+        """按 `confidence DESC → update_time DESC → key ASC` 返回该 `(user, pet)` 的事实。
+
+        `limit=None` 表示不截断（供数据导出使用）；`limit<=0` 返回空列表。
+        """
+        ...
 
     async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
         """一次查询列出该用户全部范围的事实（通用 + 所有宠物），供聚合接口分组截断。
@@ -142,9 +147,12 @@ class AgentRepository(Protocol):
         ...
 
     async def list_memory_episodes(
-        self, user_id: str, pet_id: str | None, limit: int = 50
+        self, user_id: str, pet_id: str | None, limit: int | None = 50
     ) -> list[MemoryEpisode]:
-        """按发生时间倒序返回该 `(user, pet)` 的情景。"""
+        """按发生时间倒序返回该 `(user, pet)` 的情景。
+
+        `limit=None` 表示不截断（供数据导出使用）；`limit<=0` 返回空列表。
+        """
         ...
 
     async def delete_memory_episode(

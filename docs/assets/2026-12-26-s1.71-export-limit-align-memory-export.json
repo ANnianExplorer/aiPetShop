@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "exported_at": "2026-12-26T14:22:54.411Z",
+  "scopes": [
+    {
+      "pet_id": null,
+      "pet_name": "通用",
+      "facts": []
+    },
+    {
+      "pet_id": "5001",
+      "pet_name": "Lumina",
+      "facts": [
+        {
+          "id": "1798294880148000000",
+          "key": "allergy",
+          "label": "过敏",
+          "value": "鸡肉",
+          "confidence": 0.95,
+          "update_time": "2026-12-26 22:21:20.148748"
+        }
+      ]
+    }
+  ]
+}
