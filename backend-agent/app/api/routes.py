@@ -8,11 +8,19 @@ from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from ..config import Settings
-from ..core.errors import Forbidden, InvalidRequest, NotFound, RateLimited, Unauthorized
+from ..core.errors import (
+    AgentError,
+    BackendError,
+    Forbidden,
+    InvalidRequest,
+    NotFound,
+    RateLimited,
+    Unauthorized,
+)
 from ..core.logging import log_event
 from ..core.metrics import DLQ_DEPTH, QUEUE_DEPTH, metrics
 from ..core.pricing import estimate_cost_usd
@@ -28,6 +36,7 @@ from ..runtime.follow import follow_events
 from ..storage.base import AgentRepository
 from ..tasks import TOPIC_DOC_INGEST, TOPICS
 from ..tasks.base import TaskQueueFull
+from .params import PetIdForm, PetIdQuery, echo_pet_id
 from .schemas import (
     AdminDayUsage,
     AdminGraphOut,
@@ -108,8 +117,12 @@ async def _identity(request: Request):
         )
     except Unauthorized:
         raise
-    except Exception as exc:  # 后端不可达时不能伪装成"未登录"
-        raise InvalidRequest(f"身份校验失败：{type(exc).__name__}") from exc
+    except AgentError:
+        # 身份服务的下游故障保持原语义：BackendError 502 retryable / CircuitOpen 503，
+        # 不能再吞成不可重试的 400 invalid_request（S1.72 审计 P1）。
+        raise
+    except Exception as exc:  # 兜底：未知异常同样按身份服务不可用处理，不伪装成未登录
+        raise BackendError("身份服务暂时不可用") from exc
 
 
 async def _admin_identity(request: Request):
@@ -305,7 +318,7 @@ async def usage_me(
 @router.get("/agent/memory/me", response_model=MemoryOut)
 async def memory_me(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     limit: int = Query(default=20, ge=1, le=50),
 ) -> MemoryOut:
     """我这个账号（可选某只宠物）的长期事实记忆：给"它记住了什么"和排障用。"""
@@ -366,7 +379,7 @@ async def memory_facts_all(
 async def delete_memory(
     request: Request,
     key: str = Query(min_length=1, max_length=64),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> dict[str, bool | str]:
     """删除我的一条长期事实（用户行使删除权）；不存在返回 404。"""
     identity = await _identity(request)
@@ -394,7 +407,7 @@ def _episode_out(episode) -> MemoryEpisodeOut:
 @router.get("/agent/memory/me/episodes", response_model=MemoryEpisodesOut)
 async def memory_episodes(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     limit: int = Query(default=20, ge=1, le=50),
 ) -> MemoryEpisodesOut:
     """我（某只宠物）的情景往事：按发生时间倒序，带原消息 id 供核对。"""
@@ -412,7 +425,7 @@ async def memory_episodes(
 async def delete_memory_episode(
     request: Request,
     episode_id: str,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> dict[str, bool | str]:
     """删除我的一条情景往事；不存在或不属于我，都返回 404。"""
     identity = await _identity(request)
@@ -434,7 +447,7 @@ async def delete_memory_episode(
 @router.get("/agent/memory/me/export", response_model=MemoryExportOut)
 async def export_memory(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> MemoryExportOut:
     """导出我的全部长期事实与往事：给用户留底，也便于迁移。
 
@@ -466,7 +479,7 @@ def _profile_out(snapshot, *, stale: bool = False, with_user: bool = False) -> P
     return ProfileOut(
         id=snapshot.id,
         user_id=snapshot.user_id if with_user else None,
-        pet_id=snapshot.pet_id,
+        pet_id=echo_pet_id(snapshot.pet_id),
         version=snapshot.version,
         fact_count=snapshot.fact_count,
         confidence=snapshot.confidence,
@@ -486,7 +499,7 @@ def _profiles(request: Request):
 @router.get("/agent/profile/me", response_model=ProfileOut)
 async def my_profile(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> ProfileOut:
     """我的宠物画像（最新一版）。没有画像返回 404，由客户端引导先对话或手动重算。"""
     identity = await _identity(request)
@@ -499,7 +512,7 @@ async def my_profile(
 @router.post("/agent/profile/me/refresh", response_model=ProfileOut)
 async def refresh_my_profile(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> ProfileOut:
     """按当前事实重算一版画像（同步返回新版本）。"""
     identity = await _identity(request)
@@ -513,7 +526,7 @@ async def refresh_my_profile(
 async def admin_profile(
     request: Request,
     user_id: str = Query(min_length=1, max_length=32),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> ProfileOut:
     """管理端：查看某个账号（某只宠物）的画像摘要。"""
     admin = await _admin_identity(request)
@@ -529,7 +542,7 @@ async def admin_profile(
 async def admin_profile_versions(
     request: Request,
     user_id: str = Query(min_length=1, max_length=32),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     limit: int = Query(default=10, ge=1, le=20),
 ) -> ProfileListOut:
     """管理端：画像版本历史（新→旧），用于 diff 与追责。"""
@@ -563,7 +576,7 @@ async def my_sessions(
         items=[
             SessionItemOut(
                 id=s.id,
-                pet_id=s.pet_id,
+                pet_id=echo_pet_id(s.pet_id),
                 channel=s.channel,
                 title=s.title,
                 message_count=s.message_count,
@@ -804,7 +817,7 @@ async def admin_sessions(
             AdminSessionItem(
                 id=s.id,
                 user_id=s.user_id,
-                pet_id=s.pet_id,
+                pet_id=echo_pet_id(s.pet_id),
                 channel=s.channel,
                 title=s.title,
                 message_count=s.message_count,
@@ -840,7 +853,7 @@ async def admin_session_detail(session_id: str, request: Request) -> AdminSessio
         session=AdminSessionItem(
             id=session.id,
             user_id=session.user_id,
-            pet_id=session.pet_id,
+            pet_id=echo_pet_id(session.pet_id),
             channel=session.channel,
             title=session.title,
             message_count=session.message_count,
@@ -890,7 +903,7 @@ async def admin_session_detail(session_id: str, request: Request) -> AdminSessio
 async def admin_memory(
     request: Request,
     user_id: str = Query(..., min_length=1, max_length=32),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     limit: int = Query(default=20, ge=1, le=50),
 ) -> MemoryOut:
     """管理员视角看某个账号记住了什么：抽取错了能当场发现。
@@ -928,7 +941,7 @@ async def admin_delete_memory(
     request: Request,
     user_id: str = Query(..., min_length=1, max_length=32),
     key: str = Query(..., min_length=1, max_length=64),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
 ) -> dict[str, Any]:
     """管理员替用户清理一条抽错的事实（客服场景：用户说"它记错了"）。
 
@@ -954,7 +967,7 @@ async def admin_delete_memory(
 async def admin_graph(
     request: Request,
     user_id: str = Query(..., min_length=1, max_length=32),
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     sessions: int = Query(default=3, ge=1, le=10),
     runs_per_session: int = Query(default=3, ge=1, le=10),
 ) -> AdminGraphOut:
@@ -1133,7 +1146,7 @@ def _document_out(document) -> DocumentOut:
         name=document.name,
         mime=document.mime,
         size_bytes=document.size_bytes,
-        pet_id=document.pet_id,
+        pet_id=echo_pet_id(document.pet_id),
         status=int(document.status),
         status_label=document.status.label,
         error=document.error,
@@ -1153,7 +1166,7 @@ async def document_capabilities(request: Request) -> CapabilitiesOut:
 async def upload_document(
     request: Request,
     file: UploadFile = File(...),
-    pet_id: str | None = Form(default=None),
+    pet_id: PetIdForm = None,
 ) -> DocumentOut:
     identity = await _identity(request)
     service = _docs(request)
@@ -1189,7 +1202,7 @@ async def upload_document(
 @router.get("/agent/documents", response_model=DocumentListOut)
 async def list_documents(
     request: Request,
-    pet_id: str | None = Query(default=None, max_length=32),
+    pet_id: PetIdQuery = None,
     limit: int = Query(default=50, ge=1, le=100),
 ) -> DocumentListOut:
     identity = await _identity(request)

@@ -12,7 +12,7 @@ import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from ..core.logging import log_event, request_id_var
 from ..core.metrics import HTTP_DURATION, HTTP_REQUESTS, metrics
@@ -37,7 +37,22 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         started = time.perf_counter()
         status = 500
         try:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception:
+                # 未预期异常兜底：JSON 错误体 + x-request-id（spec I9 / 4.3.1），
+                # 堆栈只进日志，绝不回给客户端。正常路径与 AgentError 映射不受影响。
+                access_log.exception("unhandled error")
+                status = 500
+                return JSONResponse(
+                    status_code=500,
+                    content={
+                        "code": "internal_error",
+                        "message": "服务内部错误",
+                        "retryable": False,
+                    },
+                    headers={"x-request-id": request_id},
+                )
             status = response.status_code
             response.headers["x-request-id"] = request_id
             return response

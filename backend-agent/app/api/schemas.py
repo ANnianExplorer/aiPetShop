@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .params import normalize_pet_id
+
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,6 +23,12 @@ class ChatRequest(BaseModel):
         pattern=r"^[A-Za-z0-9_-]{1,64}$",
         description="客户端生成的幂等键；重试同一条消息时带上它，服务端不会重复执行",
     )
+
+    @field_validator("pet_id")
+    @classmethod
+    def _normalize_pet_id(cls, value: str | None) -> str | None:
+        """与 query/form 同一套 pet_id 边界（S1.72）：空白/0 → None，非法 → 422。"""
+        return normalize_pet_id(value)
 
 
 class MessageOut(BaseModel):

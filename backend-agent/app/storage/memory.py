@@ -406,6 +406,9 @@ class InMemoryRepository:
             run: Run = record["run"]
             if record["status"] is not RunStatus.SUCCEEDED:
                 continue
+            created: str = record.get("created") or ""
+            if since and created < since:
+                continue
             session = self._sessions.get(run.session_id)
             if session is None or session.user_id != user_id:
                 continue

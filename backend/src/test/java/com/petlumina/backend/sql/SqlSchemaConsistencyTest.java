@@ -11,6 +11,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -19,6 +20,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -94,6 +96,35 @@ class SqlSchemaConsistencyTest {
             }
         }
         return result;
+    }
+
+    private static boolean startsWithAlterTable(String statement) {
+        return statement.replaceAll("\\s+", " ").trim()
+                .toUpperCase(Locale.ROOT).startsWith("ALTER TABLE");
+    }
+
+    /**
+     * v2.25 幂等守卫的纯字符串判定：可执行 SQL 必须查 information_schema.COLUMNS 判断
+     * error_code 是否存在，并用 PREPARE / EXECUTE / DEALLOCATE PREPARE 执行动态 DDL；
+     * 同时 statements() 里不得再有顶层 ALTER TABLE（否则重放仍会撞 1060）。
+     * 注释里的关键词不算数——「旧脚本 + 注释写满关键词」的负控也会失败。
+     */
+    private static boolean isReplayableErrorCodeMigration(String sql) {
+        String executable = sql.replaceAll("(?m)--.*$", "");
+        boolean probesColumn = Pattern.compile("(?i)\\binformation_schema\\.columns\\b").matcher(executable).find()
+                && Pattern.compile("(?i)\\bCOLUMN_NAME\\s*=\\s*'error_code'").matcher(executable).find()
+                && Pattern.compile("(?i)\\bTABLE_NAME\\s*=\\s*'agent_run'").matcher(executable).find()
+                && Pattern.compile("(?i)\\bTABLE_SCHEMA\\s*=\\s*DATABASE\\s*\\(\\s*\\)").matcher(executable).find();
+        boolean dynamicDdl = Pattern.compile("(?is)\\bPREPARE\\s+\\w+\\s+FROM\\b").matcher(executable).find()
+                && Pattern.compile("(?is)\\bEXECUTE\\s+\\w+\\b").matcher(executable).find()
+                && Pattern.compile("(?is)\\bDEALLOCATE\\s+PREPARE\\s+\\w+\\b").matcher(executable).find();
+        boolean addsExpectedColumn = Pattern.compile(
+                        "(?is)\\bADD\\s+COLUMN\\s+`?error_code`?\\s+VARCHAR\\s*\\(\\s*64\\s*\\)\\s+NULL\\b")
+                .matcher(executable).find()
+                && Pattern.compile("(?is)\\bAFTER\\s+`?error`?\\b").matcher(executable).find();
+        boolean hasNoopFallback = Pattern.compile("(?is)'DO\\s+0'").matcher(executable).find();
+        boolean noTopLevelAlter = statements(sql).stream().noneMatch(SqlSchemaConsistencyTest::startsWithAlterTable);
+        return probesColumn && dynamicDdl && addsExpectedColumn && hasNoopFallback && noTopLevelAlter;
     }
 
     private static Map<String, String> parseCreateTables(String sql) {
@@ -263,6 +294,47 @@ class SqlSchemaConsistencyTest {
         assertTrue(table != null, "init.sql 缺少 agent_run");
         assertTrue(containsIdentifier(table, "error_code"),
                 "init.sql 的 agent_run 缺少 error_code 列");
+    }
+
+    @Test
+    @DisplayName("v2.25 可重放：information_schema 探测 + 动态 DDL，不再有顶层 ALTER TABLE")
+    void v225ErrorCodeMigrationIsReplayable() throws IOException {
+        Path migration = SQL_DIR.resolve("v2.25-agent-run-error-code.sql");
+        assertTrue(Files.isRegularFile(migration), "缺少 v2.25-agent-run-error-code.sql");
+        String sql = read(migration);
+
+        assertTrue(Pattern.compile("(?i)\\binformation_schema\\.columns\\b").matcher(sql).find(),
+                "v2.25 必须先查 information_schema.COLUMNS 判断 error_code 是否已存在");
+        assertTrue(Pattern.compile("(?i)\\bCOLUMN_NAME\\s*=\\s*'error_code'").matcher(sql).find(),
+                "v2.25 必须按 COLUMN_NAME = 'error_code' 判断列是否存在");
+        assertTrue(Pattern.compile("(?is)\\bPREPARE\\s+\\w+\\s+FROM\\b").matcher(sql).find(),
+                "v2.25 必须用 PREPARE ... FROM 准备动态 DDL");
+        assertTrue(Pattern.compile("(?is)\\bEXECUTE\\s+\\w+\\b").matcher(sql).find(),
+                "v2.25 必须 EXECUTE 准备好的语句");
+        assertTrue(Pattern.compile("(?is)\\bDEALLOCATE\\s+PREPARE\\s+\\w+\\b").matcher(sql).find(),
+                "v2.25 必须 DEALLOCATE PREPARE 释放语句");
+        List<String> topLevelAlters = statements(sql).stream()
+                .filter(SqlSchemaConsistencyTest::startsWithAlterTable)
+                .collect(Collectors.toList());
+        assertTrue(topLevelAlters.isEmpty(),
+                "v2.25 的 statements() 中不得有以 ALTER TABLE 开头的顶层语句（重放会 1060）: " + topLevelAlters);
+        assertTrue(isReplayableErrorCodeMigration(sql), "v2.25 动态加列 + no-op 兜底的幂等守卫必须通过");
+
+        // 负控（纯字符串，不改仓库 SQL）：换回 S1.70 的直接 ALTER TABLE ADD COLUMN，守卫必须失败。
+        String legacyDirectAlter = "-- v2.25 legacy\n"
+                + "ALTER TABLE agent_run\n"
+                + "    ADD COLUMN error_code VARCHAR(64) NULL COMMENT '终态错误码' AFTER error;\n";
+        assertFalse(isReplayableErrorCodeMigration(legacyDirectAlter),
+                "负控失败：直接 ALTER TABLE ADD COLUMN 的旧写法不应通过幂等守卫");
+        assertTrue(statements(legacyDirectAlter).stream().anyMatch(SqlSchemaConsistencyTest::startsWithAlterTable),
+                "负控失败：旧写法必须被识别出顶层 ALTER TABLE");
+        // 负控 2：关键词只塞进注释、实际仍是直接 ALTER TABLE，也必须失败。
+        String keywordsOnlyInComments = "-- information_schema.COLUMNS COLUMN_NAME = 'error_code' TABLE_NAME = 'agent_run'\n"
+                + "-- PREPARE s FROM @x; EXECUTE s; DEALLOCATE PREPARE s; TABLE_SCHEMA = DATABASE()\n"
+                + "-- ADD COLUMN error_code VARCHAR(64) NULL AFTER error 'DO 0'\n"
+                + "ALTER TABLE agent_run ADD COLUMN error_code VARCHAR(64) NULL AFTER error;\n";
+        assertFalse(isReplayableErrorCodeMigration(keywordsOnlyInComments),
+                "负控失败：把关键词塞进注释、实际仍直接 ALTER TABLE 的写法不应通过幂等守卫");
     }
 
     @Test
