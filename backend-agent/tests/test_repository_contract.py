@@ -13,7 +13,18 @@ from collections.abc import Callable
 import pytest
 
 from app.core.errors import Forbidden, NotFound
-from app.domain.models import Intent, Message, Role, Route, Run, RunStatus, Step, StepKind, Usage
+from app.domain.models import (
+    Intent,
+    Message,
+    Role,
+    Route,
+    Run,
+    RunStatus,
+    Step,
+    StepKind,
+    StepStatus,
+    Usage,
+)
 from app.storage import AgentRepository, InMemoryRepository, MySqlRepository
 
 _MYSQL_DSN = os.environ.get("PET_AGENT_TEST_MYSQL_DSN", "")
@@ -638,3 +649,233 @@ async def test_memory_episode_limit_none_returns_all_and_non_positive_empty(
     assert await repo.list_memory_episodes(user_id, pet_id, limit=-1) == []
     # limit=None 也不会把空范围变成报错。
     assert await repo.list_memory_episodes(_unique_id(65), pet_id, limit=None) == []
+
+
+# ---------------------------------------------------------------- S1.73 输入边界 / error_code / limit 契约
+
+_NON_NUMERIC_SESSION_IDS = (
+    "abc",
+    "123abc",
+    "12.5",
+    " 123",
+    "123 ",
+    "00123",
+    "+123",
+    "-1",
+    "0",
+    "１２３",
+    "١٢٣",
+    "9223372036854775808",
+    "9" * 40,
+)
+
+
+async def test_list_sessions_query_is_literal_substring(repo: AgentRepository) -> None:
+    """q 是字面大小写不敏感子串：% _ ! \\ 都不能当通配/转义生效（memory 与 MySQL 同一语义）。"""
+    uid = _unique_id(70)
+    other = _unique_id(79)
+    tag = f"S{_RUN_SEQ % 100_000_000}"
+    titles = {
+        "percent": f"{tag} 100% 纯肉",
+        "plain": f"{tag} 1000 纯肉",
+        "underscore": f"{tag} a_b 测试",
+        "plain_x": f"{tag} axb 测试",
+        "bang": f"{tag} 猫!重要",
+        "bang2": f"{tag} 惊叹!!双",
+        "plain_bang": f"{tag} 猫重要",
+        "backslash": f"{tag} Back\\slash",
+        "plain_bs": f"{tag} Backslash",
+        "mixed": f"{tag} 混合%_结束",
+        "mixed_decoy": f"{tag} 混合%X_结束",
+        "case_cn": f"{tag} CASE Mixed 中文",
+    }
+    for title in titles.values():
+        session = await repo.get_or_create_session(None, uid, None, "app", title)
+        assert session.id
+    other_session = await repo.get_or_create_session(
+        None, other, None, "app", f"{tag} 别人的 100% 纯肉"
+    )
+
+    async def query_titles(keyword: str | None) -> set[str]:
+        total, items = await repo.list_sessions(page=1, page_size=50, user_id=uid, query=keyword)
+        assert total == len(items)
+        return {item.title for item in items}
+
+    # 通配符必须按字面命中：q=% 只匹配含 % 的标题，不会把所有标题都捞出来。
+    assert await query_titles("%") == {titles["percent"], titles["mixed"], titles["mixed_decoy"]}
+    assert await query_titles("_") == {titles["underscore"], titles["mixed"], titles["mixed_decoy"]}
+    assert await query_titles("%_") == {titles["mixed"]}
+    assert await query_titles("!") == {titles["bang"], titles["bang2"]}
+    assert await query_titles("!!") == {titles["bang2"]}
+    assert await query_titles("\\") == {titles["backslash"]}
+    assert await query_titles("a_b") == {titles["underscore"]}
+    assert await query_titles("100%") == {titles["percent"]}
+
+    # ASCII 大小写不敏感；中文按原样子串；首尾空白先 strip；纯空白等价不筛。
+    assert await query_titles("case mixed") == {titles["case_cn"]}
+    assert await query_titles("中文") == {titles["case_cn"]}
+    assert await query_titles("纯肉") == {titles["percent"], titles["plain"]}
+    assert await query_titles("  猫!重要  ") == {titles["bang"]}
+    assert await query_titles("  混合%_结束  ") == {titles["mixed"]}
+    assert await query_titles("   ") == set(titles.values())
+    assert await query_titles("") == set(titles.values())
+    assert await query_titles(None) == set(titles.values())
+    assert await query_titles("不存在的关键词") == set()
+
+    # 别人的同关键词会话不能混进来。
+    other_total, other_items = await repo.list_sessions(
+        page=1, page_size=50, user_id=other, query="纯肉"
+    )
+    assert other_total == 1
+    assert [item.id for item in other_items] == [other_session.id]
+
+
+async def test_list_sessions_user_filter_and_optional_query(repo: AgentRepository) -> None:
+    uid = _unique_id(71)
+    other = _unique_id(72)
+    tag = f"F{_RUN_SEQ % 100_000_000}"
+    first = await repo.get_or_create_session(None, uid, None, "app", f"{tag} 筛选甲")
+    second = await repo.get_or_create_session(None, uid, None, "app", f"{tag} 筛选乙")
+    other_session = await repo.get_or_create_session(None, other, None, "app", f"{tag} 别人的")
+
+    # 规范十进制 user_id 过滤正常，别的用户不混入。
+    total, items = await repo.list_sessions(page=1, page_size=50, user_id=uid)
+    assert total == 2
+    assert {item.id for item in items} == {first.id, second.id}
+    assert all(item.user_id == uid for item in items)
+    assert other_session.id not in {item.id for item in items}
+
+    # q 缺省/空串/纯空白：等价不筛（仍按 user_id 过滤）。
+    for blank in (None, "", "   ", "\t  "):
+        total, items = await repo.list_sessions(page=1, page_size=50, user_id=uid, query=blank)
+        assert total == 2, blank
+        assert {item.id for item in items} == {first.id, second.id}, blank
+
+    # 分页与总数不受 query 默认值影响。
+    total, page_two = await repo.list_sessions(page=2, page_size=1, user_id=uid)
+    assert total == 2
+    assert len(page_two) == 1
+    assert page_two[0].id in {first.id, second.id}
+
+
+async def test_non_numeric_session_ids_are_treated_as_missing(repo: AgentRepository) -> None:
+    """路径/入参里的非规范 session_id 一律按「查无此会话」处理，不得抛 ValueError 变成 500。"""
+    user_id = _unique_id(73)
+    for raw in _NON_NUMERIC_SESSION_IDS:
+        assert await repo.get_session(raw, user_id) is None, raw
+        assert await repo.get_session_any(raw) is None, raw
+        assert await repo.list_messages(raw) == [], raw
+        assert await repo.list_messages(raw, 0) == [], raw
+        assert await repo.list_messages(raw, -1) == [], raw
+        assert await repo.list_runs(raw) == [], raw
+        assert await repo.history(raw, 20) == [], raw
+        assert await repo.history(raw, 0) == [], raw
+        assert await repo.delete_memory_episode(user_id, None, raw) is False, raw
+
+
+async def test_list_messages_limit_zero_negative_and_tail(repo: AgentRepository) -> None:
+    sid = await _session(repo, user_id=_unique_id(74))
+    contents = [f"消息 {index}" for index in range(1, 5)]
+    for content in contents:
+        await repo.add_message(Message(id="", session_id=sid, role=Role.USER, content=content))
+
+    # limit<=0 立即返回空，与 history 的既有语义对齐。
+    assert await repo.list_messages(sid, 0) == []
+    assert await repo.list_messages(sid, -1) == []
+    # 正数 limit 仍取「最近的 limit 条」，按时间从旧到新返回。
+    assert [m.content for m in await repo.list_messages(sid, 2)] == contents[-2:]
+    assert [m.content for m in await repo.list_messages(sid, 10)] == contents
+    assert [m.content for m in await repo.list_messages(sid)] == contents
+
+    # 不存在的会话（数字/非数字）都是空列表，不抛错。
+    missing = _unique_id(75)
+    assert await repo.list_messages(missing, 2) == []
+    assert await repo.list_messages(missing, 0) == []
+    assert await repo.list_messages(missing, -5) == []
+
+
+async def test_list_runs_exposes_error_code_for_terminal_states(repo: AgentRepository) -> None:
+    sid = await _session(repo, user_id=_unique_id(76))
+
+    async def start_run() -> Run:
+        return await repo.start_run(
+            Run(
+                id="",
+                session_id=sid,
+                user_message_id="",
+                route=Route.L1,
+                intent=Intent.CHAT,
+                model="m",
+            )
+        )
+
+    running = await start_run()
+    succeeded = await start_run()
+    await repo.finish_run(succeeded.id, RunStatus.SUCCEEDED, Usage(3, 5), 120)
+
+    failed = await start_run()
+    await repo.add_steps(
+        failed.id,
+        [
+            Step(0, StepKind.ROUTE, "classify"),
+            Step(
+                seq=0,
+                kind=StepKind.LLM,
+                name="generate",
+                status=StepStatus.ERROR,
+                latency_ms=42,
+                error="模型超时",
+            ),
+        ],
+    )
+    await repo.finish_run(
+        failed.id, RunStatus.FAILED, Usage(10, 0), 50, "模型超时", error_code="model_error"
+    )
+
+    cancelled = await start_run()
+    await repo.finish_run(
+        cancelled.id,
+        RunStatus.CANCELLED,
+        Usage(),
+        9000,
+        "巡检超时",
+        error_code="run_timeout",
+    )
+
+    runs = {run.id: run for run in await repo.list_runs(sid)}
+    assert set(runs) == {running.id, succeeded.id, failed.id, cancelled.id}
+
+    # failed：error 文案与机器可读 error_code 都落库，步骤轨迹保持完整。
+    assert runs[failed.id].status is RunStatus.FAILED
+    assert runs[failed.id].error == "模型超时"
+    assert runs[failed.id].error_code == "model_error"
+    assert runs[failed.id].prompt_tokens == 10
+    assert [step.seq for step in runs[failed.id].steps] == [1, 2]
+    assert runs[failed.id].steps[1].status is StepStatus.ERROR
+    assert runs[failed.id].steps[1].error == "模型超时"
+
+    # cancelled（巡检收敛）：error_code 同样可读。
+    assert runs[cancelled.id].status is RunStatus.CANCELLED
+    assert runs[cancelled.id].error == "巡检超时"
+    assert runs[cancelled.id].error_code == "run_timeout"
+
+    # succeeded：没有错误码，存的是 null 而不是缺字段。
+    assert runs[succeeded.id].status is RunStatus.SUCCEEDED
+    assert runs[succeeded.id].error is None
+    assert runs[succeeded.id].error_code is None
+    assert runs[succeeded.id].prompt_tokens == 3
+    assert runs[succeeded.id].completion_tokens == 5
+    assert runs[succeeded.id].steps == []
+
+    # 仍在 running / 尚未写过 error_code 的行：读取为 null。
+    assert runs[running.id].status is RunStatus.RUNNING
+    assert runs[running.id].error_code is None
+
+    # 内存版旧记录可能根本没有 error_code 键：必须 .get 兜底为 None，且不影响其它 run。
+    if isinstance(repo, InMemoryRepository):
+        repo._runs[succeeded.id].pop("error_code", None)
+        assert repo._runs[failed.id]["error_code"] == "model_error"
+        reloaded = {run.id: run for run in await repo.list_runs(sid)}
+        assert reloaded[succeeded.id].error_code is None
+        assert reloaded[failed.id].error_code == "model_error"
+        assert reloaded[cancelled.id].error_code == "run_timeout"

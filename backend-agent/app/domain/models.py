@@ -209,6 +209,7 @@ class RunDetail:
     completion_tokens: int = 0
     latency_ms: int = 0
     error: str | None = None
+    error_code: str | None = None
     steps: list[Step] = field(default_factory=list)
 
     @property

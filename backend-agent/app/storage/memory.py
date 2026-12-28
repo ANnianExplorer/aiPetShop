@@ -99,7 +99,9 @@ class InMemoryRepository:
             items = [s for s in items if s.user_id == user_id]
         if query:
             q = query.strip().lower()
-            items = [s for s in items if q in (s.title or "").lower()]
+            if q:
+                # 字面子串、忽略大小写：`%` / `_` / `!` / `\` 都是普通字符，与 MySQL 转义后的 LIKE 等价
+                items = [s for s in items if q in (s.title or "").lower()]
 
         def last_active(s: Session) -> tuple[str, str]:
             # 时间只到秒：同一秒内建的两个会话靠 id（雪花）再降序，和 MySQL 的
@@ -133,6 +135,7 @@ class InMemoryRepository:
                     completion_tokens=usage.completion_tokens,
                     latency_ms=int(record["latency_ms"]),
                     error=record["error"],
+                    error_code=record.get("error_code"),
                     steps=list(self._steps.get(run.id, [])),
                 )
             )
@@ -161,6 +164,8 @@ class InMemoryRepository:
         return [{"role": m.role.value, "content": m.content} for m in msgs]
 
     async def list_messages(self, session_id: str, limit: int = 50) -> list[Message]:
+        if limit <= 0:
+            return []
         return list(self._messages.get(session_id, [])[-limit:])
 
     # ------------------------------------------------------------ 运行

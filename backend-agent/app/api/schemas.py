@@ -357,6 +357,7 @@ class AdminRunOut(BaseModel):
     total_tokens: int
     latency_ms: int
     error: str | None = None
+    error_code: str | None = None
     steps: list[AdminStepOut]
 
 

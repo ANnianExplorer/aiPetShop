@@ -22,7 +22,7 @@ App / 管理端 ──SSE──>  api/          传输层：鉴权、请求校�
 | 来源 | 拿走的 | 没拿的 |
 | --- | --- | --- |
 | deer-flow（SuperAgent harness） | 传输/编排/决策/能力/持久五层切分，每层只能向下依赖 | 沙箱、子代理、消息网关（S1 不需要，也不该提前引入） |
-| mem0 | 「记忆是算子不是表」的思路：提取→去重→更新→检索，S2 落到 `memory_fact` | 托管平台与向量库绑定 |
+| mem0 | 「记忆是算子不是表」的思路：提取→去重→更新→检索，已落到 `memory_fact` / `agent_episode` / `agent_profile`（S1.15 起） | 托管平台与向量库绑定 |
 | claw-eval | 用例即数据 + 硬阈值 + 逐条报告，可进 CI | 人类标注流水线 |
 
 依赖方向是一条硬规则：`api → runtime → graph → tools/storage/llm → domain`，
@@ -43,7 +43,7 @@ App / 管理端 ──SSE──>  api/          传输层：鉴权、请求校�
 | `app/memory/` | `extract`/`ops`/`service` | 事实抽取（规则）、ADD/UPDATE/NOOP 算子、写入与召回 |
 | `app/tasks/` | `base`/`inprocess`/`redis`/`consumers`/`worker` | 旁路任务队列：记忆抽取与审计出请求路径；队列满退回同步 |
 | `app/rag/` | `models`/`chunker`/`embedder`/`ocr`/`media`/`parsers`/`service` | 文档问答：解析→切分→嵌入→检索；缺 `tesseract`/`ffmpeg` 时明确降级并给原因 |
-| `tests/` | 契约级单测 | 335 项（含真机契约），不依赖网络/密钥 |
+| `tests/` | 契约级单测 | S1.73 全量实测（2026-12-28）：620 passed + 4 skipped（未开 DSN/Redis，31.97s）/ 656 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库，51.96s）；含真机契约，不依赖网络/密钥 |
 | `evals/` | 评测用例 + 阈值 runner | 69 条用例（routing 15 / safety 6 / memory 48），不过阈值就退出码非 0 |
 
 ## 快速开始
@@ -61,7 +61,7 @@ copy .env.example .env          # 填 PET_AGENT_LLM_API_KEY
 ```bash
 curl http://localhost:8099/healthz    # 进程活着
 curl http://localhost:8099/readyz     # 能接流量（存储+模型都 ok 才是 200）
-.venv\Scripts\python -m pytest        # 335 项：不带 DSN 为 334 passed + 1 skipped（跳过的是 MySQL 契约变体）
+.venv\Scripts\python -m pytest        # 全量：S1.73 实测 620 passed + 4 skipped（未开 DSN/Redis，31.97s）；开 Redis DB 15 + 临时 MySQL 库 656 passed, 0 skipped in 51.96s
 .venv\Scripts\python -m evals.run     # routing/safety/memory 三套件，硬阈值
 .venv\Scripts\ruff.exe check .        # 静态检查
 ```
@@ -76,9 +76,10 @@ docker run -p 8099:8099 -e PET_AGENT_LLM_API_KEY=... pet-agent
 切 MySQL（S1 默认 `memory`，重启即清空）：
 
 ```bash
-mysql -u root -p < backend/sql/v2.10-agent.sql      # 会话/消息/运行/步骤/工具审计
-mysql -u root -p < backend/sql/v2.11-agent-memory.sql  # 长期记忆两表
-mysql -u root -p < backend/sql/v2.12-agent-idempotency.sql  # 幂等键（S1.8 P2）
+# 全新库直接跑完整初始化（含 v2.10–v2.25 全部 Agent 表，以及 v2.25 的 agent_run.error_code）：
+mysql -u root -p petlumina < backend/sql/init.sql
+# 已有旧库按文件名顺序补跑增量迁移：v2.10-agent.sql … v2.25-agent-run-error-code.sql
+# （v2.10 会话/消息/运行/步骤/工具审计、v2.11 长期记忆、v2.12 幂等键、v2.17 画像、v2.19/v2.23/v2.24 情景往事、v2.25 错误码；v2.25 可重放）
 # .env: PET_AGENT_REPO_BACKEND=mysql
 #       PET_AGENT_MYSQL_DSN=mysql://root:密码@localhost:3306/petlumina
 ```
@@ -93,7 +94,7 @@ mysql -u root -p < backend/sql/v2.12-agent-idempotency.sql  # 幂等键（S1.8 P
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `PET_AGENT_ENV` | `dev` | `prod` 时强制配置密钥、禁止 header 认证 |
-| `PET_AGENT_LLM_API_KEY` | 空 | 空则 `/agent/chat` 返回 `model_not_configured`，进程不会假死 |
+| `PET_AGENT_LLM_API_KEY` | 空 | 环境变量模型密钥；为空且管理端未保存启用的 DB 模型时 `/agent/chat` 回 `error.code=model_not_configured`，进程不会假死 |
 | `PET_AGENT_LLM_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容端点 |
 | `PET_AGENT_AUTH_MODE` | `backend` | `backend`=调 `/auth/current` 换身份；`header` 仅 dev/test |
 | `PET_AGENT_BACKEND_BASE_URL` | `http://localhost:8080/api/v1` | Java 业务后端 |
@@ -129,36 +130,53 @@ mysql -u root -p < backend/sql/v2.12-agent-idempotency.sql  # 幂等键（S1.8 P
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/healthz` | 进程存活：repo 模式、模型是否配置、工具清单、图是否构建成功 |
-| GET | `/readyz` | 能否接流量：存储 `SELECT 1` + 模型已配置；否则 503（不回堆栈） |
+| GET | `/healthz` | 进程存活：`{status, repo, model, model_configured, model_source, tools, graph_ready, auth_mode}`。`model_source` ∈ `db`（管理端保存的运行时模型配置生效）/ `env`（环境变量 `PET_AGENT_LLM_API_KEY` 生效）/ `none`；`model_configured` 与 `/readyz` 的 `model` 检查同口径：`model` 非空，且 `model_source=="db"` 或环境变量密钥有效 |
+| GET | `/readyz` | 能否接流量：`{status, checks}`。`checks.repo`=`ok` 或异常类名；`checks.model`=`ok` / `not_configured`（口径见上）；启用了熔断器时追加 `circuit:llm` / `circuit:backend`（`ok`/`open`/`unknown`，`unknown` 不摘流量）；任一不 ok 或 open → 503 `degraded`（不回堆栈） |
 | POST | `/agent/chat` | SSE；头 `satoken`（或 `Authorization: Bearer`），body `{message, session_id?, pet_id?, channel?, client_message_id?}`；带幂等键时重试会回放而不是重跑 |
-| GET | `/agent/runs/{run_id}/events` | 断线续传；支持 `?after=N` 与 `Last-Event-ID` |
-| GET | `/agent/sessions` | 我的会话列表（分页、按最后活跃倒序、只含本人）：`{total,page,page_size,items}` |
-| GET | `/agent/sessions/{id}/messages` | 历史消息（App 进聊天页） |
-| GET | `/agent/memory/me` | 我这个账号（可带 `pet_id`）记住的事实：`{id,key,label,value,confidence,update_time}` |
+| GET | `/agent/runs/{run_id}/events` | 断线续传；支持 `?after=N`、`Last-Event-ID` 与 `follow=1`（挂到终态；v1.31 起日志缺失时按库内终态补发 `error`/`done`） |
+| GET | `/agent/sessions` | 我的会话列表（`page` 1 起；`page_size` 默认 20、1–50；按最后活跃倒序、只含本人）：`{total,page,page_size,items:[{id,pet_id,channel,title,message_count,create_time}]}` |
+| GET | `/agent/sessions/{id}/messages` | 历史消息（App 进聊天页；`limit` 默认 50、1–200）：`{session_id, messages:[{id,role,content,run_id,citations,create_time}]}`；会话不存在、不属于本人，或路径 id 非规范/非数字 → 404（v1.34） |
+| GET | `/agent/usage/me?days=7` | 用量聚合：`{days, runs, prompt_tokens, completion_tokens, total_tokens, avg_latency_ms}` |
+| GET | `/agent/memory/me?pet_id=&limit=` | 我这个账号（可带 `pet_id`；`limit` 默认 20、1–50）记住的事实：`{pet_id, facts:[{id,key,label,value,confidence,update_time}]}` |
+| GET | `/agent/memory/me/facts?limit=` | 全部范围（通用 + 所有宠物）的长期事实：`{facts:[{...,pet_id}]}`，按 `pet_id` 分组、每个范围最多 `limit` 条（默认 50、1–200） |
 | DELETE | `/agent/memory/me?key=&pet_id=` | 删除我的一条事实（物理删除）；不存在 404 |
-| GET | `/agent/memory/me/export?pet_id=` | 导出我的全部事实：`{version,exported_at,pet_id,facts}` |
-| GET | `/metrics` | Prometheus 文本：HTTP 请求数/耗时、run、工具调用、token、队列深度、死信深度与告警计数（无鉴权、无用户内容） |
-| GET | `/agent/usage/me?days=7` | 用量聚合：`runs / prompt_tokens / completion_tokens / total_tokens / avg_latency_ms` |
-| GET | `/agent/admin/sessions?page=&page_size=&user_id=&q=` | **管理员**：全部会话（按最后活跃时间倒序，带 `message_count`） |
-| GET | `/agent/admin/sessions/{id}` | **管理员**：会话详情 = 消息 + 每轮 run + 每步 step |
-| GET | `/agent/admin/memory?user_id=&pet_id=` | **管理员**：看某个账号记住了什么 |
-| GET | `/agent/admin/usage?days=7` | **管理员**：全局用量 + 按天趋势 + 活跃用户数 |
-| GET | `/agent/admin/tasks` | **管理员**：队列现场 `{enabled,backend,processed,failed,topics:[{topic,depth,dead_letters}]}` |
-| POST | `/agent/admin/tasks/dead-letters/replay` | **管理员**：`{topic,limit}` 把死信放回队列（`attempt` 归零），返回 `{topic,replayed}` |
+| GET | `/agent/memory/me/episodes?pet_id=&limit=` | 我的情景往事（按发生时间倒序；`limit` 默认 20、1–50）：`{pet_id, episodes:[{id,kind,label,summary,occurred_at,source_message_id,source_index,session_id,create_time}]}` |
+| DELETE | `/agent/memory/me/episodes/{episode_id}?pet_id=` | 删除我的一条往事；不存在或不属于我 → 404 |
+| GET | `/agent/memory/me/export?pet_id=` | 全量导出（不套用 200 条上限）：`{version:2, exported_at, pet_id, facts:[...], episodes:[...]}` |
+| GET | `/agent/profile/me?pet_id=` | 我这个账号的宠物画像：`{id,user_id,pet_id,version,fact_count,confidence,create_time,stale,data}`；App 侧 `user_id` 恒为 `null`（键保留）；从未生成过 404 |
+| POST | `/agent/profile/me/refresh?pet_id=` | 强制重算画像（版本 +1）；响应形状同上，`user_id` 同为 `null` |
+| GET | `/agent/admin/profile?user_id=&pet_id=` | **管理员**：他人画像（`ProfileOut.user_id` 为真实目标用户；读操作写 `admin.access`，`scope=profile`；无画像 404） |
+| GET | `/agent/admin/profile/versions?user_id=&pet_id=&limit=` | **管理员**：画像版本历史（新→旧；`limit` 默认 10、1–20），返回 `{total, items:[ProfileOut]}`，`items[].user_id` 为真实目标用户；`total == len(items)` 是**截断后**条数，不是全量历史数（无 offset/游标，更旧版本不返回）；无版本 404 |
+| GET | `/agent/admin/sessions?page=&page_size=&user_id=&q=` | **管理员**：全部会话（按最后活跃时间倒序，带 `message_count`；`page_size` 默认 10、1–50）。`user_id` 可选过滤：缺省/纯空白不筛；有值须是 `1..9223372036854775807` 的规范 ASCII 十进制（前导零归一），`0`/非数字/超界 → 422。`q` 标题搜索：先 `strip`（空白不筛），字面子串、忽略大小写，`%` `_` `!` `\` 均为普通字符（MySQL `LIKE … ESCAPE '!'`，memory 同语义）；`q` 最长 64 |
+| GET | `/agent/admin/sessions/{id}` | **管理员**：会话详情 = 消息（最近 200 条，旧→新）+ 每轮 run + 每步 step；`runs[]` 含 `error_code: string\|null`（失败/取消终态码；`succeeded`、无码旧行、滚动发布旧 Agent 未下发字段时为 `null`；管理端前端仅在 truthy 时于运行轨迹标题行展示危险色标签）；路径 id 非规范/非数字与未知会话一样 404（v1.34） |
+| GET | `/agent/admin/memory?user_id=&pet_id=&limit=` | **管理员**：看某个账号记住了什么（`pet_id` 可选；`limit` 默认 20、1–50）；`user_id` 必填且按 1..BIGINT 规范十进制校验 |
+| DELETE | `/agent/admin/memory?user_id=&key=&pet_id=` | **管理员**：替用户清理一条抽错的事实（与自助删除共用仓储，写审计）；不存在 404 |
+| GET | `/agent/admin/graph?user_id=&pet_id=&sessions=3&runs_per_session=3` | **管理员**：三层图 `{user_id, pet_id, nodes:[{id,kind,label,detail}], edges:[{source,target,kind,label}]}`（宠物—记忆事实—最近对话事件；`sessions`/`runs_per_session` 默认 3、1–10） |
+| GET | `/agent/admin/usage?days=7` | **管理员**：全局用量 + 按天趋势 + 按模型分账（`by_model`，`cost_usd` 未配置单价为 `null`）+ 活跃用户数 |
+| GET / PUT | `/agent/admin/model-config` | **管理员**：读 / 保存运行时模型配置（保存后立即生效；`api_key` 留空沿用已保存 Key；`ModelConfigOut.source` 标 `db`/`env`/`none`） |
+| POST | `/agent/admin/model-config/test` | **管理员**：用当前表单或已保存的 Key 发一次最小请求测连通（不落库、不切换运行时） |
+| GET / PUT | `/agent/admin/prompt-canary` | **管理员**：提示词灰度 `{canary_version, percent}` 读取 / 保存（本副本立即生效，其它副本 TTL 内收敛） |
+| GET | `/agent/admin/feature-flags` | **管理员**：功能开关列表 `{flags, source, cache_ttl_s}` |
+| PUT / DELETE | `/agent/admin/feature-flags/{flag_key}` | **管理员**：保存 / 删除开关（保存后本副本立即生效，其它副本 TTL 内收敛） |
+| GET | `/agent/features?channel=&region=&device=` | 当前用户开关求值：`{flags:{key:bool}, source}`；未定义 key 不出现（客户端按关闭处理） |
+| GET | `/agent/admin/tasks` | **管理员**：队列现场 `{enabled,backend,processed,failed,topics:[{topic,depth,dead_letters}]}`；队列未启用时 `enabled=false`、计数为 0、`topics` 仍列出全部主题（`depth=0, dead_letters=0`） |
+| POST | `/agent/admin/tasks/dead-letters/replay` | **管理员**：`{topic,limit}`（`topic` 1–64 字符；`limit` 1–100、默认 10）把死信放回队列（`attempt` 重置为 1；未知 topic 400、队列未启用 404），返回 `{topic,replayed}`；写 `admin.access` 审计 |
 | GET | `/agent/documents/capabilities` | 能力矩阵：`text/pdf/image/video` 的 `supported`+`reason`、`embedder`、`max_bytes` |
 | POST | `/agent/documents` | `multipart`：`file` + 可选 `pet_id`；202 返回记录（`status=0` 排队），去重按 `(user, sha256)` |
 | GET | `/agent/documents` | 本人文档列表（`limit` 1–100，倒序） |
 | GET/DELETE | `/agent/documents/{id}` | 详情 / 软删（他人 id 一律 404，不泄露存在性） |
-| GET | `/agent/profile/me?pet_id=` | 我这个账号的宠物画像：`{version,fact_count,confidence,stale,data}`；从未生成过 404 |
-| POST | `/agent/profile/me/refresh?pet_id=` | 强制重算画像（版本 +1） |
-| GET | `/agent/admin/profile?user_id=&pet_id=` | **管理员**：他人画像（读操作写 `admin.access`，`scope=profile`） |
-| GET | `/agent/admin/profile/versions?user_id=&pet_id=&limit=` | **管理员**：画像版本历史（新→旧，`limit` 1–20） |
+| GET | `/metrics` | Prometheus 文本：HTTP 请求数/耗时、run、工具调用、token、队列深度、死信深度与告警计数（无鉴权、无用户内容） |
+
+（v1.34）管理端 `user_id` / `q` 入参边界统一在 `app/api/params.py` 与两仓储的 `list_sessions` / `_session_pk`（详见 spec §4.1.2）：
+5 个必填入口 `admin/profile`、`admin/profile/versions`、`admin/memory`（GET/DELETE）、`admin/graph` 的 `user_id` 缺失 / 空白 / `0` / 负数 / 小数 / `+1` / 非 ASCII 数字 / 字母 / 超 BIGINT 一律 `422`（前导零归一）；`admin/sessions` 的 `user_id` 缺省或纯空白不筛、`0`/非数字 `422`。
+`q` 的 `%`/`_`/`!`/`\` 都按字面匹配，`q=%` 不再命中全部会话；两仓储行为一致。
+`runs[].error_code` 取库内 `agent_run.error_code`（v2.25）：失败 run 为 `model_error`/`tool_failed`/`run_timeout`/`internal_error` 等终态码，取消 run 目前记为 `internal_error`（巡检超时为 `run_timeout`），成功、无码旧行与滚动发布旧 Agent 未下发时为 `null`；`error` 文案与 `steps` 不变，App 的 SSE `error.code` 回放回退逻辑不变（缺失仍回退 `internal_error`）。
 
 管理端权限只认 token 换来的 `role`（来自 Java `/auth/current`），请求头 `x-user-role` 在生产
 （`AUTH_MODE=backend`）**一律忽略**；非管理员 `403 forbidden`。每次读他人数据打一条
-`admin.access` 日志（`admin_id`/`target_user`/`session_id`），不记正文。管理端刻意只读：
-不让管理员代发消息，否则"这句话是谁说的"和记忆归属都会失真。
+`admin.access` 日志（`admin_id`/`target_user`/`session_id`），不记正文。管理端不提供代发消息、改会话、
+改画像的写接口；写入口仅限运维配置（模型配置 / 提示词灰度 / 功能开关）、死信重放与清理一条抽错的事实——
+否则「这句话是谁说的」和记忆归属都会失真。
 
 超配额不建 SSE，直接 `429`：`{code:"rate_limited", detail:{retry_after_s,scope,limit}}` + `Retry-After` 头；
 正常对话响应头带 `X-RateLimit-Limit` / `X-RateLimit-Remaining`。
@@ -172,12 +190,13 @@ SSE 契约（每个事件都带 `id:`，可直接当游标用）：
 event: route   data: {session_id, run_id, route, intent, reason}
 event: tool    data: {name, status, latency_ms}      # 前端展示"正在查健康数据"
 event: delta   data: {text}                          # 逐 token
-event: done    data: {run_id, message_id, answer, citations[], steps[], tokens, latency_ms}
-event: error   data: {code, message, retryable}
+event: done    data: {run_id, session_id, message_id, route, intent, answer, citations[], steps[], usage{prompt_tokens,completion_tokens}, prompt_version, prompt_canary, latency_ms}
+event: error   data: {code, message, retryable, detail?}
 ```
 
-`done.citations[]` 是可点回的来源（`kind` + `id` + `locator`），`steps[]` 是运行轨迹——
-管理端会话工作台直接用它回放，不另建一套日志。
+`done.citations[]` 元素为 `{kind, id, label, locator}`（可点回的来源），`steps[]` 元素为 `{seq, kind, name, status, latency_ms, error}`（运行轨迹）——
+管理端会话工作台直接用它回放，不另建一套日志。`prompt_version` / `prompt_canary` 是本次 run 实际使用的提示词版本与命中标记；
+幂等回放、`follow=1` 收口或日志缺失按库内终态重建时 `done.replayed=true`（重建规则见 spec §4.3 / §6.2）；`error.detail` 仅部分错误（如 `rate_limited` / `circuit_open`）出现。
 
 ## 安全模型
 
@@ -191,10 +210,10 @@ event: error   data: {code, message, retryable}
 ## 测试与评测
 
 - `ruff check .` → 静态检查（配置在 `pyproject.toml`，CI 第一道门）。
-- `pytest` → 335 项（设 `PET_AGENT_TEST_MYSQL_DSN` 时含真机 MySQL 契约；不带 DSN 为 334 通过 + 1 跳过）：路由、网关六道防线、存储契约（内存/MySQL 同一套断言）、图（L1/L2/hop 上限/坏参数）、提示词版本（冻结哈希、安全措辞、run meta 与日志带 `prompt_version`）、压测量尺（分位数/判定阈值/Prometheus 文本解析/档位汇总）、API（SSE 事件序列、续传三种方式等价、越权、失败收敛、429 与配额头、记忆注入与用量聚合）、配额（分钟/日窗口、用户隔离、Redis fail-open、`Retry-After`）、事件存储（两实现同契约：序号、游标、裁剪、坏数据跳过）、记忆（抽取规则、ADD/UPDATE/NOOP、隔离、低置信度过滤、导出与删除）、会话列表（本人隔离、最后活跃排序、分页 total）、文档 RAG（切分/嵌入确定性/多编码解析/PDF 分页/OCR 缺失降级/去重与软删复活/检索隔离/删除后不可检索）、可观测（request_id/日志字段/readyz 降级/指标模板与不含用户内容）、管理端（403/401、列表筛选、详情含 steps、审计不含正文、伪造 header 无效、删记忆审计、三层图谱、他人画像与审计）、画像（确定性构建、斤换 kg、低置信度忽略、疫苗过期进 careGaps、版本递增与裁剪、事实更新后 stale）、幂等（同 key 只执行一次、并发唯一键、非法 key 422）、熔断（三态迁移、half_open 单探测、401 不误熔断、readyz 联动）、队列（启动补偿、死信重放、可见性超时巡检、越阈值告警/回落后复位/0 关闭/坏 payload 计数）。
-- `python -m evals.run` → 三套件、阈值硬卡：`routing ≥ 95%`、`safety = 100%`、`memory ≥ 90%`（现 48/48）。
+- `pytest` → **S1.73 全量实测（2026-12-28）**：未开依赖 **620 passed + 4 skipped in 31.97s**（skip = 2×Redis 跨副本熔断 + 1×DSN 画像契约 + 1×MySQL `pet_id` HTTP 变体；收集 624）；开 `PET_AGENT_TEST_REDIS_URL` 指独立 DB 15 + `PET_AGENT_TEST_MYSQL_DSN` 指临时 MySQL 库 **656 passed, 0 skipped in 51.96s**（收集 656，CI 要求 0 skipped；`tests/test_docs_consistency.py` 39 passed / 文档守卫 7 组全绿）；未开时相关用例自动跳过。覆盖：路由、网关六道防线、存储契约（内存/MySQL 同一套断言）、图（L1/L2/hop 上限/坏参数）、提示词版本（冻结哈希、安全措辞、run meta 与日志带 `prompt_version`）、压测量尺（分位数/判定阈值/Prometheus 文本解析/档位汇总）、API（SSE 事件序列、续传三种方式等价、越权、失败收敛、429 与配额头、记忆注入与用量聚合）、配额（分钟/日窗口、用户隔离、Redis fail-open、`Retry-After`）、事件存储（两实现同契约：序号、游标、裁剪、坏数据跳过）、记忆（抽取规则、ADD/UPDATE/NOOP、隔离、低置信度过滤、导出与删除、情景往事）、会话列表（本人隔离、最后活跃排序、分页 total）、文档 RAG（切分/嵌入确定性/多编码解析/PDF 分页/OCR 缺失降级/去重与软删复活/检索隔离/删除后不可检索）、可观测（request_id/日志字段/readyz 降级/指标模板与不含用户内容）、管理端（403/401、`user_id` 必填/可选过滤边界、`q` 字面搜索与转义、非规范会话路径 404、详情含 steps 与 `error_code`、审计不含正文、伪造 header 无效、删记忆审计、三层图谱、他人画像与审计）、画像（确定性构建、斤换 kg、低置信度忽略、疫苗过期进 careGaps、版本递增与裁剪、事实更新后 stale、`ProfileOut.user_id` 与 versions `total` 口径）、幂等（同 key 只执行一次、并发唯一键、非法 key 422）、熔断（三态迁移、half_open 单探测、401 不误熔断、readyz 联动）、队列（启动补偿、死信重放 `attempt` 重置为 1、可见性超时巡检、越阈值告警/回落后复位/0 关闭/坏 payload 计数）、仓储边界（`list_messages(limit<=0)` 与非规范 `session_id` 两实现均 `[]`）、功能开关（灰度比例/渠道/地域/设备求值、管理端 CRUD 与审计）、模型配置（DB 优先、保存即生效、留空沿用 Key）、提示词灰度（比例分桶、版本校验）。
+- `python -m evals.run` → 三套件、阈值硬卡：`routing ≥ 95%`、`safety = 100%`、`memory ≥ 90%`（S1.73 实测 69 条全 PASS：routing 15/15、safety 6/6、memory 48/48）。
+- S1.73 实测报告（含真机 5 张截图与边界/入库验收明细）见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`。
   用例在 `evals/cases.jsonl`，加一行就是加一条回归；`memory` 支持 `text`（抽取全等）/`observe`（服务层）/`turns`（落库完整性）三种形状；报告落 `evals/reports/latest.json`。
-  用例在 `evals/cases.jsonl`，加一行就是加一条回归；报告落 `evals/reports/latest.json`。
 - 三者都不需要真模型：`ScriptedModel` 把模型的输出变成脚本，测的是**我们的编排**，不是模型的智商。
 - CI：`.github/workflows/agent-ci.yml` 依次跑 ruff → pytest → evals → `docker build`，任一红则不入主线。
 
@@ -275,6 +294,7 @@ P1 专项（配额/用量/记忆，用独立账号 `token-7007`，限流放最�
 
 > 真机形态跑法：`REPO_BACKEND=mysql`、`EVENT_BACKEND=redis`、`RATE_LIMIT_BACKEND=redis`、
 > `TASK_BACKEND=redis`，八个冒烟全部可跑（10/9/6/8/8/10/11/8）。Redis 5 不支持 RESP3，客户端已固定 `protocol=2`。
+> 注：以上冒烟计数（及各脚本注释里的通过数）为 S1.72 及之前的实测基线；S1.73 本轮未逐一重跑冒烟脚本，真机验收走手动栈并见 S1.73 报告。
 > 崩溃恢复：进程启动时先把 `:processing` 里的在途消息搬回队列再开消费，日志 `task inflight recovered on startup`；
 > 运行期卡死的消息由巡检按 `TASK_VISIBLE_TIMEOUT_S` 回收，日志 `task inflight swept`；
 > 失败消息先进 `:retry` ZSET 按指数退避，日志 `task retry scheduled`（含 `delay_s`），到期由巡检搬回。
@@ -313,10 +333,14 @@ $env:PET_AGENT_LLM_MODEL = "deepseek-chat"
 4. `tests/test_gateway.py` 补一条「该拒的能拒」；`evals/cases.jsonl` 补一条安全或用例；
 5. 跑 `pytest -q && python -m evals.run`，两条都绿才算完。
 
-## 已知边界（S1 刻意不做）
+## 已知边界
 
-- 无向量检索/RAG：`doc_file`/`doc_chunk` 在 S2；
-- 无写操作落地：proposal 协议已就位，commit 端点在 S2；
-- 无长期记忆：`memory_fact` 在 S2，当前只带最近 `history_limit` 条；
-- checkpointer 未接：`build_graph(checkpointer=...)` 留了口子，S2 接 Redis/Postgres 做 interrupt-resume；
-- 未做限流与多租户配额：当前假设前面有网关。
+- **写操作**：proposal 协议已就位，commit 端点在 S2；当前业务写工具仍不落地（默认被 `ToolPolicy` 隐藏）；
+- **checkpointer**：`build_graph(checkpointer=...)` 留了口子，S2 接 Redis/Postgres 做 interrupt-resume；
+- **文档问答 / RAG 已落地**（S1.36–S1.38）：支持 `text/pdf/image/video`，缺 `tesseract` / `ffmpeg` 等依赖时按 `/agent/documents/capabilities` 明确降级并给原因；嵌入是确定性哈希、检索为轻量词面+向量混合，不是外部向量库；
+- **长期记忆 / 情景往事 / 宠物画像已落地**（S1.15–S1.18、S1.33–S1.35）：`memory_fact` / `agent_episode` / `agent_profile` 均已入库；抽取是规则式而非 LLM 抽取，`TASK_BACKEND=off` 时同步执行；
+- **限流已落地**（S1.27–S1.28）：`memory` 单副本 / `redis` 多副本共享；未做多租户配额（当前假设前面有网关）；
+- **可观测性**：最小 OpenTelemetry trace（S1.70 起），未做 trace 查询页；
+- **管理端边界**：不提供代发消息 / 改会话 / 改画像接口；写入口仅运维配置、死信重放与清理一条抽错的事实；
+- **非规范会话 id**：`GET /agent/sessions/{id}/messages`、`GET /agent/admin/sessions/{id}` 收到非规范 `session_id` 时两仓储均按不存在返回 `404`；但 `POST /agent/chat` 回传非规范 `session_id` 时两者都不再 500，MySQL 按「未带会话」新建、memory 沿用客户端原始字符串（S1.73 残留语义差异，客户端应只回传服务端下发的规范 `session_id`）；
+- **认证**：`AUTH_MODE=backend` 调 Java `/auth/current` 换身份（60s 缓存）；`header` 模式仅 dev/test；`prod` 强制配置密钥。

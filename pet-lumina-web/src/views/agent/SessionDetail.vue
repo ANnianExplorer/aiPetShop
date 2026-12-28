@@ -196,9 +196,18 @@ onMounted(load)
             <el-collapse v-else>
               <el-collapse-item v-for="(run, index) in detail.runs" :key="run.id" :name="run.id">
                 <template #title>
-                  <div class="flex items-center gap-3">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span class="text-sm font-bold">#{{ index + 1 }} {{ run.route }}</span>
                     <el-tag size="small" :type="statusType(run.status)">{{ run.status }}</el-tag>
+                    <el-tag
+                      v-if="run.error_code"
+                      data-testid="admin-run-error-code"
+                      size="small"
+                      type="danger"
+                      effect="plain"
+                    >
+                      错误码 {{ run.error_code }}
+                    </el-tag>
                     <span class="text-xs text-on-surface-variant">
                       {{ run.total_tokens }} tokens · {{ run.latency_ms }} ms
                     </span>

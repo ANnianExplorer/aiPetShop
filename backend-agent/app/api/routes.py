@@ -36,7 +36,7 @@ from ..runtime.follow import follow_events
 from ..storage.base import AgentRepository
 from ..tasks import TOPIC_DOC_INGEST, TOPICS
 from ..tasks.base import TaskQueueFull
-from .params import PetIdForm, PetIdQuery, echo_pet_id
+from .params import AdminFilterUserIdQuery, AdminUserIdQuery, PetIdForm, PetIdQuery, echo_pet_id
 from .schemas import (
     AdminDayUsage,
     AdminGraphOut,
@@ -525,7 +525,7 @@ async def refresh_my_profile(
 @router.get("/agent/admin/profile", response_model=ProfileOut)
 async def admin_profile(
     request: Request,
-    user_id: str = Query(min_length=1, max_length=32),
+    user_id: AdminUserIdQuery,
     pet_id: PetIdQuery = None,
 ) -> ProfileOut:
     """管理端：查看某个账号（某只宠物）的画像摘要。"""
@@ -541,7 +541,7 @@ async def admin_profile(
 @router.get("/agent/admin/profile/versions", response_model=ProfileListOut)
 async def admin_profile_versions(
     request: Request,
-    user_id: str = Query(min_length=1, max_length=32),
+    user_id: AdminUserIdQuery,
     pet_id: PetIdQuery = None,
     limit: int = Query(default=10, ge=1, le=20),
 ) -> ProfileListOut:
@@ -801,7 +801,7 @@ async def admin_sessions(
     request: Request,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
-    user_id: str | None = Query(default=None, max_length=32),
+    user_id: AdminFilterUserIdQuery = None,
     q: str | None = Query(default=None, max_length=64),
 ) -> AdminSessionList:
     """全部会话列表：运营/客服排查的第一入口。"""
@@ -882,6 +882,7 @@ async def admin_session_detail(session_id: str, request: Request) -> AdminSessio
                 total_tokens=r.total_tokens,
                 latency_ms=r.latency_ms,
                 error=r.error,
+                error_code=r.error_code,
                 steps=[
                     AdminStepOut(
                         seq=s.seq,
@@ -902,7 +903,7 @@ async def admin_session_detail(session_id: str, request: Request) -> AdminSessio
 @router.get("/agent/admin/memory", response_model=MemoryOut)
 async def admin_memory(
     request: Request,
-    user_id: str = Query(..., min_length=1, max_length=32),
+    user_id: AdminUserIdQuery,
     pet_id: PetIdQuery = None,
     limit: int = Query(default=20, ge=1, le=50),
 ) -> MemoryOut:
@@ -939,7 +940,7 @@ async def admin_memory(
 @router.delete("/agent/admin/memory")
 async def admin_delete_memory(
     request: Request,
-    user_id: str = Query(..., min_length=1, max_length=32),
+    user_id: AdminUserIdQuery,
     key: str = Query(..., min_length=1, max_length=64),
     pet_id: PetIdQuery = None,
 ) -> dict[str, Any]:
@@ -966,7 +967,7 @@ async def admin_delete_memory(
 @router.get("/agent/admin/graph", response_model=AdminGraphOut)
 async def admin_graph(
     request: Request,
-    user_id: str = Query(..., min_length=1, max_length=32),
+    user_id: AdminUserIdQuery,
     pet_id: PetIdQuery = None,
     sessions: int = Query(default=3, ge=1, le=10),
     runs_per_session: int = Query(default=3, ge=1, le=10),

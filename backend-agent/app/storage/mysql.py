@@ -48,6 +48,34 @@ _INSERT_SESSION = (
     "total_tokens,last_message_time) VALUES (%s,%s,%s,%s,%s,1,0,0,NOW())"
 )
 
+_BIGINT_MAX = 9223372036854775807
+_LIKE_ESCAPE = "!"
+
+
+def _session_pk(session_id: str) -> int | None:
+    """把路径/入参里的 session_id 解析成主键；非规范 ASCII 十进制正整数一律视为「查无此会话」。
+
+    与内存仓储对齐：内存以 `str(id)` 精确匹配字典键，`"abc"`、`"00123"`、`" 123 "`、负数、
+    超界在内存里都是未命中；MySQL 侧同样返回 None，由 HTTP 层映射成 404，而不是 `int()` 炸 500。
+    """
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    if not session_id.isascii() or not session_id.isdigit():
+        return None
+    number = int(session_id)
+    if number <= 0 or number > _BIGINT_MAX or str(number) != session_id:
+        return None
+    return number
+
+
+def _escape_like(value: str) -> str:
+    """转义 LIKE 字面子串：`!`→`!!`、`%`→`!%`、`_`→`!_`（配合 `ESCAPE '!'`，`\\` 保持字面）。"""
+    return (
+        value.replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2)
+        .replace("%", f"{_LIKE_ESCAPE}%")
+        .replace("_", f"{_LIKE_ESCAPE}_")
+    )
+
 
 class MySqlRepository:
     def __init__(self, dsn: str, *, pool_min: int = 1, pool_max: int = 5) -> None:
@@ -86,13 +114,16 @@ class MySqlRepository:
         title: str,
     ) -> Session:
         pool = await self._ensure_pool()
-        if session_id:
-            session = await self._fetch_session(pool, session_id)
+        # 客户端回传的 session_id 可能是脏值/历史格式：非规范十进制无法落 BIGINT 主键，
+        # 也无法按主键回查，统一按「未带会话」处理，避免 int() 抛错或撞唯一键后回查落空。
+        usable_sid = session_id if session_id and _session_pk(session_id) is not None else None
+        if usable_sid:
+            session = await self._fetch_session(pool, usable_sid)
             if session is not None:
                 self._assert_owner(session, user_id)
                 return session
 
-        sid = session_id or new_id()
+        sid = usable_sid or new_id()
         try:
             async with pool.acquire() as conn, conn.cursor() as cur:
                 await cur.execute(
@@ -118,6 +149,8 @@ class MySqlRepository:
         )
 
     async def get_session(self, session_id: str, user_id: str) -> Session | None:
+        if _session_pk(session_id) is None:
+            return None
         pool = await self._ensure_pool()
         session = await self._fetch_session(pool, session_id)
         if session is None or session.user_id != user_id:
@@ -164,23 +197,31 @@ class MySqlRepository:
     async def history(self, session_id: str, limit: int) -> list[dict[str, Any]]:
         if limit <= 0:
             return []
+        session_pk = _session_pk(session_id)
+        if session_pk is None:
+            return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT role,content FROM agent_message WHERE session_id=%s AND is_delete=0"
                 " AND role IN ('user','assistant') ORDER BY create_time DESC, id DESC LIMIT %s",
-                (int(session_id), limit),
+                (session_pk, limit),
             )
             rows = await cur.fetchall()
         return [{"role": role, "content": content} for role, content in reversed(rows)]
 
     async def list_messages(self, session_id: str, limit: int = 50) -> list[Message]:
+        if limit <= 0:
+            return []
+        session_pk = _session_pk(session_id)
+        if session_pk is None:
+            return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,run_id,role,content,citations,meta,create_time FROM agent_message"
                 " WHERE session_id=%s AND is_delete=0 ORDER BY create_time DESC, id DESC LIMIT %s",
-                (int(session_id), limit),
+                (session_pk, limit),
             )
             rows = await cur.fetchall()
         out: list[Message] = []
@@ -745,8 +786,12 @@ class MySqlRepository:
             where.append("user_id=%s")
             params.append(int(user_id))
         if query:
-            where.append("title LIKE %s")
-            params.append(f"%{query.strip()}%")
+            keyword = query.strip()
+            if keyword:
+                # 字面子串、忽略大小写（列 utf8mb4_unicode_ci）；`!` `%` `_` 用 `!` 转义，
+                # `\` 在显式 ESCAPE '!' 下不再是转义符，两端对特殊字符结果一致。
+                where.append("title LIKE %s ESCAPE '!'")
+                params.append(f"%{_escape_like(keyword)}%")
         clause = " AND ".join(where)
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
@@ -775,15 +820,20 @@ class MySqlRepository:
         return total, items
 
     async def get_session_any(self, session_id: str) -> Session | None:
+        if _session_pk(session_id) is None:
+            return None
         return await self._fetch_session(await self._ensure_pool(), session_id)
 
     async def list_runs(self, session_id: str) -> list[RunDetail]:
+        session_pk = _session_pk(session_id)
+        if session_pk is None:
+            return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
-                "SELECT id,intent,route,status,prompt_tokens,completion_tokens,latency_ms,error"
+                "SELECT id,intent,route,status,prompt_tokens,completion_tokens,latency_ms,error,error_code"
                 " FROM agent_run WHERE session_id=%s ORDER BY create_time ASC, id ASC",
-                (int(session_id),),
+                (session_pk,),
             )
             rows = await cur.fetchall()
             run_ids = [str(r[0]) for r in rows]
@@ -816,9 +866,10 @@ class MySqlRepository:
                 completion_tokens=int(completion or 0),
                 latency_ms=int(latency or 0),
                 error=error,
+                error_code=error_code,
                 steps=steps.get(str(rid), []),
             )
-            for rid, intent, route, status, prompt, completion, latency, error in rows
+            for rid, intent, route, status, prompt, completion, latency, error, error_code in rows
         ]
 
     async def usage_overview(self, since: str | None = None) -> UsageOverview:
@@ -1095,11 +1146,14 @@ class MySqlRepository:
 
     # ------------------------------------------------------------ 内部
     async def _fetch_session(self, pool: Any, session_id: str) -> Session | None:
+        session_pk = _session_pk(session_id)
+        if session_pk is None:
+            return None
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,user_id,pet_id,channel,title,create_time,message_count FROM agent_session"
                 " WHERE id=%s AND is_delete=0",
-                (int(session_id),),
+                (session_pk,),
             )
             row = await cur.fetchone()
         if row is None:

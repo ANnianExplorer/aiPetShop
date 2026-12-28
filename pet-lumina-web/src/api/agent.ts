@@ -137,6 +137,8 @@ export interface AdminRun {
   total_tokens: number
   latency_ms: number
   error: string | null
+  // S1.73：失败/取消终态的机器可读错误码；滚动发布时旧 Agent 可能不下发该字段，成功/历史 run 为 null
+  error_code?: string | null
   steps: AdminStep[]
 }
 
