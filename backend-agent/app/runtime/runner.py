@@ -238,14 +238,17 @@ class AgentRunner:
         error_code: str | None = None
         latency_ms: int | None = None
         span_stats: dict[str, int] = {}
+        # S1.74：本次新建的会话若最终没有落任何消息（幂等败者或途中失败），
+        # 在收尾时按「仅本人 + message_count==0」原子回收，避免留下空壳。
+        cleanup_session_id: str | None = None
 
         try:
-            # S1.69：不带 session_id 的幂等重试先查幂等键。命中就直接回放旧 run，
-            # 不再先 get_or_create_session——旧实现每次重试都会多建一个 0 消息空会话
-            # （`GET /agent/sessions` 里可见），日志里的 session_id 也指向它。
-            # 显式带 session_id 的请求仍走建会话后的复查（保留归属校验）。
+            # S1.69/S1.74：幂等重试先查幂等键（不论是否带 session_id）。命中就直接回放旧 run，
+            # 不再先建会话——旧实现每次重试都会多建一个 0 消息空会话。
+            # 原子落库 start_run_with_message 再兜住「并发 Precheck 都为空」的窗口：
+            # 败者不写消息、不增计数，回收本次新建的空会话后回放胜者 run。
             existing: Run | None = None
-            if cmd.client_message_id and cmd.session_id is None:
+            if cmd.client_message_id:
                 existing = await self._repo.find_run_by_idempotency(
                     caller.user_id, cmd.client_message_id
                 )
@@ -263,16 +266,21 @@ class AgentRunner:
                     yield event
                 return
 
-            session = await self._repo.get_or_create_session(
+            session, acquired_new = await self._repo.acquire_session(
                 cmd.session_id, caller.user_id, cmd.pet_id, cmd.channel, cmd.message[:24]
             )
-            # 幂等快路径：同一 key 已经跑过就直接回放，不建消息、不调模型、不重复计费。
+            if acquired_new:
+                cleanup_session_id = session.id
+            # 建会话后再查一次：覆盖「第一次 precheck 之后、建会话之前」对手已落库的窗口。
             # 按 user 维度查而不是 session：首次请求可能失败在会话建出来之前。
             if cmd.client_message_id:
                 existing = await self._repo.find_run_by_idempotency(
                     caller.user_id, cmd.client_message_id
                 )
                 if existing is not None:
+                    if acquired_new:
+                        await self._repo.discard_session_if_empty(session.id, caller.user_id)
+                        cleanup_session_id = None
                     log_event(
                         run_log,
                         logging.INFO,
@@ -295,37 +303,42 @@ class AgentRunner:
                 if memory_episodes_on
                 else []
             )
-            user_message = await self._repo.add_message(
-                Message(id="", session_id=session.id, role=Role.USER, content=cmd.message)
+            user_message = Message(
+                id="", session_id=session.id, role=Role.USER, content=cmd.message
             )
-            run = await self._repo.start_run(
-                Run(
-                    id="",
-                    session_id=session.id,
-                    user_id=caller.user_id,
-                    user_message_id=user_message.id,
-                    route=decision.route,
-                    intent=decision.intent,
-                    model=model.name,
-                    idempotency_key=cmd.client_message_id,
-                )
+            run = Run(
+                id="",
+                session_id=session.id,
+                user_id=caller.user_id,
+                user_message_id="",
+                route=decision.route,
+                intent=decision.intent,
+                model=model.name,
+                idempotency_key=cmd.client_message_id,
             )
-            if run.user_message_id and run.user_message_id != user_message.id:
-                # 并发撞唯一键：本次新建的 user_message 没被采用，回放已落库的那次运行
+            started_run = await self._repo.start_run_with_message(user_message, run)
+            if not started_run.created:
+                # 并发撞唯一键：用户消息与计数已随事务回滚，回收本次新建的空会话后回放胜者。
+                if acquired_new:
+                    await self._repo.discard_session_if_empty(session.id, caller.user_id)
+                    cleanup_session_id = None
                 log_event(
                     run_log,
                     logging.INFO,
                     "run replayed",
-                    session_id=session.id,
-                    run_id=run.id,
+                    session_id=started_run.run.session_id,
+                    run_id=started_run.run.id,
                     idempotency_key=cmd.client_message_id,
                     reason="unique_key_race",
                 )
                 ctx.replay_only = True
                 # 竞态败者回放胜者 run 的 session：败者刚建的会话里没有它的消息。
-                async for event in self._replay(run.session_id, run):
+                async for event in self._replay(started_run.run.session_id, started_run.run):
                     yield event
                 return
+            run = started_run.run
+            user_message = started_run.user_message or user_message
+            cleanup_session_id = None
             run_id = run.id
             ctx.run_id = run_id
             self._gateway.reset_run(run_id)
@@ -565,6 +578,11 @@ class AgentRunner:
                 Event(EventType.ERROR, {"code": "internal_error", "message": "服务内部错误", "retryable": False}),
             )
         finally:
+            if cleanup_session_id is not None:
+                with contextlib.suppress(Exception):
+                    await self._repo.discard_session_if_empty(
+                        cleanup_session_id, caller.user_id
+                    )
             if run_id is not None and not terminal:
                 # 客户端断开 / 任务被取消：run 不能永远停在 running。
                 # S1.70：写 error_code=internal_error，事件过期后回放为可重试的 error 而非 done。

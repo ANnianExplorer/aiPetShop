@@ -310,6 +310,20 @@ class Run:
 
 
 @dataclass(frozen=True)
+class RunStart:
+    """S1.74：一次运行与首条用户消息的原子落库结果。
+
+    `created=False` 表示幂等键命中，`run` 是已存在的运行，`user_message` 恒为 None；
+    此时不得再写任何消息或递增 `message_count`。`created=True` 时 `user_message`
+    就是本次写进库的那条消息，调用方必须使用它（id / create_time 以库为准）。
+    """
+
+    run: Run
+    user_message: Message | None = None
+    created: bool = True
+
+
+@dataclass(frozen=True)
 class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0

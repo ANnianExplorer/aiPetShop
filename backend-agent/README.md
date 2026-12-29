@@ -43,7 +43,7 @@ App / 管理端 ──SSE──>  api/          传输层：鉴权、请求校�
 | `app/memory/` | `extract`/`ops`/`service` | 事实抽取（规则）、ADD/UPDATE/NOOP 算子、写入与召回 |
 | `app/tasks/` | `base`/`inprocess`/`redis`/`consumers`/`worker` | 旁路任务队列：记忆抽取与审计出请求路径；队列满退回同步 |
 | `app/rag/` | `models`/`chunker`/`embedder`/`ocr`/`media`/`parsers`/`service` | 文档问答：解析→切分→嵌入→检索；缺 `tesseract`/`ffmpeg` 时明确降级并给原因 |
-| `tests/` | 契约级单测 | S1.73 全量实测（2026-12-28）：620 passed + 4 skipped（未开 DSN/Redis，31.97s）/ 656 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库，51.96s）；含真机契约，不依赖网络/密钥 |
+| `tests/` | 契约级单测 | S1.74 全量实测（2026-12-29）：629 passed + 4 skipped（未开 DSN/Redis，33.50s）/ 670 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库，55.50s）；含真机契约，不依赖网络/密钥 |
 | `evals/` | 评测用例 + 阈值 runner | 69 条用例（routing 15 / safety 6 / memory 48），不过阈值就退出码非 0 |
 
 ## 快速开始
@@ -61,7 +61,7 @@ copy .env.example .env          # 填 PET_AGENT_LLM_API_KEY
 ```bash
 curl http://localhost:8099/healthz    # 进程活着
 curl http://localhost:8099/readyz     # 能接流量（存储+模型都 ok 才是 200）
-.venv\Scripts\python -m pytest        # 全量：S1.73 实测 620 passed + 4 skipped（未开 DSN/Redis，31.97s）；开 Redis DB 15 + 临时 MySQL 库 656 passed, 0 skipped in 51.96s
+.venv\Scripts\python -m pytest        # 全量：S1.74 实测 629 passed + 4 skipped（未开 DSN/Redis，33.50s）；开 Redis DB 15 + 临时 MySQL 库 670 passed, 0 skipped in 55.50s
 .venv\Scripts\python -m evals.run     # routing/safety/memory 三套件，硬阈值
 .venv\Scripts\ruff.exe check .        # 静态检查
 ```
@@ -210,9 +210,9 @@ event: error   data: {code, message, retryable, detail?}
 ## 测试与评测
 
 - `ruff check .` → 静态检查（配置在 `pyproject.toml`，CI 第一道门）。
-- `pytest` → **S1.73 全量实测（2026-12-28）**：未开依赖 **620 passed + 4 skipped in 31.97s**（skip = 2×Redis 跨副本熔断 + 1×DSN 画像契约 + 1×MySQL `pet_id` HTTP 变体；收集 624）；开 `PET_AGENT_TEST_REDIS_URL` 指独立 DB 15 + `PET_AGENT_TEST_MYSQL_DSN` 指临时 MySQL 库 **656 passed, 0 skipped in 51.96s**（收集 656，CI 要求 0 skipped；`tests/test_docs_consistency.py` 39 passed / 文档守卫 7 组全绿）；未开时相关用例自动跳过。覆盖：路由、网关六道防线、存储契约（内存/MySQL 同一套断言）、图（L1/L2/hop 上限/坏参数）、提示词版本（冻结哈希、安全措辞、run meta 与日志带 `prompt_version`）、压测量尺（分位数/判定阈值/Prometheus 文本解析/档位汇总）、API（SSE 事件序列、续传三种方式等价、越权、失败收敛、429 与配额头、记忆注入与用量聚合）、配额（分钟/日窗口、用户隔离、Redis fail-open、`Retry-After`）、事件存储（两实现同契约：序号、游标、裁剪、坏数据跳过）、记忆（抽取规则、ADD/UPDATE/NOOP、隔离、低置信度过滤、导出与删除、情景往事）、会话列表（本人隔离、最后活跃排序、分页 total）、文档 RAG（切分/嵌入确定性/多编码解析/PDF 分页/OCR 缺失降级/去重与软删复活/检索隔离/删除后不可检索）、可观测（request_id/日志字段/readyz 降级/指标模板与不含用户内容）、管理端（403/401、`user_id` 必填/可选过滤边界、`q` 字面搜索与转义、非规范会话路径 404、详情含 steps 与 `error_code`、审计不含正文、伪造 header 无效、删记忆审计、三层图谱、他人画像与审计）、画像（确定性构建、斤换 kg、低置信度忽略、疫苗过期进 careGaps、版本递增与裁剪、事实更新后 stale、`ProfileOut.user_id` 与 versions `total` 口径）、幂等（同 key 只执行一次、并发唯一键、非法 key 422）、熔断（三态迁移、half_open 单探测、401 不误熔断、readyz 联动）、队列（启动补偿、死信重放 `attempt` 重置为 1、可见性超时巡检、越阈值告警/回落后复位/0 关闭/坏 payload 计数）、仓储边界（`list_messages(limit<=0)` 与非规范 `session_id` 两实现均 `[]`）、功能开关（灰度比例/渠道/地域/设备求值、管理端 CRUD 与审计）、模型配置（DB 优先、保存即生效、留空沿用 Key）、提示词灰度（比例分桶、版本校验）。
-- `python -m evals.run` → 三套件、阈值硬卡：`routing ≥ 95%`、`safety = 100%`、`memory ≥ 90%`（S1.73 实测 69 条全 PASS：routing 15/15、safety 6/6、memory 48/48）。
-- S1.73 实测报告（含真机 5 张截图与边界/入库验收明细）见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`。
+- `pytest` → **S1.74 全量实测（2026-12-29）**：未开依赖 **629 passed + 4 skipped in 33.50s**（skip = 2×Redis 跨副本熔断 + 1×DSN 画像契约 + 1×MySQL `pet_id` HTTP 变体；收集 633）；开 `PET_AGENT_TEST_REDIS_URL` 指独立 DB 15 + `PET_AGENT_TEST_MYSQL_DSN` 指临时 MySQL 库 **670 passed, 0 skipped in 55.50s**（收集 670，CI 要求 0 skipped；`tests/test_docs_consistency.py` 39 passed / 文档守卫 7 组全绿）；未开时相关用例自动跳过。覆盖：路由、网关六道防线、存储契约（内存/MySQL 同一套断言）、图（L1/L2/hop 上限/坏参数）、提示词版本（冻结哈希、安全措辞、run meta 与日志带 `prompt_version`）、压测量尺（分位数/判定阈值/Prometheus 文本解析/档位汇总）、API（SSE 事件序列、续传三种方式等价、越权、失败收敛、429 与配额头、记忆注入与用量聚合）、配额（分钟/日窗口、用户隔离、Redis fail-open、`Retry-After`）、事件存储（两实现同契约：序号、游标、裁剪、坏数据跳过）、记忆（抽取规则、ADD/UPDATE/NOOP、隔离、低置信度过滤、导出与删除、情景往事）、会话列表（本人隔离、最后活跃排序、分页 total）、文档 RAG（切分/嵌入确定性/多编码解析/PDF 分页/OCR 缺失降级/去重与软删复活/检索隔离/删除后不可检索）、可观测（request_id/日志字段/readyz 降级/指标模板与不含用户内容）、管理端（403/401、`user_id` 必填/可选过滤边界、`q` 字面搜索与转义、非规范会话路径 404、详情含 steps 与 `error_code`、审计不含正文、伪造 header 无效、删记忆审计、三层图谱、他人画像与审计）、画像（确定性构建、斤换 kg、低置信度忽略、疫苗过期进 careGaps、版本递增与裁剪、事实更新后 stale、`ProfileOut.user_id` 与 versions `total` 口径）、幂等（同 key 只执行一次、并发唯一键、非法 key 422）、幂等首请求原子性（同键并发只落 1 run/1 user message、唯一键败者回滚不写消息/计数、显式会话重试先回放、失败/败者回收新建 0 消息空会话、非规范 `session_id` 两端统一规范新建）、熔断（三态迁移、half_open 单探测、401 不误熔断、readyz 联动）、队列（启动补偿、死信重放 `attempt` 重置为 1、可见性超时巡检、越阈值告警/回落后复位/0 关闭/坏 payload 计数）、仓储边界（`list_messages(limit<=0)` 与非规范 `session_id` 两实现均 `[]`）、功能开关（灰度比例/渠道/地域/设备求值、管理端 CRUD 与审计）、模型配置（DB 优先、保存即生效、留空沿用 Key）、提示词灰度（比例分桶、版本校验）。
+- `python -m evals.run` → 三套件、阈值硬卡：`routing ≥ 95%`、`safety = 100%`、`memory ≥ 90%`（S1.73 实测 69 条全 PASS：routing 15/15、safety 6/6、memory 48/48；S1.74 未改未复跑）。
+- S1.74 实测报告（幂等并发原子性、显式会话重试先回放、失败回收空会话、非规范 `session_id` 两端统一）见 `docs/reports/2026-12-29-s1.74-idempotency.md`；上一轮 S1.73 报告（含真机 5 张截图与边界/入库验收明细）见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`。
   用例在 `evals/cases.jsonl`，加一行就是加一条回归；`memory` 支持 `text`（抽取全等）/`observe`（服务层）/`turns`（落库完整性）三种形状；报告落 `evals/reports/latest.json`。
 - 三者都不需要真模型：`ScriptedModel` 把模型的输出变成脚本，测的是**我们的编排**，不是模型的智商。
 - CI：`.github/workflows/agent-ci.yml` 依次跑 ruff → pytest → evals → `docker build`，任一红则不入主线。
@@ -294,7 +294,7 @@ P1 专项（配额/用量/记忆，用独立账号 `token-7007`，限流放最�
 
 > 真机形态跑法：`REPO_BACKEND=mysql`、`EVENT_BACKEND=redis`、`RATE_LIMIT_BACKEND=redis`、
 > `TASK_BACKEND=redis`，八个冒烟全部可跑（10/9/6/8/8/10/11/8）。Redis 5 不支持 RESP3，客户端已固定 `protocol=2`。
-> 注：以上冒烟计数（及各脚本注释里的通过数）为 S1.72 及之前的实测基线；S1.73 本轮未逐一重跑冒烟脚本，真机验收走手动栈并见 S1.73 报告。
+> 注：以上冒烟计数（及各脚本注释里的通过数）为 S1.72 及之前的实测基线；S1.73 未逐一重跑冒烟脚本，真机验收走手动栈并见 S1.73 报告；S1.74 未改未重跑冒烟脚本与真机验收（无 UI 改动）。
 > 崩溃恢复：进程启动时先把 `:processing` 里的在途消息搬回队列再开消费，日志 `task inflight recovered on startup`；
 > 运行期卡死的消息由巡检按 `TASK_VISIBLE_TIMEOUT_S` 回收，日志 `task inflight swept`；
 > 失败消息先进 `:retry` ZSET 按指数退避，日志 `task retry scheduled`（含 `delay_s`），到期由巡检搬回。
@@ -342,5 +342,5 @@ $env:PET_AGENT_LLM_MODEL = "deepseek-chat"
 - **限流已落地**（S1.27–S1.28）：`memory` 单副本 / `redis` 多副本共享；未做多租户配额（当前假设前面有网关）；
 - **可观测性**：最小 OpenTelemetry trace（S1.70 起），未做 trace 查询页；
 - **管理端边界**：不提供代发消息 / 改会话 / 改画像接口；写入口仅运维配置、死信重放与清理一条抽错的事实；
-- **非规范会话 id**：`GET /agent/sessions/{id}/messages`、`GET /agent/admin/sessions/{id}` 收到非规范 `session_id` 时两仓储均按不存在返回 `404`；但 `POST /agent/chat` 回传非规范 `session_id` 时两者都不再 500，MySQL 按「未带会话」新建、memory 沿用客户端原始字符串（S1.73 残留语义差异，客户端应只回传服务端下发的规范 `session_id`）；
+- **非规范会话 id**：`GET /agent/sessions/{id}/messages`、`GET /agent/admin/sessions/{id}` 收到非规范 `session_id` 时两仓储均按不存在返回 `404`；`POST /agent/chat` 回传非规范 `session_id` 时两端统一视为「未带会话」、按 `new_id()` 新建规范数字 id 会话（S1.74；规范但不存在则按该 id 新建，显式他人规范会话仍 403；客户端应只回传服务端下发的规范 `session_id`）；
 - **认证**：`AUTH_MODE=backend` 调 Java `/auth/current` 换身份（60s 缓存）；`header` 模式仅 dev/test；`prod` 强制配置密钥。

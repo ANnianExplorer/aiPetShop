@@ -6,6 +6,7 @@ MySQL 用例默认跳过；设置 `PET_AGENT_TEST_MYSQL_DSN`（例如
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from app.domain.models import (
     Role,
     Route,
     Run,
+    RunStart,
     RunStatus,
     Step,
     StepKind,
@@ -879,3 +881,204 @@ async def test_list_runs_exposes_error_code_for_terminal_states(repo: AgentRepos
         assert reloaded[succeeded.id].error_code is None
         assert reloaded[failed.id].error_code == "model_error"
         assert reloaded[cancelled.id].error_code == "run_timeout"
+
+
+async def test_acquire_session_reports_created_and_rejects_noncanonical(
+    repo: AgentRepository,
+) -> None:
+    """S1.74：只有本次新建才返回 created=True；非规范 id 按「未指定」新建数字会话。"""
+    user_id = _unique_id(80)
+    session, created = await repo.acquire_session(None, user_id, None, "app", "首次")
+    assert created is True
+    assert session.id.isascii() and session.id.isdigit()
+
+    same, created_again = await repo.acquire_session(
+        session.id, user_id, None, "app", "忽略"
+    )
+    assert created_again is False
+    assert same.id == session.id
+
+    # 00123 不是规范主键：不能复用/误查已有会话，更不能把它当主键直接插入。
+    legacy, legacy_created = await repo.acquire_session(
+        "00123", user_id, None, "app", "旧格式"
+    )
+    assert legacy_created is True
+    assert legacy.id != "00123"
+    assert legacy.id != session.id
+    assert legacy.id.isascii() and legacy.id.isdigit()
+    assert await repo.get_session("00123", user_id) is None
+
+    with pytest.raises(Forbidden):
+        await repo.acquire_session(session.id, _unique_id(81), None, "app", "冒名")
+
+
+async def test_discard_session_if_empty_respects_owner_and_messages(
+    repo: AgentRepository,
+) -> None:
+    user_id = _unique_id(82)
+    empty, _ = await repo.acquire_session(None, user_id, None, "app", "空会话")
+
+    # 别人的会话不能删，也不能因为传错 user_id 产生任何副作用。
+    assert await repo.discard_session_if_empty(empty.id, _unique_id(83)) is False
+    assert await repo.get_session(empty.id, user_id) is not None
+
+    assert await repo.discard_session_if_empty("00123", user_id) is False
+    assert await repo.discard_session_if_empty(empty.id, user_id) is True
+    assert await repo.get_session(empty.id, user_id) is None
+    assert await repo.discard_session_if_empty(empty.id, user_id) is False
+
+    non_empty, _ = await repo.acquire_session(None, user_id, None, "app", "已有消息")
+    await repo.add_message(
+        Message(id="", session_id=non_empty.id, role=Role.USER, content="别删我")
+    )
+    assert await repo.discard_session_if_empty(non_empty.id, user_id) is False
+    kept = await repo.get_session(non_empty.id, user_id)
+    assert kept is not None and kept.message_count == 1
+
+
+async def test_start_run_with_message_is_atomic_under_idempotency(
+    repo: AgentRepository,
+) -> None:
+    """S1.74：首条用户消息、会话计数、run 与幂等键同一个事务；败者不增消息。"""
+    user_id = _unique_id(84)
+    key = f"idem-{user_id}"
+    session_obj, _ = await repo.acquire_session(None, user_id, None, "app", "原子落库")
+    sid = session_obj.id
+
+    def make_msg(text: str, session_id: str) -> Message:
+        return Message(id="", session_id=session_id, role=Role.USER, content=text)
+
+    def make_run(session_id: str) -> Run:
+        return Run(
+            id="",
+            session_id=session_id,
+            user_id=user_id,
+            user_message_id="",
+            route=Route.L1,
+            intent=Intent.CHAT,
+            model="scripted",
+            idempotency_key=key,
+        )
+
+    first = await repo.start_run_with_message(make_msg("只应出现一次", sid), make_run(sid))
+    assert first.created is True
+    assert first.user_message is not None
+    assert first.user_message.id
+    assert first.run.user_message_id == first.user_message.id
+    assert first.run.id
+
+    messages = await repo.list_messages(sid)
+    assert [(m.role, m.content) for m in messages] == [(Role.USER, "只应出现一次")]
+    session = await repo.get_session(sid, user_id)
+    assert session is not None and session.message_count == 1
+    assert await repo.find_run_by_idempotency(user_id, key) is not None
+    assert await repo.find_run_by_idempotency(user_id, key) == first.run
+    assert await repo.history(sid, 10) == [{"role": "user", "content": "只应出现一次"}]
+
+    # 同会话重复：返回旧 run，不写第二条用户消息、不重复计数。
+    second = await repo.start_run_with_message(make_msg("重复消息", sid), make_run(sid))
+    assert second.created is False
+    assert second.user_message is None
+    assert second.run.id == first.run.id
+    assert [m.content for m in await repo.list_messages(sid)] == ["只应出现一次"]
+    session = await repo.get_session(sid, user_id)
+    assert session is not None and session.message_count == 1
+    assert len(await repo.list_runs(sid)) == 1
+
+    # 换了新会话但同一个幂等键：败者的会话保持 0 消息、0 run，可回收。
+    session_obj2, _ = await repo.acquire_session(None, user_id, None, "app", "败者会话")
+    sid2 = session_obj2.id
+    third = await repo.start_run_with_message(make_msg("第三人", sid2), make_run(sid2))
+    assert third.created is False
+    assert third.run.id == first.run.id
+    assert await repo.list_messages(sid2) == []
+    assert await repo.list_runs(sid2) == []
+    loser = await repo.get_session(sid2, user_id)
+    assert loser is not None and loser.message_count == 0
+    assert await repo.discard_session_if_empty(sid2, user_id) is True
+
+
+async def test_start_run_with_message_concurrent_same_session_one_winner(
+    repo: AgentRepository,
+) -> None:
+    """并发同 key 同会话：唯一键兜底，只落一条用户消息、一个 run、计数 +1。"""
+    user_id = _unique_id(85)
+    key = f"race-same-{user_id}"
+    session_obj, _ = await repo.acquire_session(None, user_id, None, "app", "并发同会话")
+    sid = session_obj.id
+
+    async def attempt(text: str) -> RunStart:
+        return await repo.start_run_with_message(
+            Message(id="", session_id=sid, role=Role.USER, content=text),
+            Run(
+                id="",
+                session_id=sid,
+                user_id=user_id,
+                user_message_id="",
+                route=Route.L1,
+                intent=Intent.CHAT,
+                model="scripted",
+                idempotency_key=key,
+            ),
+        )
+
+    results = await asyncio.gather(attempt("并发甲"), attempt("并发乙"))
+    winners = [r for r in results if r.created]
+    losers = [r for r in results if not r.created]
+    assert len(winners) == 1 and len(losers) == 1
+    assert losers[0].user_message is None
+    assert winners[0].run.id == losers[0].run.id
+
+    messages = await repo.list_messages(sid)
+    assert len(messages) == 1
+    assert messages[0].content in {"并发甲", "并发乙"}
+    session = await repo.get_session(sid, user_id)
+    assert session is not None and session.message_count == 1
+    assert len(await repo.list_runs(sid)) == 1
+
+
+async def test_start_run_with_message_concurrent_cross_session_rolls_back_loser(
+    repo: AgentRepository,
+) -> None:
+    """并发同 key 跨会话：败者事务整体回滚，自己的会话不留消息/计数/run。"""
+    user_id = _unique_id(86)
+    key = f"race-cross-{user_id}"
+    session_a, _ = await repo.acquire_session(None, user_id, None, "app", "并发 A")
+    session_b, _ = await repo.acquire_session(None, user_id, None, "app", "并发 B")
+    sid_a, sid_b = session_a.id, session_b.id
+
+    async def attempt(session_id: str, text: str) -> RunStart:
+        return await repo.start_run_with_message(
+            Message(id="", session_id=session_id, role=Role.USER, content=text),
+            Run(
+                id="",
+                session_id=session_id,
+                user_id=user_id,
+                user_message_id="",
+                route=Route.L1,
+                intent=Intent.CHAT,
+                model="scripted",
+                idempotency_key=key,
+            ),
+        )
+
+    results = await asyncio.gather(attempt(sid_a, "甲会话"), attempt(sid_b, "乙会话"))
+    winners = [r for r in results if r.created]
+    losers = [r for r in results if not r.created]
+    assert len(winners) == 1 and len(losers) == 1
+
+    winner_session = winners[0].run.session_id
+    loser_session = sid_b if winner_session == sid_a else sid_a
+    assert winner_session in {sid_a, sid_b}
+
+    winner_msgs = await repo.list_messages(winner_session)
+    assert len(winner_msgs) == 1
+    assert len(await repo.list_runs(winner_session)) == 1
+    winner_obj = await repo.get_session(winner_session, user_id)
+    assert winner_obj is not None and winner_obj.message_count == 1
+
+    assert await repo.list_messages(loser_session) == []
+    assert await repo.list_runs(loser_session) == []
+    loser_obj = await repo.get_session(loser_session, user_id)
+    assert loser_obj is not None and loser_obj.message_count == 0
+    assert await repo.discard_session_if_empty(loser_session, user_id) is True

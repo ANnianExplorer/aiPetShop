@@ -31,6 +31,7 @@ from ..domain.models import (
     Route,
     Run,
     RunDetail,
+    RunStart,
     RunStatus,
     Session,
     SessionSummary,
@@ -42,13 +43,13 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
+from .base import canonical_session_id
 
 _INSERT_SESSION = (
     "INSERT INTO agent_session (id,user_id,pet_id,title,channel,status,message_count,"
     "total_tokens,last_message_time) VALUES (%s,%s,%s,%s,%s,1,0,0,NOW())"
 )
 
-_BIGINT_MAX = 9223372036854775807
 _LIKE_ESCAPE = "!"
 
 
@@ -58,14 +59,8 @@ def _session_pk(session_id: str) -> int | None:
     与内存仓储对齐：内存以 `str(id)` 精确匹配字典键，`"abc"`、`"00123"`、`" 123 "`、负数、
     超界在内存里都是未命中；MySQL 侧同样返回 None，由 HTTP 层映射成 404，而不是 `int()` 炸 500。
     """
-    if not isinstance(session_id, str) or not session_id:
-        return None
-    if not session_id.isascii() or not session_id.isdigit():
-        return None
-    number = int(session_id)
-    if number <= 0 or number > _BIGINT_MAX or str(number) != session_id:
-        return None
-    return number
+    canonical = canonical_session_id(session_id)
+    return int(canonical) if canonical is not None else None
 
 
 def _escape_like(value: str) -> str:
@@ -113,15 +108,28 @@ class MySqlRepository:
         channel: str,
         title: str,
     ) -> Session:
+        session, _created = await self.acquire_session(
+            session_id, user_id, pet_id, channel, title
+        )
+        return session
+
+    async def acquire_session(
+        self,
+        session_id: str | None,
+        user_id: str,
+        pet_id: str | None,
+        channel: str,
+        title: str,
+    ) -> tuple[Session, bool]:
         pool = await self._ensure_pool()
         # 客户端回传的 session_id 可能是脏值/历史格式：非规范十进制无法落 BIGINT 主键，
         # 也无法按主键回查，统一按「未带会话」处理，避免 int() 抛错或撞唯一键后回查落空。
-        usable_sid = session_id if session_id and _session_pk(session_id) is not None else None
+        usable_sid = canonical_session_id(session_id)
         if usable_sid:
             session = await self._fetch_session(pool, usable_sid)
             if session is not None:
                 self._assert_owner(session, user_id)
-                return session
+                return session, False
 
         sid = usable_sid or new_id()
         try:
@@ -137,16 +145,42 @@ class MySqlRepository:
             if existing is None:
                 raise
             self._assert_owner(existing, user_id)
-            return existing
+            return existing, False
 
-        return Session(
-            id=sid,
-            user_id=user_id,
-            channel=channel,
-            pet_id=pet_id,
-            title=title[:64],
-            create_time=_now(),
+        return (
+            Session(
+                id=sid,
+                user_id=user_id,
+                channel=channel,
+                pet_id=pet_id,
+                title=title[:64],
+                create_time=_now(),
+            ),
+            True,
         )
+
+    async def discard_session_if_empty(self, session_id: str, user_id: str) -> bool:
+        session_pk = _session_pk(session_id)
+        if session_pk is None:
+            return False
+        pool = await self._ensure_pool()
+        async with pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    # 与 start_run_with_message 的首条 UPDATE 争同一行锁：
+                    # 有消息写入则 message_count>0，DELETE 影响 0 行；空会话才删得掉。
+                    await cur.execute(
+                        "DELETE FROM agent_session WHERE id=%s AND user_id=%s"
+                        " AND message_count=0",
+                        (session_pk, int(user_id)),
+                    )
+                    deleted = cur.rowcount
+                await conn.commit()
+            except Exception:
+                await conn.rollback()
+                raise
+        return deleted > 0
 
     async def get_session(self, session_id: str, user_id: str) -> Session | None:
         if _session_pk(session_id) is None:
@@ -272,6 +306,85 @@ class MySqlRepository:
                     raise
                 return existing
         return run
+
+    async def start_run_with_message(
+        self, user_message: Message, run: Run
+    ) -> RunStart:
+        """同一事务：锁会话行 → 写用户消息 + 计数 → 插 run → 提交。
+
+        幂等键撞唯一键时整个事务回滚（用户消息与 message_count 一并撤销），
+        再回查已有 run 返回 `created=False`，不写第二条用户消息。
+        """
+        if not user_message.id:
+            user_message.id = new_id()
+        user_message.create_time = user_message.create_time or _now()
+        run.user_message_id = user_message.id
+        if not run.id:
+            run.id = new_id()
+        pool = await self._ensure_pool()
+        async with pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "UPDATE agent_session SET message_count=message_count+1,"
+                        " last_message_time=NOW() WHERE id=%s AND user_id=%s",
+                        (int(user_message.session_id), int(run.user_id) if run.user_id else 0),
+                    )
+                    if cur.rowcount == 0:
+                        raise NotFound("会话不存在或不属于当前用户")
+                    await cur.execute(
+                        "INSERT INTO agent_message (id,session_id,run_id,role,content,"
+                        "content_type,citations,meta) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (
+                            int(user_message.id),
+                            int(user_message.session_id),
+                            None,
+                            user_message.role.value,
+                            user_message.content,
+                            "markdown",
+                            json.dumps(
+                                [c.to_dict() for c in user_message.citations],
+                                ensure_ascii=False,
+                            )
+                            if user_message.citations
+                            else None,
+                            json.dumps(user_message.meta, ensure_ascii=False)
+                            if user_message.meta
+                            else None,
+                        ),
+                    )
+                    await cur.execute(
+                        "INSERT INTO agent_run"
+                        " (id,session_id,user_id,user_message_id,intent,route,status,model,"
+                        " idempotency_key)"
+                        " VALUES (%s,%s,%s,%s,%s,%s,'running',%s,%s)",
+                        (
+                            int(run.id),
+                            int(run.session_id),
+                            int(run.user_id) if run.user_id else 0,
+                            int(run.user_message_id) if run.user_message_id else None,
+                            run.intent.value,
+                            run.route.value,
+                            run.model,
+                            run.idempotency_key,
+                        ),
+                    )
+                await conn.commit()
+            except pymysql.err.IntegrityError:
+                # 并发重复提交：唯一键 (user_id, idempotency_key) 拦下；先回滚本事务，
+                # 再回查赢家的 run（用新连接，避免拿着旧快照/行锁）。
+                await conn.rollback()
+                existing = await self.find_run_by_idempotency(
+                    run.user_id, run.idempotency_key or ""
+                )
+                if existing is None:
+                    raise
+                return RunStart(run=existing, user_message=None, created=False)
+            except Exception:
+                await conn.rollback()
+                raise
+        return RunStart(run=run, user_message=user_message, created=True)
 
     async def find_run_by_idempotency(self, user_id: str, idempotency_key: str) -> Run | None:
         if not idempotency_key or not user_id:

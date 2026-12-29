@@ -18,6 +18,7 @@ from ..domain.models import (
     ProfileSnapshot,
     Run,
     RunDetail,
+    RunStart,
     RunStatus,
     Session,
     SessionSummary,
@@ -27,6 +28,25 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
+
+MAX_SESSION_ID = 9223372036854775807  # 与 MySQL BIGINT 主键上限一致
+
+
+def canonical_session_id(session_id: str | None) -> str | None:
+    """返回规范会话 id（ASCII 正十进制、无前导零、≤ BIGINT），否则 None。
+
+    S1.74 起 memory 与 MySQL 共用这一个判定：`/agent/chat` 传入的非规范
+    `session_id` 两端都按「未指定」处理（新建随机数字会话），读路径与路径参数
+    则一律按「查无此会话」处理。
+    """
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    if not session_id.isascii() or not session_id.isdigit():
+        return None
+    number = int(session_id)
+    if number <= 0 or number > MAX_SESSION_ID or str(number) != session_id:
+        return None
+    return str(number)
 
 
 class AgentRepository(Protocol):
@@ -39,11 +59,46 @@ class AgentRepository(Protocol):
         title: str,
     ) -> Session: ...
 
+    async def acquire_session(
+        self,
+        session_id: str | None,
+        user_id: str,
+        pet_id: str | None,
+        channel: str,
+        title: str,
+    ) -> tuple[Session, bool]:
+        """`get_or_create_session` 的同义入口，额外返回「本次是否新建了会话」。
+
+        `/agent/chat` 的幂等败者可能在原子落库前刚建出一个空会话；只有本次新建的
+        空会话才允许由 `discard_session_if_empty` 回收，避免误删已有对话。
+        """
+        ...
+
+    async def discard_session_if_empty(self, session_id: str, user_id: str) -> bool:
+        """删除本人且 `message_count==0` 的空会话；返回是否真的删掉。
+
+        与 `start_run_with_message` 对同一条会话行加锁，避免并发写消息时被误删。
+        """
+        ...
+
     async def get_session(self, session_id: str, user_id: str) -> Session | None: ...
 
     async def add_message(self, msg: Message) -> Message: ...
 
     async def start_run(self, run: Run) -> Run: ...
+
+    async def start_run_with_message(
+        self, user_message: Message, run: Run
+    ) -> RunStart:
+        """原子占幂等键 + 写首条用户消息 + 递增会话消息数（S1.74）。
+
+        唯一键 `(user_id, idempotency_key)` 仍由库层兜底：
+        - 先到者：同一事务写入 run 与 user_message，`RunStart.created=True`；
+        - 并发败者：不写消息、不递增计数，返回已有 run 与 `created=False`，
+          `user_message=None`。调用方据此回放已有 run，保证「一条消息最多一次执行，
+          也最多一条用户消息」。
+        """
+        ...
 
     async def find_run_by_idempotency(self, user_id: str, idempotency_key: str) -> Run | None:
         """按幂等键查已有运行；查不到返回 None。

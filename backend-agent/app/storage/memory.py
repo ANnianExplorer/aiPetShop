@@ -18,6 +18,7 @@ from ..domain.models import (
     Role,
     Run,
     RunDetail,
+    RunStart,
     RunStatus,
     Session,
     SessionSummary,
@@ -27,6 +28,7 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
+from .base import canonical_session_id
 
 _TIME_FMT = "%Y-%m-%d %H:%M:%S.%f"
 
@@ -42,7 +44,7 @@ class InMemoryRepository:
         self._facts: dict[tuple[str, str, str], MemoryFact] = {}
         # 情景记忆：id -> episode；幂等索引模拟 (user_id, source_message_id, kind) 唯一键
         self._episodes: dict[str, MemoryEpisode] = {}
-        # 幂等键索引：(session_id, key) -> run_id，模拟库上的唯一键
+        # 幂等键索引：(user_id, key) -> run_id，模拟库上的唯一键
         self._idem: dict[tuple[str, str], str] = {}
         # 文档问答：文档表 + 按 (user, sha) 去重索引 + 切片表
         self._documents: dict[str, Document] = {}
@@ -60,14 +62,29 @@ class InMemoryRepository:
         channel: str,
         title: str,
     ) -> Session:
-        if session_id:
-            existing = self._sessions.get(session_id)
+        session, _created = await self.acquire_session(
+            session_id, user_id, pet_id, channel, title
+        )
+        return session
+
+    async def acquire_session(
+        self,
+        session_id: str | None,
+        user_id: str,
+        pet_id: str | None,
+        channel: str,
+        title: str,
+    ) -> tuple[Session, bool]:
+        # S1.74：非规范 session_id 与 MySQL 同语义——一律按「未指定」新建数字会话。
+        canonical = canonical_session_id(session_id)
+        if canonical is not None:
+            existing = self._sessions.get(canonical)
             if existing is not None:
                 if existing.user_id != user_id:
                     # 不暴露"该会话存在"这一事实，统一按无权限处理
                     raise Forbidden("会话不属于当前用户")
-                return existing
-        sid = session_id or new_id()
+                return existing, False
+        sid = canonical or new_id()
         session = Session(
             id=sid,
             user_id=user_id,
@@ -78,7 +95,17 @@ class InMemoryRepository:
         )
         self._sessions[sid] = session
         self._messages.setdefault(sid, [])
-        return session
+        return session, True
+
+    async def discard_session_if_empty(self, session_id: str, user_id: str) -> bool:
+        session = self._sessions.get(session_id)
+        if session is None or session.user_id != user_id or session.message_count != 0:
+            return False
+        if self._messages.get(session_id):
+            return False
+        self._sessions.pop(session_id, None)
+        self._messages.pop(session_id, None)
+        return True
 
     async def get_session(self, session_id: str, user_id: str) -> Session | None:
         session = self._sessions.get(session_id)
@@ -192,6 +219,43 @@ class InMemoryRepository:
         }
         self._steps.setdefault(run.id, [])
         return run
+
+    async def start_run_with_message(
+        self, user_message: Message, run: Run
+    ) -> RunStart:
+        """单事件循环内无 await 间隙：占幂等键、写消息、计数与建 run 是原子的。"""
+        session = self._sessions.get(user_message.session_id)
+        if session is None or session.user_id != run.user_id:
+            raise NotFound("会话不存在或不属于当前用户")
+        if run.idempotency_key:
+            existing_id = self._idem.get((run.user_id, run.idempotency_key))
+            if existing_id is not None:
+                existing = self._runs.get(existing_id)
+                if existing is not None:
+                    return RunStart(
+                        run=existing["run"], user_message=None, created=False
+                    )
+        if not user_message.id:
+            user_message.id = new_id()
+        user_message.create_time = user_message.create_time or _now()
+        run.user_message_id = user_message.id
+        self._messages.setdefault(user_message.session_id, []).append(user_message)
+        session.message_count += 1
+        if not run.id:
+            run.id = new_id()
+        if run.idempotency_key:
+            self._idem[(run.user_id, run.idempotency_key)] = run.id
+        self._runs[run.id] = {
+            "run": run,
+            "status": RunStatus.RUNNING,
+            "error": None,
+            "error_code": None,
+            "usage": Usage(),
+            "latency_ms": 0,
+            "created": _now(),
+        }
+        self._steps.setdefault(run.id, [])
+        return RunStart(run=run, user_message=user_message, created=True)
 
     async def get_run(self, run_id: str) -> Run | None:
         record = self._runs.get(run_id)
