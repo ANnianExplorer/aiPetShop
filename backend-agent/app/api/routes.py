@@ -96,6 +96,23 @@ SSE_HEADERS = {
     "X-Accel-Buffering": "no",
 }
 
+MAX_EVENT_SEQ = 9223372036854775807  # MySQL BIGINT 上限；事件序号只会更小
+
+
+def _parse_last_event_id(raw: str | None) -> int:
+    """把 `Last-Event-ID` 解析成事件游标；非法值一律按 0（等价于未带 header）。
+
+    只接受 1–19 位 ASCII 十进制数字且不超过 BIGINT 上限：
+    - `²` / `¹` / `٣` 的 `.isdigit()` 为 True 但不是 ASCII 十进制，`int()` 会抛
+      ValueError 或把阿拉伯-印度数字误读成别的数（S1.75 审计）；
+    - 空串、空白、负数/带符号、字母、小数、超长（>19 位）与越界数字均按未带 header；
+    - 先判长度再 `int()`，避免超长数字串触发 Python 的 int 字符串位数上限。
+    """
+    if not raw or len(raw) > 19 or not raw.isascii() or not raw.isdigit():
+        return 0
+    value = int(raw)
+    return value if value <= MAX_EVENT_SEQ else 0
+
 
 def _token(request: Request) -> str:
     token = request.headers.get("satoken") or ""
@@ -272,8 +289,8 @@ async def replay_run(
     if await repo.get_session(run.session_id, identity.user_id) is None:
         raise NotFound("运行不存在")
 
-    last_header = request.headers.get("last-event-id") or ""
-    after_seq = after if after is not None else (int(last_header) if last_header.isdigit() else 0)
+    # 查询参数 `after` 存在时永远优先于 header；非规范 header 按未带处理（游标 0）。
+    after_seq = after if after is not None else _parse_last_event_id(request.headers.get("last-event-id"))
 
     settings: Settings = request.app.state.settings
     log: EventStore = request.app.state.eventlog

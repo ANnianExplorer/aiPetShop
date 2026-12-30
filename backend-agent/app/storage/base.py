@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any, Protocol
 
 from ..domain.models import (
@@ -47,6 +48,30 @@ def canonical_session_id(session_id: str | None) -> str | None:
     if number <= 0 or number > MAX_SESSION_ID or str(number) != session_id:
         return None
     return str(number)
+
+
+def fold_session_title(value: str | None) -> str:
+    """管理端会话检索的唯一归一：先 NFC 组合，再 casefold。
+
+    刻意不做 NFKC 与去音调：全角 `ＡＢＣ` 不等于半角 `abc`、`café` 不等于 `cafe`；
+    casefold 负责 `ß`/`ẞ`→`ss`、希腊终 sigma `ς`→`σ`、连字 `ﬁ`→`fi` 等极端大小写折叠。
+    """
+    return unicodedata.normalize("NFC", value or "").casefold()
+
+
+def session_title_matches(title: str | None, query: str | None) -> bool:
+    """管理端会话 `q` 的判定：strip 后为空不筛，否则按 NFC+casefold 做字面子串匹配。
+
+    S1.75 起 memory 与 MySQL 共用这一个函数：MySQL 不再用 `title LIKE`
+    （utf8mb4_unicode_ci 既不折叠 `ß`/终 sigma，又把全角当半角），改为取回后由
+    Python 统一过滤再分页，避免两端在极端 Unicode 上分叉。
+    """
+    if not query:
+        return True
+    needle = query.strip()
+    if not needle:
+        return True
+    return fold_session_title(needle) in fold_session_title(title)
 
 
 class AgentRepository(Protocol):

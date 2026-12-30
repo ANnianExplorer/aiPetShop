@@ -43,15 +43,12 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
-from .base import canonical_session_id
+from .base import canonical_session_id, session_title_matches
 
 _INSERT_SESSION = (
     "INSERT INTO agent_session (id,user_id,pet_id,title,channel,status,message_count,"
     "total_tokens,last_message_time) VALUES (%s,%s,%s,%s,%s,1,0,0,NOW())"
 )
-
-_LIKE_ESCAPE = "!"
-
 
 def _session_pk(session_id: str) -> int | None:
     """把路径/入参里的 session_id 解析成主键；非规范 ASCII 十进制正整数一律视为「查无此会话」。
@@ -61,15 +58,6 @@ def _session_pk(session_id: str) -> int | None:
     """
     canonical = canonical_session_id(session_id)
     return int(canonical) if canonical is not None else None
-
-
-def _escape_like(value: str) -> str:
-    """转义 LIKE 字面子串：`!`→`!!`、`%`→`!%`、`_`→`!_`（配合 `ESCAPE '!'`，`\\` 保持字面）。"""
-    return (
-        value.replace(_LIKE_ESCAPE, _LIKE_ESCAPE * 2)
-        .replace("%", f"{_LIKE_ESCAPE}%")
-        .replace("_", f"{_LIKE_ESCAPE}_")
-    )
 
 
 class MySqlRepository:
@@ -898,24 +886,14 @@ class MySqlRepository:
         if user_id:
             where.append("user_id=%s")
             params.append(int(user_id))
-        if query:
-            keyword = query.strip()
-            if keyword:
-                # 字面子串、忽略大小写（列 utf8mb4_unicode_ci）；`!` `%` `_` 用 `!` 转义，
-                # `\` 在显式 ESCAPE '!' 下不再是转义符，两端对特殊字符结果一致。
-                where.append("title LIKE %s ESCAPE '!'")
-                params.append(f"%{_escape_like(keyword)}%")
         clause = " AND ".join(where)
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
-            await cur.execute(f"SELECT COUNT(*) FROM agent_session WHERE {clause}", tuple(params))
-            row = await cur.fetchone()
-            total = int(row[0]) if row else 0
             await cur.execute(
                 "SELECT id,user_id,pet_id,channel,title,message_count,create_time"
                 f" FROM agent_session WHERE {clause}"
-                " ORDER BY last_message_time DESC, id DESC LIMIT %s OFFSET %s",
-                (*params, int(page_size), int((page - 1) * page_size)),
+                " ORDER BY last_message_time DESC, id DESC",
+                tuple(params),
             )
             rows = await cur.fetchall()
         items = [
@@ -930,6 +908,13 @@ class MySqlRepository:
             )
             for rid, uid, pid, channel, title, count, created in rows
         ]
+        # S1.75：LIKE 的 utf8mb4_unicode_ci 无法与 memory 的极端 Unicode 大小写折叠对齐
+        # （ß/ẞ↔ss、终 sigma、全角/半角等），统一取回后按同一判定过滤、再切片分页。
+        if query and query.strip():
+            items = [item for item in items if session_title_matches(item.title, query)]
+        total = len(items)
+        start = max(0, (int(page) - 1) * int(page_size))
+        items = items[start : start + int(page_size)]
         return total, items
 
     async def get_session_any(self, session_id: str) -> Session | None:

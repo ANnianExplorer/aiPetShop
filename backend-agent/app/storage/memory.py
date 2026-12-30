@@ -28,7 +28,7 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
-from .base import canonical_session_id
+from .base import canonical_session_id, session_title_matches
 
 _TIME_FMT = "%Y-%m-%d %H:%M:%S.%f"
 
@@ -124,11 +124,10 @@ class InMemoryRepository:
         items = list(self._sessions.values())
         if user_id:
             items = [s for s in items if s.user_id == user_id]
-        if query:
-            q = query.strip().lower()
-            if q:
-                # 字面子串、忽略大小写：`%` / `_` / `!` / `\` 都是普通字符，与 MySQL 转义后的 LIKE 等价
-                items = [s for s in items if q in (s.title or "").lower()]
+        if query and query.strip():
+            # 与 MySQL 共用 base.session_title_matches：NFC + casefold 字面子串，
+            # `%` / `_` / `!` / `\` 都是普通字符；strip 后为空等价不筛。
+            items = [s for s in items if session_title_matches(s.title, query)]
 
         def last_active(s: Session) -> tuple[str, str]:
             # 时间只到秒：同一秒内建的两个会话靠 id（雪花）再降序，和 MySQL 的

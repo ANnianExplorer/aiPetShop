@@ -7,6 +7,12 @@
 
 流式响应末尾追加 usage 帧（对齐 `stream_options.include_usage` 的线上格式）。
 
+失败注入（e2e 回归用）：请求的最后一条 user 消息含 `[stub:fail]` 时，入口直接返回
+HTTP 401（`{"error": {"message": "stub_llm: injected failure"}}`），不进入正常回复/工具/流式逻辑。
+Agent 端 401 不在 `_RETRY_STATUS` 里、也不会触发 `status==400` 的 stream_options 重试，
+因此只打桩一次、只记 1 次熔断失败，可用于制造真实的 failed run（error_code=model_error）。
+普通消息（不含标记）的行为与 `STUB_LLM_*` 环境变量完全不变。
+
 节奏可调（容量基线 `scripts/load_baseline.py` 用得上，默认值与改动前完全一致）：
 
 | 环境变量 | 默认 | 含义 |
@@ -30,7 +36,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 app = FastAPI()
 
@@ -116,6 +122,11 @@ def _reply(body: dict[str, Any]) -> dict[str, Any]:
 @app.post("/v1/chat/completions")
 async def completions(request: Request):
     body = await request.json()
+    if "[stub:fail]" in _last_user_text(body):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"message": "stub_llm: injected failure"}},
+        )
     reply = _reply(body)
     usage = {"prompt_tokens": 11, "completion_tokens": 7}
 

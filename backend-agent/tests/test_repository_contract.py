@@ -760,6 +760,131 @@ async def test_list_sessions_user_filter_and_optional_query(repo: AgentRepositor
     assert page_two[0].id in {first.id, second.id}
 
 
+async def test_list_sessions_query_unicode_casefold_is_deterministic(
+    repo: AgentRepository,
+) -> None:
+    """S1.75：极端 Unicode 标题检索在 memory 与 MySQL 上必须一致。
+
+    规则：先 NFC，再 casefold（ß/ẞ→ss、终 sigma ς→σ、连字 ﬁ→fi）；**不做** NFKC
+    （全角 ＡＢＣ ≠ 半角 abc），也**不去音调**（café ≠ cafe）。期望值手写字面量，
+    不复用被测实现，避免「同实现自证」。
+    """
+    uid = _unique_id(80)
+    other = _unique_id(81)
+    tag = f"U{_RUN_SEQ % 100_000_000}"
+    titles = {
+        "strasse_cap": f"{tag} Straße 猫",
+        "strasse_upper": f"{tag} STRASSE 狗",
+        "sigma_upper": f"{tag} ΟΣ 希腊",
+        "sigma_lower": f"{tag} ος 小写",
+        "istanbul_dotted": f"{tag} İstanbul 土耳其",
+        "istanbul_plain": f"{tag} istanbul 城市",
+        "fullwidth": f"{tag} ＡＢＣ 全角",
+        "ascii_abc": f"{tag} abc 半角",
+        "cafe_nfc": f"{tag} café 组合",
+        "cafe_nfd": f"{tag} cafe\u0301 分解",
+        "fi_ligature": f"{tag} ﬁle 连字",
+        "file_upper": f"{tag} FILE 大写",
+        "sharp_s_upper": f"{tag} ẞ 大写",
+        "dotless_i": f"{tag} ı 无点",
+        "emoji": f"{tag} 🐾 猫猫",
+    }
+    seeded: dict[str, str] = {}
+    for name, title in titles.items():
+        seeded[name] = (await repo.get_or_create_session(None, uid, None, "app", title)).id
+    other_session = (
+        await repo.get_or_create_session(None, other, None, "app", f"{tag} StrAße 别人的")
+    ).id
+
+    async def query_ids(keyword: str | None) -> set[str]:
+        total, items = await repo.list_sessions(page=1, page_size=50, user_id=uid, query=keyword)
+        assert total == len(items), keyword
+        return {item.id for item in items}
+
+    def expected(*names: str) -> set[str]:
+        return {seeded[name] for name in names}
+
+    all_ids = set(seeded.values())
+    cases: tuple[tuple[str | None, set[str]], ...] = (
+        # ß / ẞ / ss 的 casefold 折叠，以及首尾空白先 strip。
+        ("STRASSE", expected("strasse_cap", "strasse_upper")),
+        ("straße", expected("strasse_cap", "strasse_upper")),
+        ("Straße", expected("strasse_cap", "strasse_upper")),
+        ("  STRASSE  ", expected("strasse_cap", "strasse_upper")),
+        ("ß", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("ẞ", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("ss", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("SS", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        # 希腊终 sigma：ΟΣ / ος / ς / σ 全部折叠成 οσ。
+        ("ΟΣ", expected("sigma_upper", "sigma_lower")),
+        ("ος", expected("sigma_upper", "sigma_lower")),
+        ("ς", expected("sigma_upper", "sigma_lower")),
+        ("σ", expected("sigma_upper", "sigma_lower")),
+        ("Σ", expected("sigma_upper", "sigma_lower")),
+        # 带点 İ 折叠成 i + U+0307：与纯 ASCII istanbul 互不命中。
+        ("İstanbul", expected("istanbul_dotted")),
+        ("İSTANBUL", expected("istanbul_dotted")),
+        ("istanbul", expected("istanbul_plain")),
+        ("ISTANBUL", expected("istanbul_plain")),
+        ("ı", expected("dotless_i")),
+        # 不做 NFKC：全角 ＡＢＣ 折叠成全角 ａｂｃ，与半角 abc 互不命中。
+        ("ＡＢＣ", expected("fullwidth")),
+        ("ａｂｃ", expected("fullwidth")),
+        ("abc", expected("ascii_abc")),
+        ("ABC", expected("ascii_abc")),
+        # 不做去音调：café 命中预组合与 e+U+0301 分解两种拼写，cafe 不命中。
+        ("café", expected("cafe_nfc", "cafe_nfd")),
+        ("CAFÉ", expected("cafe_nfc", "cafe_nfd")),
+        ("cafe\u0301", expected("cafe_nfc", "cafe_nfd")),
+        ("cafe", set()),
+        # 连字 ﬁ 折叠成 fi：ﬁle / FILE / file 都能命中两种拼写。
+        ("ﬁle", expected("fi_ligature", "file_upper")),
+        ("FILE", expected("fi_ligature", "file_upper")),
+        ("file", expected("fi_ligature", "file_upper")),
+        # 中文与 emoji 按原样子串匹配。
+        ("🐾 猫猫", expected("emoji")),
+        ("猫猫", expected("emoji")),
+        ("🐾", expected("emoji")),
+        # NBSP / 全角空格同样被 strip；纯空白等价不筛。
+        ("\u00a0ΟΣ\u3000", expected("sigma_upper", "sigma_lower")),
+        ("   \u00a0\t", all_ids),
+        ("", all_ids),
+        ("   ", all_ids),
+        (None, all_ids),
+        # 不存在的关键词；以及 LIKE 通配符在卸载 LIKE 后仍按字面处理。
+        ("不存在的关键词", set()),
+        ("%", set()),
+        ("_", set()),
+        ("\\", set()),
+    )
+    for keyword, want in cases:
+        assert await query_ids(keyword) == want, repr(keyword)
+
+    # 过滤后分页：先筛后切页，total 是过滤后的总数；顺序沿用 (last_message_time, id) 降序。
+    total, page_one = await repo.list_sessions(page=1, page_size=2, user_id=uid, query="ss")
+    assert total == 3
+    assert [item.id for item in page_one] == [
+        seeded["sharp_s_upper"],
+        seeded["strasse_upper"],
+    ]
+    total_two, page_two = await repo.list_sessions(page=2, page_size=2, user_id=uid, query="ss")
+    assert total_two == 3
+    assert [item.id for item in page_two] == [seeded["strasse_cap"]]
+    total_three, page_three = await repo.list_sessions(
+        page=3, page_size=2, user_id=uid, query="ss"
+    )
+    assert total_three == 3
+    assert page_three == []
+
+    # 别人的 ß 标题不会被当前用户的 q 混入，但会出现在对方自己的筛选里。
+    assert other_session not in await query_ids("STRASSE")
+    other_total, other_items = await repo.list_sessions(
+        page=1, page_size=50, user_id=other, query="STRASSE"
+    )
+    assert other_total == 1
+    assert [item.id for item in other_items] == [other_session]
+
+
 async def test_non_numeric_session_ids_are_treated_as_missing(repo: AgentRepository) -> None:
     """路径/入参里的非规范 session_id 一律按「查无此会话」处理，不得抛 ValueError 变成 500。"""
     user_id = _unique_id(73)

@@ -1,8 +1,8 @@
 # 未完成事项清单（Backlog）
 
 - 状态：活文档（每次交付后更新；做完的条目移到对应 REPORT，并从本表删除）
-- 更新：2026-12-29
-- 基线：`main` @ S1.74 提交（2026-12-29，见 `docs/reports/2026-12-29-s1.74-idempotency.md`）；上一基线 S1.73 提交（2026-12-28，见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`）；再上一基线 S1.72 提交（2026-12-27，见 `docs/reports/2026-12-27-s1.72-boundary-sql-p1.md`）；再上一基线 S1.71 提交（2026-12-26，见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`）
+- 更新：2026-12-30
+- 基线：`main` @ S1.75 提交（2026-12-30，见 `docs/reports/2026-12-30-s1.75-q-unicode-boundary.md`）；上一基线 S1.74 提交（2026-12-29，见 `docs/reports/2026-12-29-s1.74-idempotency.md`）；再上一基线 S1.73 提交（2026-12-28，见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`）；再上一基线 S1.72 提交（2026-12-27，见 `docs/reports/2026-12-27-s1.72-boundary-sql-p1.md`）；再上一基线 S1.71 提交（2026-12-26，见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`）
 
 ## 0. 怎么读这份文档
 
@@ -158,11 +158,13 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 
 34. ~~**S1.74 夜间维护：幂等首请求原子性 / 显式会话幂等重试先回放 / 失败回收新建空会话 / 非规范 `session_id` 两端统一**~~ ✅ 已完成（2026-12-29）：A 仓储新增 `RunStart`、`canonical_session_id`、`acquire_session`、`discard_session_if_empty`、`start_run_with_message`。MySQL `start_run_with_message` 单事务完成会话行锁/计数递增、首条 user message 与 run 写入，唯一键冲突整体回滚后按 `(user_id, idempotency_key)` 回查赢家 run，不留下多余消息/计数；memory 在单事件循环步内等价原子。B runner 在取会话前无条件按 key 查重（显式带他人/不存在/非规范 `session_id` 的同 key 重试也只回放本人旧 run），未命中才取会话，首次请求用 `start_run_with_message` 落库；失败或未命中时回收仅本次新建的 0 消息空会话。C `canonical_session_id` 共用：`/agent/chat` 非规范 `session_id` 两端统一视为未带会话、按 `new_id()` 新建规范数字 id（MySQL 此前已如此，memory 由保留原字符串改为对齐）；规范但不存在按该 id 新建，显式他人规范会话仍 403。测试：新增 `test_s174_idempotency_slice.py` 4 例（开 DSN 时加 MySQL 变体）与 `test_repository_contract.py` 5 例契约；pytest **670 passed, 0 skipped**（开 Redis DB 15 + 临时 MySQL 库，本轮实测） / **629 passed + 4 skipped**（未开 DSN/Redis，本轮实测，收集 633）；`ruff check .` 全绿；文档守卫 7 组 + `test_docs_consistency.py` 通过；仅改 `backend-agent`，`mvn`/App/管理端/evals/冒烟未复跑（未改），无 UI 改动，不涉及真机测试。见 `docs/reports/2026-12-29-s1.74-idempotency.md`。
 
+35. ~~**S1.75 夜间维护：failed run 错误码标签真栈 e2e / `q` 极端 Unicode 跨仓储对拍 / `Last-Event-ID` 与文档路径 id 边界**~~ ✅ 已完成（2026-12-30）：A `stub_llm` 识别消息内 `[stub:fail]` 注入 401（`model_error` / `模型接口 401`），新增真栈 Playwright `e2e/admin-run-error-code.spec.ts` 2 例（failed run 标题 `错误码 model_error` 危险色标签 + 展开后错误提示、成功 run 无标签负向对照；真栈定向连续两次 `2 passed`，并做 computer-use 真机 Edge 5 图验收）；B 管理端会话 `q` 统一 `session_title_matches`（NFC + `casefold()` 字面子串），MySQL 移除 `LIKE`/`ESCAPE` 改取候选后 Python 过滤、`total=len(filtered)` 再分页，memory/MySQL 极端 Unicode 契约与 HTTP 对拍；C 非规范 `Last-Event-ID` 按 0（仅 1–19 位 ASCII 十进制且 ≤BIGINT，`after` 始终优先），文档 GET/DELETE 非规范路径 id 两仓储 404（不再 500/前导零命中），新增 `test_s175_boundaries.py` 7 函数 53 节点。测试：pytest **731 passed, 0 skipped**（开 Redis DB 15 + 临时 MySQL 库，本轮实测） / **684 passed + 4 skipped**（未开 DSN/Redis，本轮实测，收集 688）、`ruff check .` 全绿、文档守卫 7 组 + `test_docs_consistency.py` 39 passed、`mvn test` 36 例（未改回归 exit 0）、App `vue-tsc -b` 0 + vitest 278 passed + build 0、e2e 定向 2 passed、真机 Edge 5 图（`docs/assets/2026-12-30-s1.75-*.png`）。见 `docs/reports/2026-12-30-s1.75-q-unicode-boundary.md`。
+
 ---
 
 ## 8. 审计候选（未入编号、不计入统计）
 
-以下来自 S1.69 / S1.70 / S1.72 / S1.73 / S1.74 审计；编号沿用审计报告编号，**与上表历史 B6/B7 条目无关**，不进 P0–P3 统计。B6 / B7 与 Redis 坏 payload 窄口已在 S1.71 交付；S1.72 交付 `pet_id` 边界、`v2.25` 可重放与 P1 错误语义三项；S1.73 交付管理端 `user_id`/`q` 边界、非规范会话路径与 limit、`AdminRunOut.error_code` 与文档纠偏四项；S1.74 交付幂等并发占位原子性、显式会话幂等重试先回放与失败回收空会话，并统一 `/agent/chat` 非规范 `session_id` 两端语义（见下）。
+以下来自 S1.69 / S1.70 / S1.72 / S1.73 / S1.74 审计；编号沿用审计报告编号，**与上表历史 B6/B7 条目无关**，不进 P0–P3 统计。B6 / B7 与 Redis 坏 payload 窄口已在 S1.71 交付；S1.72 交付 `pet_id` 边界、`v2.25` 可重放与 P1 错误语义三项；S1.73 交付管理端 `user_id`/`q` 边界、非规范会话路径与 limit、`AdminRunOut.error_code` 与文档纠偏四项；S1.74 交付幂等并发占位原子性、显式会话幂等重试先回放与失败回收空会话，并统一 `/agent/chat` 非规范 `session_id` 两端语义；S1.75 交付审计留存两项（failed run 错误码标签真栈 e2e + 真机验收、`q` 极端 Unicode 跨仓储对拍）并新收口 `Last-Event-ID` 与文档路径 id 边界（见下）。
 
 - ~~**B6 导出 200 硬顶**~~ ✅ 已交付（S1.71，2026-12-26）：`/agent/memory/me/export` 的 facts / episodes 全量返回（仓储 `limit=None`），App「导出」改逐范围调 `/export`；证据见 `docs/reports/2026-12-26-s1.71-export-limit-align.md`。
 - ~~**B7 管理端 limit 漂移**~~ ✅ 已交付（S1.71，2026-12-26）：`admin/sessions.page_size` 默认 10、`admin/profile/versions.limit` 1–20，admin memory limit / graph 默认值 / 会话详情 200 条写入 spec 6.3 / 6.8 / 6.9 与 I64，4 例新测试；证据同上。
@@ -176,5 +178,5 @@ E1–E13 全部完成，本表不再列条目。证据分布：
 - ~~**S1.72 文档漂移（`/healthz`、`/readyz`、`ProfileOut.user_id`、versions total 等）**~~ ✅ 已交付（S1.73，2026-12-28）：spec v1.34 纠偏 + `backend-agent/README.md` + 三处索引/摘要同步；文档守卫 7 组 + 39 测通过。证据同上。
 - ~~**幂等回放并发残留（audit-replay #1）**~~ ✅ 已交付（S1.74，2026-12-29）：`start_run_with_message` 单事务原子占位、唯一键败者回滚不写消息/计数、失败或败者回收新建 0 消息空会话；显式会话同 key 重试回放先行；真 Redis DB 15 + 临时 MySQL 全量 670 passed，0 skipped。证据见 `docs/reports/2026-12-29-s1.74-idempotency.md`。
 - ~~**`/agent/chat` 非规范 `session_id` 两端语义统一**~~ ✅ 已交付（S1.74，2026-12-29）：采用「统一视为未带会话、两端按 `new_id()` 新建规范数字 id」（不采用严格 422，以维持 S1.73 的「不再 500」与 App 旧客户端兼容）；`canonical_session_id` 共用，spec v1.35 4.1.2 / I69 同步。证据同上。
-- **本轮审计留存未做**：管理端 failed run 错误码标签的自动化 e2e/单测回归（当前仅构建 + 真机实拍，S1.73 遗留）；`q` 对极端 Unicode 大小写的跨仓储对拍（S1.73 遗留）。
+- ~~**本轮审计留存未做**~~ ✅ 已交付（S1.75，2026-12-30）：管理端 failed run 错误码标签自动化回归——`stub_llm` `[stub:fail]` 注入 401 + 真栈 `admin-run-error-code.spec.ts` 2 例（连续两次 2 passed）+ 真机 Edge 5 图；`q` 极端 Unicode 跨仓储对拍——`session_title_matches`（NFC + `casefold()`）统一 memory/MySQL，MySQL 移除 `LIKE`/`ESCAPE`（I75）；另收口审计新发现边界：`Last-Event-ID` 仅 ASCII 十进制游标（I76）、文档路径 id 规范化 404（`test_s175_boundaries.py` 7 函数 53 节点 + 契约/HTTP 补充）。证据见 `docs/reports/2026-12-30-s1.75-q-unicode-boundary.md`。
 - **向量语义召回 / RocketMQ / 语音 / 人工读屏** 等仍是原 BACKLOG 外部依赖项，本轮未动。

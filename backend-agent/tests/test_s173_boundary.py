@@ -250,6 +250,110 @@ async def test_admin_sessions_user_id_optional_and_literal_q(
         assert await ids_for(q) == expected(q), q
 
 
+async def test_admin_sessions_q_unicode_casefold_matches_across_repositories(
+    http_env: tuple[httpx.AsyncClient, AgentRepository],
+) -> None:
+    """S1.75：管理端 `q` 的极端 Unicode 折叠经 HTTP 层在 memory / MySQL 上同一结果。
+
+    覆盖 ß/ẞ↔ss、希腊终 sigma ς↔σ、İ 与纯 ASCII i、全角/半角（不 NFKC）、
+    café 预组合/分解（NFC）、连字 ﬁ、NBSP 全角空格 strip、过滤后分页；
+    DSN 开启时 http_env 会在真 MySQL 上再跑一遍。
+    """
+    client, repo = http_env
+    uid = _fresh_user_id()
+    other = _fresh_user_id()
+    tag = f"V{_RUN_TAG}"
+    titles = {
+        "strasse_cap": f"{tag} Straße 猫",
+        "strasse_upper": f"{tag} STRASSE 狗",
+        "sigma_upper": f"{tag} ΟΣ 希腊",
+        "sigma_lower": f"{tag} ος 小写",
+        "istanbul_dotted": f"{tag} İstanbul 土耳其",
+        "istanbul_plain": f"{tag} istanbul 城市",
+        "fullwidth": f"{tag} ＡＢＣ 全角",
+        "ascii_abc": f"{tag} abc 半角",
+        "cafe_nfc": f"{tag} café 组合",
+        "cafe_nfd": f"{tag} cafe\u0301 分解",
+        "fi_ligature": f"{tag} ﬁle 连字",
+        "file_upper": f"{tag} FILE 大写",
+        "sharp_s_upper": f"{tag} ẞ 大写",
+        "dotless_i": f"{tag} ı 无点",
+    }
+    seeded: dict[str, str] = {}
+    for name, title in titles.items():
+        seeded[name] = (await repo.get_or_create_session(None, uid, None, "app", title)).id
+    other_session = (
+        await repo.get_or_create_session(None, other, None, "app", f"{tag} StrAße 别人的")
+    ).id
+
+    async def ids_for(q: str) -> set[str]:
+        resp = await client.get(
+            "/agent/admin/sessions",
+            params={"q": q, "page_size": 50, "user_id": uid},
+            headers=ADMIN_HEADERS,
+        )
+        assert resp.status_code == 200, (q, resp.text)
+        payload = resp.json()
+        assert payload["total"] == len(payload["items"]), q
+        return {item["id"] for item in payload["items"]}
+
+    def expected(*names: str) -> set[str]:
+        return {seeded[name] for name in names}
+
+    all_ids = set(seeded.values())
+    cases: tuple[tuple[str, set[str]], ...] = (
+        ("STRASSE", expected("strasse_cap", "strasse_upper")),
+        ("Straße", expected("strasse_cap", "strasse_upper")),
+        ("ß", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("ẞ", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("ss", expected("strasse_cap", "strasse_upper", "sharp_s_upper")),
+        ("ΟΣ", expected("sigma_upper", "sigma_lower")),
+        ("ος", expected("sigma_upper", "sigma_lower")),
+        ("ς", expected("sigma_upper", "sigma_lower")),
+        ("İstanbul", expected("istanbul_dotted")),
+        ("istanbul", expected("istanbul_plain")),
+        ("ı", expected("dotless_i")),
+        ("ＡＢＣ", expected("fullwidth")),
+        ("abc", expected("ascii_abc")),
+        ("café", expected("cafe_nfc", "cafe_nfd")),
+        ("cafe\u0301", expected("cafe_nfc", "cafe_nfd")),
+        ("cafe", set()),
+        ("file", expected("fi_ligature", "file_upper")),
+        ("\u00a0ΟΣ\u3000", expected("sigma_upper", "sigma_lower")),
+        ("   \u00a0\t", all_ids),
+        ("   ", all_ids),
+        ("不存在的关键词", set()),
+        ("%", set()),
+        ("_", set()),
+        ("\\", set()),
+    )
+    for q, want in cases:
+        assert await ids_for(q) == want, repr(q)
+
+    # 过滤后分页：page=2,page_size=2 时 total 仍为 3（过滤后总数），且只剩最旧那条。
+    resp = await client.get(
+        "/agent/admin/sessions",
+        params={"q": "ss", "page": 2, "page_size": 2, "user_id": uid},
+        headers=ADMIN_HEADERS,
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["total"] == 3
+    assert [item["id"] for item in payload["items"]] == [seeded["strasse_cap"]]
+
+    # 别的用户的 ß 标题不混入；对方自己的筛选能命中。
+    assert other_session not in await ids_for("STRASSE")
+    other_resp = await client.get(
+        "/agent/admin/sessions",
+        params={"q": "STRASSE", "page_size": 50, "user_id": other},
+        headers=ADMIN_HEADERS,
+    )
+    assert other_resp.status_code == 200
+    other_payload = other_resp.json()
+    assert other_payload["total"] == 1
+    assert [item["id"] for item in other_payload["items"]] == [other_session]
+
+
 async def test_admin_user_id_canonical_forms_work_on_all_endpoints(
     http_env: tuple[httpx.AsyncClient, AgentRepository],
 ) -> None:

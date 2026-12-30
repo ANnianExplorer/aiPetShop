@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -27,6 +28,26 @@ rag_log = logging.getLogger("agent.rag")
 MAX_BYTES = 20 * 1024 * 1024
 MAX_CHUNKS = 400
 MIN_SCORE = 0.05
+MAX_DOCUMENT_ID = 9223372036854775807  # MySQL BIGINT 上限（doc_file.id）
+_DOCUMENT_ID_RE = re.compile(r"[1-9][0-9]*")
+
+
+def normalize_document_id(value: str | None) -> str | None:
+    """把文档 id 收敛成规范 ASCII 正整数；非法返回 None（调用方按「查无此文档」处理）。
+
+    规范 = 无前导零、ASCII 十进制、1..BIGINT 上限且 `str(int(x)) == x`。
+    memory 仓储按键精确匹配，MySQL 仓储会直接 `int(document_id)`：若不在入口拦住，
+    `abc` / 全角 / 超界会让 MySQL 抛 ValueError→500，`00123` 会命中 123 号文档而
+    memory 查不到（S1.75 审计）。先判长度再 `int()`，超长串不触发 int 位数上限。
+    """
+    if not value or len(value) > 19 or not value.isascii():
+        return None
+    if _DOCUMENT_ID_RE.fullmatch(value) is None:
+        return None
+    number = int(value)
+    if number > MAX_DOCUMENT_ID or str(number) != value:
+        return None
+    return value
 
 
 class DocumentService:
@@ -223,13 +244,19 @@ class DocumentService:
         return hits[: max(1, min(top_k, 20))]
 
     async def get(self, user_id: str, document_id: str) -> Document | None:
-        return await self._repo.get_document(user_id, document_id)
+        canonical = normalize_document_id(document_id)
+        if canonical is None:
+            return None
+        return await self._repo.get_document(user_id, canonical)
 
     async def list(self, user_id: str, *, pet_id: str | None = None, limit: int = 50) -> list[Document]:
         return await self._repo.list_documents(user_id, pet_id=pet_id, limit=limit)
 
     async def delete(self, user_id: str, document_id: str) -> bool:
-        removed = await self._repo.delete_document(user_id, document_id)
+        canonical = normalize_document_id(document_id)
+        if canonical is None:
+            return False
+        removed = await self._repo.delete_document(user_id, canonical)
         if removed:
-            log_event(rag_log, logging.INFO, "document deleted", document=document_id)
+            log_event(rag_log, logging.INFO, "document deleted", document=canonical)
         return removed
