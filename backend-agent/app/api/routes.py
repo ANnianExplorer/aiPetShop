@@ -33,7 +33,7 @@ from ..rag.models import DocumentStatus
 from ..runtime import AgentRunner, Caller, ChatCommand
 from ..runtime.eventlog import EventStore
 from ..runtime.follow import follow_events
-from ..storage.base import AgentRepository
+from ..storage.base import AgentRepository, canonical_fact_key, canonical_primary_id
 from ..tasks import TOPIC_DOC_INGEST, TOPICS
 from ..tasks.base import TaskQueueFull
 from .params import AdminFilterUserIdQuery, AdminUserIdQuery, PetIdForm, PetIdQuery, echo_pet_id
@@ -283,7 +283,13 @@ async def replay_run(
     identity = await _identity(request)
     repo = _repo(request)
 
-    run = await repo.get_run(run_id)
+    # S1.76：运行 id 只认规范正 BIGINT；前导零 / 空白 / 正号 / 全角数字等一律按
+    # 「运行不存在」处理，且不下传仓储（MySQL 仓储曾把 `+id`/`0id` 宽松归一后返回 200 空流，
+    # 非数字则 int() 抛错 500）。
+    canonical_run_id = canonical_primary_id(run_id)
+    if canonical_run_id is None:
+        raise NotFound("运行不存在")
+    run = await repo.get_run(canonical_run_id)
     if run is None:
         raise NotFound("运行不存在")
     if await repo.get_session(run.session_id, identity.user_id) is None:
@@ -300,14 +306,14 @@ async def replay_run(
             async for event in follow_events(
                 log,
                 repo,
-                run_id,
+                canonical_run_id,
                 after_seq,
                 poll_s=settings.run_follow_poll_s,
                 idle_timeout_s=settings.run_follow_timeout_s,
             ):
                 yield event.to_sse()
             return
-        for event in await log.events(run_id, after_seq):
+        for event in await log.events(canonical_run_id, after_seq):
             yield event.to_sse()
 
     return StreamingResponse(replay(), media_type="text/event-stream", headers=SSE_HEADERS)
@@ -400,11 +406,21 @@ async def delete_memory(
 ) -> dict[str, bool | str]:
     """删除我的一条长期事实（用户行使删除权）；不存在返回 404。"""
     identity = await _identity(request)
-    removed = await _repo(request).delete_memory_fact(identity.user_id, pet_id, key)
+    # S1.76：事实键只认规范小写 ASCII 标识符；非规范键在 memory 里本就不存在，
+    # 直接按 404 处理，绝不下传仓储（MySQL 的 utf8mb4_unicode_ci 会把 `Allergy`、
+    # `allergy `、`ällergy` 折成 `allergy` 而误删）。
+    canonical_key = canonical_fact_key(key)
+    if canonical_key is None:
+        raise NotFound(f"没有这条记忆：{key}")
+    removed = await _repo(request).delete_memory_fact(
+        identity.user_id, pet_id, canonical_key
+    )
     if not removed:
         raise NotFound(f"没有这条记忆：{key}")
-    log_event(memory_log, logging.INFO, "memory deleted", user_id=identity.user_id, key=key)
-    return {"deleted": True, "key": key}
+    log_event(
+        memory_log, logging.INFO, "memory deleted", user_id=identity.user_id, key=canonical_key
+    )
+    return {"deleted": True, "key": canonical_key}
 
 
 def _episode_out(episode) -> MemoryEpisodeOut:
@@ -446,8 +462,13 @@ async def delete_memory_episode(
 ) -> dict[str, bool | str]:
     """删除我的一条情景往事；不存在或不属于我，都返回 404。"""
     identity = await _identity(request)
+    # S1.76：情景 id 只认规范正 BIGINT；`0<id>`、` <id>`、`<id> `、`+<id>`、全角数字、
+    # `1_000`、尾随换行等必须按「查无此条」处理且不下传仓储（MySQL 曾 int() 归一后误删）。
+    canonical_episode_id = canonical_primary_id(episode_id)
+    if canonical_episode_id is None:
+        raise NotFound(f"没有这条往事：{episode_id}")
     removed = await _repo(request).delete_memory_episode(
-        identity.user_id, pet_id, episode_id
+        identity.user_id, pet_id, canonical_episode_id
     )
     if not removed:
         raise NotFound(f"没有这条往事：{episode_id}")
@@ -456,9 +477,9 @@ async def delete_memory_episode(
         logging.INFO,
         "memory episode deleted",
         user_id=identity.user_id,
-        episode_id=episode_id,
+        episode_id=canonical_episode_id,
     )
-    return {"deleted": True, "id": episode_id}
+    return {"deleted": True, "id": canonical_episode_id}
 
 
 @router.get("/agent/memory/me/export", response_model=MemoryExportOut)

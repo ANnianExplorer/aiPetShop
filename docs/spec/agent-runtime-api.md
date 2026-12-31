@@ -1,7 +1,7 @@
-# 规格：Agent Runtime HTTP/SSE 契约 v1.36
+# 规格：Agent Runtime HTTP/SSE 契约 v1.37
 
 - 状态：Frozen（实现已按此验收；破坏性变更需升 v2）
-- 日期：2026-12-30（v1.36 夜间维护：管理端会话 `q` 统一 NFC + casefold 字面子串（两仓储共用 `session_title_matches`，不再用 MySQL `LIKE`/排序规则）/ 回放 `Last-Event-ID` 仅接受 1–19 位 ASCII 十进制且 ≤BIGINT 的游标 / 文档路径 id 仅接受规范 ASCII 正整数，非规范一律按查无此文档 404；v1.35 夜间维护：幂等并发占位原子化 / 回放先行扩展到显式会话 / 失败回收新建空会话 / 非规范 `session_id` 两端统一新建规范 id；v1.34 夜间维护：管理端 `user_id` / `q` / 非规范会话路径入参边界收口、`AdminRunOut.error_code` 透出、`list_messages` limit 边界与文档漂移纠偏；v1.33 夜间维护：`pet_id` 入参统一归一 / 身份下游故障与未处理异常错误语义 / usage 窗口 / v2.25 迁移可重放；v1.32 夜间维护：导出全量 / 管理端 limit 对齐 / 队列 Infinity 坏 payload 收口；v1.31 夜间维护：回放真相 / 流式重试不重复 / 队列坏消息收口；v1.30 夜间维护：agent-ci 真依赖 / 幂等回放归属 / 情景抽取边界；v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
+- 日期：2026-12-31（v1.37 夜间维护：主键/事实键边界收口——运行与情景路径 id 仅接受规范正 BIGINT，非规范一律 404 且不下传仓储；事实键规范为 `[a-z][a-z0-9_.-]{0,63}`，两端写路径非法键抛 `ValueError`、读删列精确匹配并隐藏历史非规范行、列表排序统一到 `sort_memory_facts`；v1.36 夜间维护：管理端会话 `q` 统一 NFC + casefold 字面子串（两仓储共用 `session_title_matches`，不再用 MySQL `LIKE`/排序规则）/ 回放 `Last-Event-ID` 仅接受 1–19 位 ASCII 十进制且 ≤BIGINT 的游标 / 文档路径 id 仅接受规范 ASCII 正整数，非规范一律按查无此文档 404；v1.35 夜间维护：幂等并发占位原子化 / 回放先行扩展到显式会话 / 失败回收新建空会话 / 非规范 `session_id` 两端统一新建规范 id；v1.34 夜间维护：管理端 `user_id` / `q` / 非规范会话路径入参边界收口、`AdminRunOut.error_code` 透出、`list_messages` limit 边界与文档漂移纠偏；v1.33 夜间维护：`pet_id` 入参统一归一 / 身份下游故障与未处理异常错误语义 / usage 窗口 / v2.25 迁移可重放；v1.32 夜间维护：导出全量 / 管理端 limit 对齐 / 队列 Infinity 坏 payload 收口；v1.31 夜间维护：回放真相 / 流式重试不重复 / 队列坏消息收口；v1.30 夜间维护：agent-ci 真依赖 / 幂等回放归属 / 情景抽取边界；v1.29 情景 `source_index` / 四元幂等键 / 迁移 v2.24；v1.28 记忆全范围聚合 / 同消息多情景 / 最小 OpenTelemetry trace；v1.27 功能开关服务端消费约定；v1.26 功能开关消费端约定；v1.25 通用功能开关；v1.24 done 暴露提示词版本；v1.23 管理端消息 meta；v1.22 跨副本熔断；v1.21 管理端热改提示词灰度；v1.20 提示词灰度；v1.19 死信告警；v1.18 管理端按模型分账；v1.17 情景往事/错误码三语化；v1.16 提示词版本化；v1.15 记忆评测；v1.14 引用回跳；v1.13 断线续传；v1.12 退避重试；v1.11 宠物画像与 I33–I36；v1.10 管理端队列/记忆/图谱与 I30–I32；v1.9 记忆删除导出与 `/metrics`；v1.8 文档问答与 I23–I26；v1.7 App 会话列表与 I22；v1.6 队列运维接口；v1.5 记忆最终一致；v1.4 幂等与熔断；v1.3 管理端）
 - 实现：`backend-agent/app/api/`
 - 关联：[SDD](../sdd/pet-agent-sdd.md) · [ADR-0003](../adr/0003-sse-event-contract.md)
 
@@ -108,7 +108,14 @@ Base URL：dev `http://localhost:8099`；路径前缀 `/`（不带 `/api/v1`，�
 2. **可选过滤 `user_id`**（`GET /agent/admin/sessions`）：省略或纯空白（≤32 字符）→ 不按用户过滤；只要有非空白内容就按上一条严格校验并归一，`0` / 负数 / 非数字 / 超 BIGINT → `422`（不会被静默当成「不筛用户」）。
 3. **`user_id` 只作过滤条件**：管理端身份仍只来自 token（`role == "admin"`），不接受 body/header 自报身份（见 §2、6.8 约定 1）。
 4. **`q` 标题搜索**（`GET /agent/admin/sessions`，v1.36 起跨仓储唯一口径）：原始串 ≤64 字符；两端仓储统一 `strip()`，空/纯空白 → 不筛；有值时按**字面子串、忽略大小写**匹配 `title`，唯一实现在 `backend-agent/app/storage/base.py` 的 `session_title_matches`：`q` 与 `title` 都先 Unicode NFC 归一，再 `casefold()` 后做子串判断。因此 `%`、`_`、`!`、`\` 都是普通字符（不再使用 MySQL `LIKE`/`ESCAPE`）；`ß`/`ẞ` 与 `ss` 等价、`ς` 与 `σ` 等价、`ﬁ` 与 `fi` 等价、`café` 的 NFC/NFD 写法等价；不做 NFKC、不去音调（`é` ≠ `e`）、不忽略零宽字符；`q` 自身也不做 NFKC。MySQL 仓储在 `is_delete=0`（及可选 `user_id`）过滤后取回候选，在 Python 侧按同一 helper 过滤，`total = len(filtered)` 后再按 `limit`/`offset` 分页，不再依赖 `title` 列排序规则；`q=%` 不再命中全部、`q=_` 不再命中任意单字、`q= 猫 ` 去空白后命中含「猫」的标题。
-5. **非规范会话路径 id**：`GET /agent/sessions/{id}/messages` 与 `GET /agent/admin/sessions/{id}` 的 `{id}` 不是规范 ASCII 十进制正整数（`0`、前导零、空白、正负号、非 ASCII 数字、超 BIGINT、字母）时，两仓储一律按「会话不存在」处理：MySQL 仓储 `get_session` / `get_session_any` 返回 `None`、`list_messages` / `list_runs` 返回 `[]`（不再 `int()` 抛 `ValueError` → 500）；HTTP 两端都回 `404`（`code="not_found"`）。`POST /agent/chat` 的 `session_id` 字段共用同一判定（`canonical_session_id`，v1.35 起 memory 与 MySQL 同语义）：非规范值视为「未带会话」，两端都新建由 `new_id()` 生成的规范数字 id 会话（不再沿用客户端原始字符串，也不 500）；规范但尚不存在的 id 两端按该 id 新建会话。客户端只应回传服务端下发的规范 `session_id`。（`DELETE /agent/memory/me/episodes/{id}` 的非规范 `episode_id` 同样 `404`，沿用 v1.30 约定。）
+5. **非规范会话路径 id**：`GET /agent/sessions/{id}/messages` 与 `GET /agent/admin/sessions/{id}` 的 `{id}` 不是规范 ASCII 十进制正整数（`0`、前导零、空白、正负号、非 ASCII 数字、超 BIGINT、字母）时，两仓储一律按「会话不存在」处理：MySQL 仓储 `get_session` / `get_session_any` 返回 `None`、`list_messages` / `list_runs` 返回 `[]`（不再 `int()` 抛 `ValueError` → 500）；HTTP 两端都回 `404`（`code="not_found"`）。`POST /agent/chat` 的 `session_id` 字段共用同一判定（`canonical_session_id`，v1.35 起 memory 与 MySQL 同语义）：非规范值视为「未带会话」，两端都新建由 `new_id()` 生成的规范数字 id 会话（不再沿用客户端原始字符串，也不 500）；规范但尚不存在的 id 两端按该 id 新建会话。客户端只应回传服务端下发的规范 `session_id`。（`DELETE /agent/memory/me/episodes/{id}` 的非规范 `episode_id` 同样 `404`，v1.37 起按 4.1.3 的规范正 BIGINT 判定，含前导零/正号/空白/全角数字，不再仅限「非数字」。）
+
+### 4.1.3 主键与长期事实键统一规范（v1.37）
+
+1. **规范正 BIGINT 主键**：`backend-agent/app/storage/base.py` 的 `canonical_primary_id` 只接受 1–19 位 ASCII 十进制、无前导零、数值 `1..9223372036854775807`（`str(int(raw)) == raw`）；`canonical_session_id` 是它的薄委托。`GET /agent/runs/{run_id}/events`（含 `follow=1`、`after`、`Last-Event-ID`）与 `DELETE /agent/memory/me/episodes/{episode_id}` 的路径 id 必须规范：`0`、前导零（`0123`）、首尾空白、`+123`、`-1`、全角/阿拉伯-印度数字、上标数字、小数、科学计数、字母、超长或超 BIGINT 一律按「不存在」→ `404 not_found`，在路由入口（`replay_run` / `delete_memory_episode`）先拦下、不下传仓储；memory 与 MySQL 都不返回 200 空流、不 500、不误删。
+2. **长期事实键**：`canonical_fact_key` 只接受 `^[a-z][a-z0-9_.-]{0,63}$`（1–64 位小写 ASCII 标识符，允许数字/下划线/连字符/点号，首字符必须小写字母；故意不允许大写、重音、空白、全角、斜杠等）。写路径 `upsert_memory_fact` 经 `require_fact_key`，不合规直接抛 `ValueError("非法事实键 …")`，不静默小写化或改名；读/删/列路径经 `canonical_fact_key`，非规范键一律视作不存在（`get` → `None`、`delete` → `False`、HTTP 删除 `404 not_found`）。
+3. **精确匹配与排序**：MySQL 事实查询/删除用 `CAST(fact_key AS BINARY) = CAST(%s AS BINARY)`，避开 `utf8mb4_unicode_ci` 的大小写/重音/PAD SPACE 折叠；`Allergy`、`ALLERGY`、`allergy `、`ällergy` 不会再命中或删掉 `allergy`。列表排序统一到 `sort_memory_facts`：`confidence DESC` → `update_time DESC`（空值最后）→ `key` Unicode 码点序 ASC → `pet_id` ASC，memory 与 MySQL 同序（不再依赖 SQL 排序规则），`limit` 在排序后截断。`DELETE /agent/memory/me?key=` 与 `DELETE /agent/admin/memory` 共用同一规范键判定；非规范键均 `404` 且不影响任何规范行（`/agent/admin/memory` 仍先校验管理员与 `user_id`）。
+4. **兼容历史遗留**：库中已存在的非规范键行（如手工 SQL 写入的 `Allergy`）读/删/列表均不可见；规范键写入命中 MySQL 大小写不敏感唯一键时会自愈为规范 `fact_key`（`ON DUPLICATE KEY UPDATE fact_key=new.fact_key`），memory 端按精确键独立存放不冲突；不做数据迁移。
 
 ### 4.2 响应
 
@@ -220,6 +227,7 @@ data: {"text":"9月1日打过疫苗，"}
 | `follow` | query | `1` = 挂到本轮终止（v1.13）；缺省/`0` = 只读一次的快照，行为与 v1.12 一致 |
 
 - 运行不存在 **或不属于当前用户** → `404 not_found`（不区分两者，避免探测）；
+- （v1.37）路径 `{run_id}` 仅接受规范正 BIGINT（见 4.1.3）：非规范值（`0`、前导零、首尾空白、正负号、全角/阿拉伯-印度/上标数字、小数、字母、超长或超 BIGINT）两仓储一律 `404 not_found`，在路由入口先拦下、不下传仓储，不返回 200 空流也不 500；`follow=1` 同样先校验。
 - 三种续传方式必须等价：全量 / `?after=N` / `Last-Event-ID: N`；
 - `follow=1` 的结束条件只有三个：读到 `done`/`error`、库里 run 已非 `running` 且日志无新事件（v1.31 起此时按库内终态补发一条 `error` 或 `done`，`id = 当前游标 + 1`，不写日志，并在 `done` 上带 `replayed=true`）、超过 `run_follow_timeout_s`（默认 90s，客户端应重连）。轮询间隔 `run_follow_poll_s`（默认 0.05s）。
 
@@ -247,7 +255,7 @@ data: {"text":"9月1日打过疫苗，"}
 | 参数 | 默认 | 约束 |
 | --- | --- | --- |
 | `pet_id` | 空 | 见 4.1.1（≤32 字符；空/空白/`0` = 通用范围）；为空表示不带宠物维度的事实 |
-| `limit` | 20 | 1–50，按 `confidence DESC, update_time DESC` |
+| `limit` | 20 | 1–50，按 `confidence DESC, update_time DESC, key 码点序 ASC, pet_id ASC`（v1.37 两仓储统一） |
 
 200：
 
@@ -267,7 +275,7 @@ data: {"text":"9月1日打过疫苗，"}
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/agent/memory/me/episodes?pet_id=&limit=` | 本人（可限定宠物）的往事，按 `occurred_at DESC, create_time DESC`；`limit` 1–50，默认 20 |
-| DELETE | `/agent/memory/me/episodes/{episode_id}?pet_id=` | 删除本人一条往事；不存在/不属于本人/`episode_id` 非数字 → `404 not_found`（不得 500） |
+| DELETE | `/agent/memory/me/episodes/{episode_id}?pet_id=` | 删除本人一条往事；不存在/不属于本人/`episode_id` 非规范正 BIGINT（非数字、前导零、正号、空白、全角数字等，见 4.1.3）→ `404 not_found`（不得 500、不得误删） |
 
 200（列表）：
 
@@ -306,7 +314,7 @@ data: {"text":"9月1日打过疫苗，"}
 ```
 
 - 只查 `_identity(request).user_id` 的行；`pet_id` 为 `null` 表示通用事实。**不做跨范围去重**（不同范围同名 key 是两件不同事实）。
-- 返回顺序沿用 `confidence DESC, update_time DESC, key ASC`，每范围截断到 `limit` 条；客户端可按同一规则重排后再合并。
+- 返回顺序沿用 `confidence DESC, update_time DESC, key 码点序 ASC, pet_id ASC`（v1.37 起由 `sort_memory_facts` 统一，memory 与 MySQL 同序），每范围截断到 `limit` 条；客户端可按同一规则重排后再合并。
 - 一致性语义同 6.1；不改 6.1 单范围接口的默认值/上限（仍 20 / 1–50）。
 
 ## 6.2 `GET /agent/usage/me`
@@ -388,7 +396,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| DELETE | `/agent/memory/me?key=&pet_id=` | 删除本人一条事实（物理删除）；不存在返回 `404 not_found` |
+| DELETE | `/agent/memory/me?key=&pet_id=` | 删除本人一条事实（物理删除）；`key` 须符合 4.1.3 规范事实键且逐字节精确匹配，非规范键或不存在返回 `404 not_found`（不误删、不 500） |
 | GET | `/agent/memory/me/export?pet_id=` | 导出本人全部事实与往事（**全量，不套用 200 条上限**）：`{version:2, exported_at, pet_id, facts:[...], episodes:[...]}` |
 | GET | `/metrics` | Prometheus 文本（`text/plain; version=0.0.4`），**不加鉴权**，不含任何用户内容 |
 
@@ -399,6 +407,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 3. **指标标签只放低基数字段**：`method` / 路由模板 `path` / `status` / `route` / `tool` / `direction`；绝不放 `session_id`、`user_id`、消息正文。
 4. **在途消息可见性超时**：消费者取走消息后登记 `claimed`（score = 取用时刻），超过 `TASK_VISIBLE_TIMEOUT_S` 未 ack 的消息由巡检搬回主队列且 `attempt + 1`；这是 at-least-once 语义，消费端必须幂等。
 5. **（v1.33）** 本节与 6.8 / 6.9 的 `pet_id` 入参同样遵循 4.1.1（空/空白/`0` 视为未指定，非法 422，回显 null 或规范十进制）。
+6. **（v1.37）事实键边界（4.1.3）**：`DELETE /agent/memory/me?key=` 的 `key` 只认规范事实键；非规范键（大写、重音、首尾空格、全角、以数字/符号开头等）与不存在同样 `404 not_found`，memory 与 MySQL 都不会命中、不会误删规范行；规范键按大小写敏感、逐字节精确匹配（MySQL `CAST(... AS BINARY)`）；`GET /agent/memory/me` / `/me/facts` / `/me/export` 的事实排序统一为 `confidence DESC, update_time DESC, key 码点序 ASC, pet_id ASC`（`sort_memory_facts`，`limit` 在排序后截断）。
 
 ## 6.8 管理端运维与图谱（S1.17 / BACKLOG B6）
 
@@ -406,7 +415,7 @@ App 的历史入口。只返回 **token 解析出的本人**会话，不接受 `
 | --- | --- | --- |
 | GET | `/agent/admin/tasks` | 队列现场：`{enabled, backend, processed, failed, topics:[{topic, depth, dead_letters}]}` |
 | POST | `/agent/admin/tasks/dead-letters/replay` | 死信放回：body `{topic: 1–64 字符, limit: 1–100 默认 10}` → `{topic, replayed}`；`attempt` 重置为 1；队列未启用 `404 not_found`、未知 topic `400 invalid_request`；重放写 `admin.access`（`scope="tasks.replay:<topic>"`） |
-| DELETE | `/agent/admin/memory?user_id=&key=&pet_id=` | 管理员物理删除某用户的某条事实：`{deleted, key}`；不存在 `404` |
+| DELETE | `/agent/admin/memory?user_id=&key=&pet_id=` | 管理员物理删除某用户的某条事实：`{deleted, key}`；`key` 遵循 4.1.3 规范事实键（非规范或不存在 `404`，不误删），成功写 `admin.access` |
 | GET | `/agent/admin/graph?user_id=&pet_id=&sessions=&runs_per_session=` | 三层视图：宠物节点 + 记忆事实节点 + 最近运行节点及边 |
 
 约定：
@@ -711,6 +720,8 @@ Span 树（span 名为稳定契约）：
 | I75 | `q` 极端 Unicode 跨仓储一致（v1.36）：`session_title_matches(title, query)` 为唯一实现（NFC + `casefold()` 字面子串，空/纯空白 `q` 由调用方判为不筛）；memory 与 MySQL `list_sessions` 同结果：`ß`/`ẞ` ↔ `ss`、`ς`/`σ`、`ﬁ` ↔ `fi`、`café` NFC/NFD 等价；不做 NFKC（全角/兼容字符不折叠）、不去音调、不忽略零宽字符；`%`/`_`/`!`/`\` 字面；中文/emoji 不受影响；MySQL 按 `is_delete=0`（+可选 `user_id`）取候选后 Python 过滤，`total=len(filtered)` 再分页，`offset`/`limit` 与过滤后集合一致 | `test_repository_contract.py::test_list_sessions_query_unicode_casefold_is_deterministic`、`test_s173_boundary.py::test_admin_sessions_q_unicode_casefold_matches_across_repositories`；`test_s173_boundary.py::test_admin_sessions_user_id_optional_and_literal_q`、`test_repository_contract.py::test_list_sessions_query_is_literal_substring`（回归） |
 | I76 | 非规范回放游标与文档路径 id（v1.36）：`_parse_last_event_id` 仅接受 1–19 位 ASCII 十进制且 ≤BIGINT（允许前导零）；`²`/`¹`（latin-1 字节 `b"\xb2"`/`b"\xb9"`）、阿拉伯-印度数字、全角、空白、正负号、小数、字母、超长/越界一律按 0；`?after=` 存在时永远优先且与 header 无关；`normalize_document_id` 仅接受规范 ASCII 正整数（无前导零、≤BIGINT），`DocumentService.get/delete` 对非规范值直接返回 `None`/`False` 且不下传仓储；HTTP `/agent/documents/{id}` 的 GET/DELETE 非规范 id 在 memory 与 MySQL 两端均 `404 not_found`，`00123` 不命中/不误删 `123`；规范 id 的读取/软删除行为不变 | `test_s175_boundaries.py::test_parse_last_event_id_only_accepts_ascii_decimal`、`test_normalize_document_id_only_accepts_canonical_ascii`、`test_document_service_blocks_non_canonical_id_before_repository`、`test_replay_non_canonical_last_event_id_equals_no_header`、`test_replay_valid_last_event_id_and_after_precedence`、`test_document_non_canonical_ids_404_on_both_repositories`、`test_document_empty_path_segment_is_not_500` |
 
+| I77 | 主键/事实键边界统一（v1.37）：`canonical_primary_id` 仅接受规范正 BIGINT，`GET /agent/runs/{run_id}/events` 与 `DELETE /agent/memory/me/episodes/{episode_id}` 非规范值在 memory 与 MySQL 两端均 `404 not_found`，路由先拦下不到仓储、不误删、不返回 200 空流、不 500；事实键规范 `^[a-z][a-z0-9_.-]{0,63}$`，`upsert_memory_fact` 非法键两端抛 `ValueError`，读/删/列非规范键视作不存在（HTTP `404`），MySQL `CAST(... AS BINARY)` 精确匹配不再被 `utf8mb4_unicode_ci` 折叠，历史非规范键隐藏且规范 upsert 自愈；列表统一 `confidence DESC → update_time DESC → key 码点序 ASC → pet_id ASC`（`limit` 排序后截断） | `test_s176_id_boundaries.py::test_canonical_primary_id_only_accepts_canonical_bigint`、`test_canonical_fact_key_only_accepts_lowercase_ascii_identifier`、`test_delete_fact_non_canonical_keys_404_and_canonical_untouched`、`test_replay_non_canonical_run_ids_404_on_both_repositories`、`test_delete_episode_non_canonical_ids_never_delete`、`test_repository_fact_key_contract`、`test_repository_facts_sort_by_codepoint_and_hide_legacy_keys`、`test_routes_reject_non_canonical_ids_before_repository` |
+
 ## 8. 验收用例（可执行）
 
 ```powershell
@@ -774,3 +785,4 @@ $env:PET_AGENT_TEST_REDIS_URL = "redis://127.0.0.1:6379/15"   # 跨副本熔断�
 | v1.34 | 2026-12-28 | 夜间维护三刀（不关闭 BACKLOG 条目）：A 管理端入参边界——`app/api/params.py` 增 `normalize_user_id` / `normalize_filter_user_id`：5 个必填 `user_id` 入口（`admin/profile`、`admin/profile/versions`、`admin/memory` GET/DELETE、`admin/graph`）缺失/空/纯空白/`0`/符号/小数/非数字/超 32 字符/超 BIGINT → 422，合法值 strip 后规范为 `str(int)`；`admin/sessions` 的可选 `user_id` 缺省/纯空白不筛、非空白按同规则严格校验；`admin/sessions` 的 `q` 先 strip、空白不筛、字面子串忽略大小写（`%`/`_`/`!`/`\` 均普通字符；MySQL `LIKE %s ESCAPE '!'` 转义 `!`→`!!`、`%`→`!%`、`_`→`!_`，memory `q.lower() in title.lower()` 同语义）；MySQL `_session_pk` 只认规范 ASCII 十进制正整数（`1..BIGINT` 且 `str(int)==raw`），非规范 path `session_id` 两仓储按不存在 → `/agent/sessions/{id}/messages` 与 `/agent/admin/sessions/{id}` 均 `404 not_found`（不再 500）；`/agent/chat` 回传非规范 `session_id` 不再 500（MySQL 新建规范 id 会话、memory 沿用原字符串，实现语义差异记为残余项）；4.1.2 + I69；B `AdminRunOut` 增 `error_code: string\|null`（`RunDetail.error_code` + memory/MySQL `list_runs` 读出，admin 详情路由传入；取 `agent_run.error_code` v2.25：`failed`/`cancelled` 带码行为该码，`succeeded`/无码旧行/滚动发布旧 Agent 未下发为 `null`；`error` 文案、`steps` 等旧字段不变；App 接口不暴露；管理端 `SessionDetail.vue` 仅真值时显示危险色标签 `data-testid="admin-run-error-code"`）+ I70；C 仓储 `list_messages(limit<=0)` 两仓储返回 `[]`（与 `history` 一致），HTTP `limit` 仍 `ge=1 le=200` + I71；文档漂移纠偏：`/healthz` 补 `model_source`、`/readyz` 的 `model` 就绪口径写实（共用 `_runtime_model_ready`，I72）；`ProfileOut.user_id` 键恒在与 `/profile/me` 恒 `null`、管理端为真实 `user_id`、`versions.total=len(items)` 截断口径（I73）；死信重放 `attempt` 统一为「重置为 1」；`admin/tasks` 返回 `{enabled, backend, processed, failed, topics:[{topic, depth, dead_letters}]}` 与 replay 入参 1–64 / 1–100（默认 10）、404/400 语义写实；`backend-agent/README.md` 健康/就绪字段、接口表、管理端只读段、SSE 字段与过时测试数字同步；新增 `tests/test_s173_boundary.py`（HTTP 层 8 用例，开 DSN 时同批追加 `[mysql]` 变体）并扩展 `tests/test_repository_contract.py`（5 个契约用例，memory + MySQL 同套断言）；验收 656 passed, 0 skipped, 0 failed in 51.96s（开 Redis DB 15 + 临时 MySQL 库，收集 656，本轮实测）/ 620 passed + 4 skipped, 0 failed in 31.97s（未开 DSN/Redis，收集 624，本轮实测；skip = 2×Redis 跨副本熔断 + 1×DSN 画像契约 + 1×MySQL `pet_id` HTTP 变体）、定向新用例真依赖 64 passed（21.82s）/ 无依赖 32 passed（1.08s）、`ruff check .` 全绿、文档守卫 7 组（`test_docs_consistency.py` 39 passed）、evals 69 条全 PASS（memory 48/48、routing 15/15、safety 6/6）、`mvn test` 36 例 0 fail/0 error（Java 未改）、管理端 `vue-tsc -b` 0 + `npm run build` 0（无单测运行器，未新增单测）、App 未改未跑、真机 Edge 手动验收 5 张截图（见报告）；见 `docs/reports/2026-12-28-s1.73-boundary-errorcode.md`（S1.73） |
 | v1.35 | 2026-12-29 | 夜间维护切片（不关闭 BACKLOG `[S1.74]` 条目）：幂等并发占位原子化 / 回放先行扩展到显式会话 / 失败回收新建空会话 / 非规范 `session_id` 两端统一按规范新建。仓储新增 `RunStart`、`canonical_session_id`、`acquire_session`、`discard_session_if_empty`、`start_run_with_message`；memory 与 MySQL 同语义（MySQL 单事务，唯一键冲突败者回滚且不写首条消息/计数）；runner 先按 key 回放再取会话，首次请求原子落库，未命中/失败时回收本次新建 0 消息空会话；新增 `test_s174_idempotency_slice.py` 4 例（开 DSN 加 MySQL 变体）与 `test_repository_contract.py` 5 例契约。验证：backend-agent 全量 pytest 629 passed + 4 skipped（未开 DSN/Redis，收集 633）/ 670 passed, 0 skipped（开 Redis DB 15 + 临时 MySQL 库，收集 670）；ruff 全绿；文档一致性测试通过；无 UI 改动（不涉及真机测试）；见 `docs/reports/2026-12-29-s1.74-idempotency.md`（S1.74） |
 | v1.36 | 2026-12-30 | 夜间维护三切片（不关闭 BACKLOG 条目）：A 管理端 failed run 错误码标签真栈自动化回归——`stub_llm` 对消息内 `[stub:fail]` 注入 401（`model_error` / `模型接口 401`），新增 `e2e/admin-run-error-code.spec.ts` 2 例（失败 run 标题危险色标签 + 展开后错误提示、成功 run 无标签负向对照），真栈连续两次 2 passed + 真机 Edge 5 图；B `q` 极端 Unicode 跨仓储一致——新增 `session_title_matches`（NFC + `casefold()` 字面子串），memory 与 MySQL `list_sessions` 同口径，MySQL 移除 `LIKE`/`ESCAPE` 改取候选后 Python 过滤、`total=len(filtered)` 再分页（I75）；C 非规范 `Last-Event-ID` 按 0（仅 1–19 位 ASCII 十进制且 ≤BIGINT，`after` 始终优先）与文档路径 id 规范化（仅规范 ASCII 正整数，GET/DELETE 非规范 404，不再 500/前导零命中，I76），`test_s175_boundaries.py` 7 函数 53 节点 + 契约/HTTP 补充；验收 backend-agent 全量真依赖 731 passed, 0 skipped / 未开依赖 684 passed + 4 skipped（收集 688）、`ruff check .` 全绿、文档守卫 7 组 + `test_docs_consistency.py` 39 passed、`mvn test` 36 例、App `vue-tsc -b` 0 + 278 tests + build 0、e2e 定向 2 passed、真机 Edge 5 图；见 `docs/reports/2026-12-30-s1.75-q-unicode-boundary.md`（S1.75） |
+| v1.37 | 2026-12-31 | 夜间维护三切片（不关闭 BACKLOG 条目）：A 运行事件路径 `run_id` 仅规范正 BIGINT（1–19 位 ASCII 十进制、无前导零、>0 且 ≤BIGINT），`GET /agent/runs/{run_id}/events`（含 `follow=1`、`after`、`Last-Event-ID`）非规范一律 404 `not_found`（不再 200 空流 / MySQL 500），路由与 memory/MySQL 仓储双重守卫；B `DELETE /agent/memory/me/episodes/{episode_id}` 同口径仅规范正 BIGINT 可删，非规范 404 且不删（不再 `int()` 折叠误删）；C 长期事实键统一规范 `[a-z][a-z0-9_.-]{0,63}`（首字符小写字母，点号沿用既有聚合键），写路径非规范抛 `ValueError`、读/删非规范视作不存在（404 / None / False）；MySQL 用 `CAST(fact_key AS BINARY) = CAST(%s AS BINARY)` 精确匹配，列表两端共用 `sort_memory_facts`（confidence DESC → update_time DESC → key 码点序 ASC → pet_id ASC）并过滤历史非规范键，规范 upsert 命中旧行时自愈为规范键；新增 4.1.3、I77 并同步 §5 / 6.1 / 6.1.1 / 6.1.2 / 6.7 / 6.8 / 4.1.2；验收 backend-agent 全量 752 passed + 4 skipped（未开 DSN/Redis，收集 756）/ 803 passed + 2 skipped（开真 MySQL DSN、未开 Redis，收集 805；skip = 2×Redis）、定向 90 passed、`ruff check .` 全绿、文档守卫 7 组 + `test_docs_consistency.py` 39 passed、`mvn test` 36 例、App 未改未跑、无 UI 改动（不涉及真机测试）；见 `docs/reports/2026-12-31-s1.76-id-boundary.md`（S1.76） |

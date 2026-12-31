@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Any, Protocol
 
@@ -31,6 +32,26 @@ from ..domain.models import (
 from ..rag.models import Chunk, Document, DocumentStatus
 
 MAX_SESSION_ID = 9223372036854775807  # 与 MySQL BIGINT 主键上限一致
+MAX_FACT_KEY_LENGTH = 64  # 事实键上限：小写 ASCII 标识符 [a-z][a-z0-9_.-]{0,63}
+_FACT_KEY_RE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
+
+
+def canonical_primary_id(raw: str | None) -> str | None:
+    """返回规范正 BIGINT 主键（ASCII 正十进制、无前导零、≤ BIGINT），否则 None。
+
+    S1.74 起会话 id 使用这一判定；S1.76 起运行 id、情景记忆 id 也共用同一把尺子：
+    路由入口与仓储层都只认规范值，非规范一律按「查无此条」处理，绝不做 `int()`
+    宽松归一（前导零 / 正号 / 全角数字 / 尾随空白都会借此误命中 MySQL 行）。
+    先按 19 位长度上限拒绝，避免超长数字触发 Python 的 int 位数上限。
+    """
+    if not isinstance(raw, str) or not raw or len(raw) > 19:
+        return None
+    if not raw.isascii() or not raw.isdigit():
+        return None
+    number = int(raw)
+    if number <= 0 or number > MAX_SESSION_ID or str(number) != raw:
+        return None
+    return str(number)
 
 
 def canonical_session_id(session_id: str | None) -> str | None:
@@ -38,16 +59,47 @@ def canonical_session_id(session_id: str | None) -> str | None:
 
     S1.74 起 memory 与 MySQL 共用这一个判定：`/agent/chat` 传入的非规范
     `session_id` 两端都按「未指定」处理（新建随机数字会话），读路径与路径参数
-    则一律按「查无此会话」处理。
+    则一律按「查无此会话」处理。S1.76 起委托给通用的 `canonical_primary_id`。
     """
-    if not isinstance(session_id, str) or not session_id:
+    return canonical_primary_id(session_id)
+
+
+def canonical_fact_key(key: str | None) -> str | None:
+    """返回规范事实键（小写 ASCII 标识符 `[a-z][a-z0-9_.-]{0,63}`），否则 None。
+
+    S1.76 起 memory 与 MySQL 共用这个契约：事实键是大小写敏感、逐字节精确的
+    标识符（内部抽取器固定产出 pet_name/pet_age/pet_weight/allergy/food_avoid/
+    food_like/vaccine 等小写键；点号允许出现，既有聚合测试使用 `g.high` 一类键）。
+    MySQL 的 `utf8mb4_unicode_ci` 会把 `Allergy`、
+    `allergy `、`ällergy` 折成 `allergy`，因此 SQL 比较改用 BINARY，且写路径
+    只接收规范键（见 `require_fact_key`）；读/删/列路径把非规范键视作不存在。
+    """
+    if not isinstance(key, str) or _FACT_KEY_RE.fullmatch(key) is None:
         return None
-    if not session_id.isascii() or not session_id.isdigit():
-        return None
-    number = int(session_id)
-    if number <= 0 or number > MAX_SESSION_ID or str(number) != session_id:
-        return None
-    return str(number)
+    return key
+
+
+def require_fact_key(key: str | None) -> str:
+    """写路径（upsert）的事实键校验：不合规直接 ValueError，不静默小写化或改名。"""
+    canonical = canonical_fact_key(key)
+    if canonical is None:
+        raise ValueError(
+            f"非法事实键 {key!r}：只接受 [a-z][a-z0-9_.-]{{0,63}}"
+            f"（1–{MAX_FACT_KEY_LENGTH} 位小写 ASCII 标识符）"
+        )
+    return canonical
+
+
+def sort_memory_facts(items: list[MemoryFact]) -> list[MemoryFact]:
+    """事实的统一排序：confidence DESC → update_time DESC（空值最后）→ key 码点序 ASC → pet_id ASC。
+
+    S1.76 起 memory 与 MySQL 共用：MySQL 不再 `ORDER BY fact_key`
+    （`utf8mb4_unicode_ci` 下 `_` 与 `-` 权重不同，`a_b` 会排到 `a-b` 之前），
+    取回后用本函数排序再截断 limit。返回新列表，不修改入参。
+    """
+    ordered = sorted(items, key=lambda f: (f.key, f.pet_id or ""))
+    ordered.sort(key=lambda f: (f.confidence, f.update_time or ""), reverse=True)
+    return ordered
 
 
 def fold_session_title(value: str | None) -> str:

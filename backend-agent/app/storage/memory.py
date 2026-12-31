@@ -28,7 +28,14 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
-from .base import canonical_session_id, session_title_matches
+from .base import (
+    canonical_fact_key,
+    canonical_primary_id,
+    canonical_session_id,
+    require_fact_key,
+    session_title_matches,
+    sort_memory_facts,
+)
 
 _TIME_FMT = "%Y-%m-%d %H:%M:%S.%f"
 
@@ -257,7 +264,12 @@ class InMemoryRepository:
         return RunStart(run=run, user_message=user_message, created=True)
 
     async def get_run(self, run_id: str) -> Run | None:
-        record = self._runs.get(run_id)
+        # S1.76：非规范 run id 与 MySQL 一致按「查无此运行」处理（memory 精确匹配本就不会命中，
+        # 这里显式守卫，保证直接调用仓储的语义与 MySQL 仓储一致）。
+        canonical = canonical_primary_id(run_id)
+        if canonical is None:
+            return None
+        record = self._runs.get(canonical)
         return record["run"] if record else None
 
     async def find_run_by_idempotency(self, user_id: str, idempotency_key: str) -> Run | None:
@@ -380,10 +392,16 @@ class InMemoryRepository:
     async def get_memory_fact(
         self, user_id: str, pet_id: str | None, key: str
     ) -> MemoryFact | None:
-        return self._facts.get((user_id, pet_id or "", key))
+        # S1.76：只认规范事实键；非规范键不可能来自合法写入，按不存在处理。
+        canonical = canonical_fact_key(key)
+        if canonical is None:
+            return None
+        return self._facts.get((user_id, pet_id or "", canonical))
 
     async def upsert_memory_fact(self, fact: MemoryFact) -> MemoryFact:
-        slot = (fact.user_id, fact.pet_id or "", fact.key)
+        # S1.76：写路径只接收规范键；非法键抛 ValueError（与 MySQL 仓储一致），不静默改名。
+        key = require_fact_key(fact.key)
+        slot = (fact.user_id, fact.pet_id or "", key)
         existing = self._facts.get(slot)
         if existing is not None and not fact.id:
             fact.id = existing.id
@@ -396,7 +414,10 @@ class InMemoryRepository:
         return fact
 
     async def delete_memory_fact(self, user_id: str, pet_id: str | None, key: str) -> bool:
-        slot = (user_id, pet_id or "", key)
+        canonical = canonical_fact_key(key)
+        if canonical is None:
+            return False
+        slot = (user_id, pet_id or "", canonical)
         return self._facts.pop(slot, None) is not None
 
     async def list_memory_facts(
@@ -407,15 +428,22 @@ class InMemoryRepository:
         items = [
             f
             for (uid, pid, _key), f in self._facts.items()
-            if uid == user_id and pid == (pet_id or "")
+            if uid == user_id
+            and pid == (pet_id or "")
+            and canonical_fact_key(f.key) is not None
         ]
-        items = _sort_memory_facts(items)
+        items = sort_memory_facts(items)
         return items if limit is None else items[:limit]
 
     async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
         """该用户全部范围（通用 + 所有宠物）的事实，一次遍历；排序同单范围。"""
-        items = [f for (uid, _pid, _key), f in self._facts.items() if uid == user_id]
-        return _sort_memory_facts(items)
+        # 历史非规范键按不存在处理（不可读 / 不可删 / 不列出），与 MySQL 契约一致。
+        items = [
+            f
+            for (uid, _pid, _key), f in self._facts.items()
+            if uid == user_id and canonical_fact_key(f.key) is not None
+        ]
+        return sort_memory_facts(items)
 
     # ------------------------------------------------------------ 情景记忆
     # 幂等键：同一 (user, source_message, kind, source_index) 只落一行。
@@ -454,14 +482,18 @@ class InMemoryRepository:
     async def delete_memory_episode(
         self, user_id: str, pet_id: str | None, episode_id: str
     ) -> bool:
-        episode = self._episodes.get(episode_id)
+        # S1.76：只认规范正 BIGINT；非规范 id 按不存在处理（MySQL 仓储曾 int() 归一误删）。
+        canonical = canonical_primary_id(episode_id)
+        if canonical is None:
+            return False
+        episode = self._episodes.get(canonical)
         if (
             episode is None
             or episode.user_id != user_id
             or (episode.pet_id or "") != (pet_id or "")
         ):
             return False
-        self._episodes.pop(episode_id, None)
+        self._episodes.pop(canonical, None)
         return True
 
     # ------------------------------------------------------------ 用量
@@ -683,10 +715,3 @@ def _now() -> str:
     # 微秒精度：内存实现没有数据库的 NOW()，同一秒内多次写入必须可区分，
     # 否则「画像是否过期」「同秒会话排序」这类比较会失真。
     return datetime.now().strftime(_TIME_FMT)
-
-
-def _sort_memory_facts(items: list[MemoryFact]) -> list[MemoryFact]:
-    """稳定排序：confidence DESC → update_time DESC（空值最后）→ key ASC → pet_id ASC。"""
-    items.sort(key=lambda f: (f.key, f.pet_id or ""))
-    items.sort(key=lambda f: (f.confidence, f.update_time or ""), reverse=True)
-    return items

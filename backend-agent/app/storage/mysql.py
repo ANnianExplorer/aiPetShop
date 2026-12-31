@@ -43,7 +43,14 @@ from ..domain.models import (
     UsageSummary,
 )
 from ..rag.models import Chunk, Document, DocumentStatus
-from .base import canonical_session_id, session_title_matches
+from .base import (
+    canonical_fact_key,
+    canonical_primary_id,
+    canonical_session_id,
+    require_fact_key,
+    session_title_matches,
+    sort_memory_facts,
+)
 
 _INSERT_SESSION = (
     "INSERT INTO agent_session (id,user_id,pet_id,title,channel,status,message_count,"
@@ -389,13 +396,18 @@ class MySqlRepository:
         return await self.get_run(str(row[0]))
 
     async def get_run(self, run_id: str) -> Run | None:
+        # S1.76：只认规范正 BIGINT；非规范值直接按「查无此运行」处理，不再交给 int()
+        # 做宽松归一（`+123`/`0123` 曾命中真实运行，`not-a-number` 抛 ValueError→500）。
+        canonical = canonical_primary_id(run_id)
+        if canonical is None:
+            return None
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,session_id,user_id,user_message_id,intent,route,status,model,"
                 " idempotency_key,error_code,error"
                 " FROM agent_run WHERE id=%s",
-                (int(run_id),),
+                (int(canonical),),
             )
             row = await cur.fetchone()
         if row is None:
@@ -559,18 +571,28 @@ class MySqlRepository:
     async def get_memory_fact(
         self, user_id: str, pet_id: str | None, key: str
     ) -> MemoryFact | None:
+        # S1.76：仅规范事实键可查；CAST(... AS BINARY) 精确比较，避开 utf8mb4_unicode_ci 的
+        # 大小写 / 重音 / PAD SPACE 折叠（`Allergy`、`allergy `、`ällergy` 都不等于 `allergy`）。
+        canonical = canonical_fact_key(key)
+        if canonical is None:
+            return None
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
-                " WHERE user_id=%s AND pet_id=%s AND fact_key=%s AND is_delete=0",
-                (int(user_id), _pet_slot(pet_id), key),
+                " WHERE user_id=%s AND pet_id=%s"
+                " AND CAST(fact_key AS BINARY) = CAST(%s AS BINARY)"
+                " AND is_delete=0",
+                (int(user_id), _pet_slot(pet_id), canonical),
             )
             row = await cur.fetchone()
         return _row_to_fact(row) if row else None
 
     async def upsert_memory_fact(self, fact: MemoryFact) -> MemoryFact:
+        # S1.76：写路径只接收规范键；非法键抛 ValueError（与 memory 仓储一致），
+        # 不静默小写化，避免 `Allergy` 被 MySQL 折叠成 `allergy` 覆盖既有事实。
+        key = require_fact_key(fact.key)
         pool = await self._ensure_pool()
         fact_id = int(fact.id) if fact.id else int(new_id())
         async with pool.acquire() as conn, conn.cursor() as cur:
@@ -579,14 +601,15 @@ class MySqlRepository:
             await cur.execute(
                 "INSERT INTO memory_fact (id,user_id,pet_id,fact_key,fact_value,"
                 "confidence,source) VALUES (%s,%s,%s,%s,%s,%s,%s) AS new"
-                " ON DUPLICATE KEY UPDATE fact_value=new.fact_value,"
+                " ON DUPLICATE KEY UPDATE fact_key=new.fact_key,"
+                " fact_value=new.fact_value,"
                 " confidence=GREATEST(memory_fact.confidence,new.confidence),"
                 " source=new.source,update_time=NOW()",
                 (
                     fact_id,
                     int(fact.user_id),
                     _pet_slot(fact.pet_id),
-                    fact.key,
+                    key,
                     fact.value[:255],
                     float(fact.confidence),
                     fact.source[:32],
@@ -595,19 +618,25 @@ class MySqlRepository:
             await cur.execute(
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
-                " WHERE user_id=%s AND pet_id=%s AND fact_key=%s",
-                (int(fact.user_id), _pet_slot(fact.pet_id), fact.key),
+                " WHERE user_id=%s AND pet_id=%s"
+                " AND CAST(fact_key AS BINARY) = CAST(%s AS BINARY)",
+                (int(fact.user_id), _pet_slot(fact.pet_id), key),
             )
             row = await cur.fetchone()
         return _row_to_fact(row) if row else fact
 
     async def delete_memory_fact(self, user_id: str, pet_id: str | None, key: str) -> bool:
+        # S1.76：非规范键按不存在处理；DELETE 用 CAST(... AS BINARY) 精确匹配，避免 collation 折叠误删。
+        canonical = canonical_fact_key(key)
+        if canonical is None:
+            return False
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             # 物理删除：用户行使删除权，不需要保留影子行
             await cur.execute(
-                "DELETE FROM memory_fact WHERE user_id=%s AND pet_id=%s AND fact_key=%s",
-                (int(user_id), _pet_slot(pet_id), key),
+                "DELETE FROM memory_fact WHERE user_id=%s AND pet_id=%s"
+                " AND CAST(fact_key AS BINARY) = CAST(%s AS BINARY)",
+                (int(user_id), _pet_slot(pet_id), canonical),
             )
             return cur.rowcount > 0
 
@@ -618,33 +647,37 @@ class MySqlRepository:
             return []
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
-            sql = (
+            # S1.76：排序与截断统一交给 base.sort_memory_facts（MySQL 的
+            # utf8mb4_unicode_ci 下 `_` 与 `-` 权重不同，会在 `a_b` / `a-b` 上与 memory 分叉）。
+            await cur.execute(
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
-                " WHERE user_id=%s AND pet_id=%s AND is_delete=0"
-                " ORDER BY confidence DESC, update_time DESC, fact_key ASC"
+                " WHERE user_id=%s AND pet_id=%s AND is_delete=0",
+                (int(user_id), _pet_slot(pet_id)),
             )
-            params: tuple[object, ...] = (int(user_id), _pet_slot(pet_id))
-            if limit is not None:
-                sql += " LIMIT %s"
-                params = (*params, int(limit))
-            await cur.execute(sql, params)
             rows = await cur.fetchall()
-        return [_row_to_fact(row) for row in rows]
+        facts = [_row_to_fact(row) for row in rows]
+        # 历史非规范键按不存在处理（不可读 / 不可删 / 不列出），与 memory 契约一致。
+        ordered = sort_memory_facts(
+            [fact for fact in facts if canonical_fact_key(fact.key) is not None]
+        )
+        return ordered if limit is None else ordered[:limit]
 
     async def list_all_memory_facts(self, user_id: str) -> list[MemoryFact]:
-        """该用户全部范围（通用 + 所有宠物）的事实，一条 SQL；排序同单范围。"""
+        """该用户全部范围（通用 + 所有宠物）的事实，一条 SQL；排序同单范围（S1.76 起 Python 统一排序）。"""
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             await cur.execute(
                 "SELECT id,user_id,pet_id,fact_key,fact_value,confidence,source,"
                 "create_time,update_time FROM memory_fact"
-                " WHERE user_id=%s AND is_delete=0"
-                " ORDER BY confidence DESC, update_time DESC, fact_key ASC, pet_id ASC",
+                " WHERE user_id=%s AND is_delete=0",
                 (int(user_id),),
             )
             rows = await cur.fetchall()
-        return [_row_to_fact(row) for row in rows]
+        facts = [_row_to_fact(row) for row in rows]
+        return sort_memory_facts(
+            [fact for fact in facts if canonical_fact_key(fact.key) is not None]
+        )
 
     # ------------------------------------------------------------ 情景记忆
     async def add_memory_episode(self, episode: MemoryEpisode) -> MemoryEpisode:
@@ -737,11 +770,12 @@ class MySqlRepository:
     async def delete_memory_episode(
         self, user_id: str, pet_id: str | None, episode_id: str
     ) -> bool:
-        try:
-            episode_pk = int(episode_id)
-        except (TypeError, ValueError):
-            # 非数字 id 对内存仓储只是「查无此条」：路由返回 404，而不是在这里冒 500。
+        # S1.76：不再 int() 宽松归一（`+12`、`012`、`12 `、全角数字、`1_000` 都曾误删）；
+        # 只认规范正 BIGINT，其余按「查无此条」处理，与 memory 仓储一致。
+        canonical = canonical_primary_id(episode_id)
+        if canonical is None:
             return False
+        episode_pk = int(canonical)
         pool = await self._ensure_pool()
         async with pool.acquire() as conn, conn.cursor() as cur:
             # 物理删除：与事实记忆一致，用户行使删除权不需要影子行。
