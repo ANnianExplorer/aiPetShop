@@ -8,7 +8,8 @@
    `extract_episode` 是只取首条的兼容包装；
 3. 发生时间只精确到日，时间部分固定 `00:00:00`；相对时间按自然日近似；后一片段
    没有自己的时间词时继承前面最近一次识别到的时间，整条没有时间词则沿用旧规则
-   （片段带完成体标记才记、默认今天）；
+   （片段带完成体标记才记、默认今天）；越界到 MySQL DATETIME 下界（1000-01-01）
+   之前的相对时间统一钳到该下界，`time_word` 仍保留用户原词；
 4. 召回是确定性规则打分，不依赖向量库；召回失败不影响对话主链路。
 """
 
@@ -143,6 +144,13 @@ _TIME_WORD_TAIL_RE = re.compile(
 RECALL_THRESHOLD = 0.50
 _RECENCY_DAYS = 90
 
+# MySQL DATETIME 的下界是 1000-01-01 00:00:00。与其把「400000天前」写成 0931 年让
+# MySQL 写入失败（旁路消费者重试/DLQ，同步兜底被 suppress 后情景静默丢失），不如在
+# 抽取阶段就钳到可存储的下界；用户原话仍保留在 summary / time_word 里。
+MIN_OCCURRED_DATE = date(1000, 1, 1)
+# 超过 9 位的纯数字串不交给 int()/timedelta（位数上限/溢出），统一封顶后钳位。
+_MAX_AGO_DAYS = 10**9
+
 
 @dataclass(frozen=True)
 class EpisodeCandidate:
@@ -168,6 +176,7 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
     不同 kind 各自从 0 起；上限按总候选数计，重复 kind 也占名额。
     时间：片段自带相对时间就用它并更新锚点；没有就继承最近一次识别到的时间；
     没有可继承的锚点时沿用旧规则——片段带「了/过/刚/已经」才记、默认今天。
+    相对时间算出早于 `MIN_OCCURRED_DATE` 的日期时钳到下界（`time_word` 不改）。
     """
     source = (text or "").strip()
     raw = _SPACE_RE.sub(" ", source).strip()
@@ -196,7 +205,7 @@ def extract_episodes(text: str, *, now: datetime | None = None) -> list[EpisodeC
         if relative is None and not any(marker in fragment for marker in _COMPLETION_MARKERS):
             # 没有时间词、也没有可继承的锚点：更像习惯（"它洗澡特别乖"），不记。
             continue
-        occurred, time_word = relative or (moment.date(), "今天")
+        occurred, time_word = relative or (_clamp_date(moment.date()), "今天")
         occurred_at = datetime.combine(occurred, datetime.min.time()).strftime("%Y-%m-%d %H:%M:%S")
         source_index = counts.get(kind, 0)
         candidates.append(
@@ -390,10 +399,10 @@ def _relative_date(text: str, now: datetime) -> tuple[date, str] | None:
     )
     for word, days in fixed:
         if word in text:
-            return today - timedelta(days=days), word
+            return _days_ago(today, days), word
     for word in ("今天", "刚才", "刚刚", "这周", "本周"):
         if word in text:
-            return today, "今天"
+            return _clamp_date(today), "今天"
     for pattern, unit_days, label in (
         (_DAYS_AGO_RE, 1, "天前"),
         (_WEEKS_AGO_RE, 7, "周前"),
@@ -404,13 +413,29 @@ def _relative_date(text: str, now: datetime) -> tuple[date, str] | None:
             continue
         amount = _parse_number(match.group(1))
         if amount is not None:
-            return today - timedelta(days=amount * unit_days), f"{match.group(1)}{label}"
+            return _days_ago(today, amount * unit_days), f"{match.group(1)}{label}"
     return None
+
+
+def _clamp_date(value: date) -> date:
+    return MIN_OCCURRED_DATE if value < MIN_OCCURRED_DATE else value
+
+
+def _days_ago(today: date, days: int) -> date:
+    """`today` 往前 `days` 天；越过 MySQL DATETIME 下界就钳到 `MIN_OCCURRED_DATE`。"""
+    if today <= MIN_OCCURRED_DATE or days >= (today - MIN_OCCURRED_DATE).days:
+        return MIN_OCCURRED_DATE
+    return today - timedelta(days=days)
 
 
 def _parse_number(raw: str) -> int | None:
     if raw.isdigit():
-        return int(raw)
+        digits = raw.lstrip("0") or "0"
+        if len(digits) > 9:
+            return _MAX_AGO_DAYS
+        if digits.isdecimal():
+            return int(digits)
+        return None
     return _CN_NUMBERS.get(raw)
 
 

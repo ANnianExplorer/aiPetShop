@@ -97,7 +97,7 @@ PetLumina 是面向宠物主人的智能生活管理与社区平台：App 记录
 
 - 13 个用户端 Controller + 8 个管理端 Controller：认证、用户、宠物、帖子、评论、话题、关注、健康、提醒、通知、生活记录、文件上传 + 全部管理端查询 / 审核
 - 约定：`BaseResponse` 统一响应、Sa-Token 鉴权、Long→String 防精度丢失、逻辑删除、统一异常处理、验证码 / 限流、COS 上传魔数校验
-- 数据：`backend/sql/init.sql` 全量 schema（30 表）+ `seed.sql` + 增量迁移 `v2.10`…`v2.24`
+- 数据：`backend/sql/init.sql` 全量 schema（30 表）+ `seed.sql` + 增量迁移 `v2.10`…`v2.25`
 
 ### AI Agent 运行时（`backend-agent/`）
 
@@ -137,7 +137,7 @@ cp .env.example .env      # 填 LLM key 与后端地址；不配 key 则只有 /
 
 - **种子账号**：管理员 `13800000001 / 123456`；普通用户 `13800000002 ~ 13800000007 / 123456`
 - **Agent 关键环境变量**（一律 `PET_AGENT_` 前缀，全量见 `backend-agent/README.md`）：`LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`（默认 `deepseek-chat`）、`BACKEND_BASE_URL`（默认 `http://localhost:8080/api/v1`）、`REPO_BACKEND=memory|mysql`、`EVENT_BACKEND` / `RATE_LIMIT_BACKEND` / `TASK_BACKEND`（生产切 `redis`）、`ENV=dev|prod`、`OTEL_ENDPOINT` / `OTEL_SERVICE_NAME` / `OTEL_HEADERS` / `OTEL_SAMPLE_RATIO`（可选 trace，默认不导出）
-- **已有库升级**：按版本顺序跑 `sql/v2.10-agent.sql` … `sql/v2.24-agent-episode-source-index.sql`（全新库不用）；`v2.21` 会重建 5 张历史表统一 collation，先备份；`v2.23` 把 `memory_episode` 唯一键从 `(user_id, source_message_id)` 升级为 `(user_id, source_message_id, kind)`；`v2.24` 再加 `source_index`（旧行默认 0）并升级为 `(user_id, source_message_id, kind, source_index)`，只执行一次（重复执行会因列/索引已存在而报错）
+- **已有库升级**：按版本顺序跑 `sql/v2.10-agent.sql` … `sql/v2.25-agent-run-error-code.sql`（全新库不用）；`v2.21` 会重建 5 张历史表统一 collation，先备份；`v2.23` 把 `memory_episode` 唯一键从 `(user_id, source_message_id)` 升级为 `(user_id, source_message_id, kind)`；`v2.24` 再加 `source_index`（旧行默认 0）并升级为 `(user_id, source_message_id, kind, source_index)`，只执行一次（重复执行会因列/索引已存在而报错）；`v2.25` 给 `agent_run` 加 `error_code`（S1.72 起可重放）
 - **探活**：`GET :8099/healthz`（存活）· `GET :8099/readyz`（依赖就绪 + 熔断状态）
 
 ## 项目结构
@@ -155,24 +155,28 @@ aiPetShop/
 
 ## 质量门禁
 
-| 范围 | 命令 | 最近实测（2026-12-31） |
+| 范围 | 命令 | 最近实测（2027-01-01） |
 |---|---|---|
-| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **752 passed + 4 skipped**（未设 MySQL DSN / Redis，S1.76 本轮实测，收集 756；4 skip = 2×Redis + 1×DSN profile + 1×`test_pet_id_boundary_mysql_http`；开临时 MySQL 8.0.29 库（DSN）、未开 Redis **803 passed + 2 skipped**，收集 805；定向 `test_s176_id_boundaries.py test_memory_api.py` 真 MySQL 90 passed；`ruff check .` 全绿） |
-| Agent 评测 / 冒烟 | `python -m evals.run`、`scripts.*_smoke` | 69 条评测（routing 15 / safety 6 / memory 48；S1.73 复跑 **69/69 PASS**：48/48、15/15、6/6；S1.74/S1.75/S1.76 未改未复跑）+ 9 个真进程冒烟脚本 |
-| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **278 passed** · build 0（S1.75 本轮复跑，App 源码未改；S1.72–S1.74 未改未跑；S1.76 未改未跑） |
-| 管理端 | `cd pet-lumina-web && npm run typecheck && npm run build` | `vue-tsc -b` 0 · build 0（S1.73 复跑 exit 0：2313 modules，`built in 13.43s`；S1.74/S1.75/S1.76 未改未跑；无单测运行器） |
-| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（2.9m，Playwright + 系统 Edge；S1.71 实测；S1.72–S1.74 未改未跑 e2e；S1.75 新增 `admin-run-error-code.spec.ts` 真栈定向连跑两次 **2 passed**（22.6s / 17.8s），全量 e2e 本轮未跑；另真机 Edge 实点 5 图，S1.73/S1.75 均真机验收；S1.76 未改未跑） |
-| 后端 | `cd backend && mvn test` | 36 tests，0 failures / 0 errors（S1.76 本轮复跑 exit 0：BUILD SUCCESS，19.068s，Java 未改回归；S1.73 实测 29.465s；S1.74/S1.75 未跑） |
-| 文档 | `cd backend-agent && python scripts/check_docs_consistency.py` | 7 项一致性检查通过（链接 / 索引 / 元信息 / 引用 / BACKLOG / 两份摘要）；`test_docs_consistency.py` 39 passed（S1.76 实测） |
+| Agent | `cd backend-agent && .venv\Scripts\python -m pytest` | **846 passed + 4 skipped**（未设 MySQL DSN / Redis，S1.77 本轮实测，收集 850；4 skip = 2×Redis + 1×DSN profile + 1×`test_pet_id_boundary_mysql_http`；开临时 MySQL 8.0.29 库（DSN）、未开 Redis **900 passed + 2 skipped**，收集 902；定向 `test_s177_audit.py` memory 94 passed / 真 MySQL 97 passed；`ruff check .` 全绿） |
+| Agent 评测 / 冒烟 | `python -m evals.run`、`scripts.*_smoke` | 69 条评测（routing 15 / safety 6 / memory 48；S1.73 复跑 **69/69 PASS**：48/48、15/15、6/6；S1.74/S1.75/S1.76/S1.77 未改未复跑）+ 9 个真进程冒烟脚本 |
+| App | `cd pet-lumina-app && npm run build && npm test` | `vue-tsc -b` 0 · vitest **278 passed** · build 0（S1.75 本轮复跑，App 源码未改；S1.72–S1.74 未改未跑；S1.76/S1.77 未改未跑） |
+| 管理端 | `cd pet-lumina-web && npm run typecheck && npm run build` | `vue-tsc -b` 0 · build 0（S1.73 复跑 exit 0：2313 modules，`built in 13.43s`；S1.74/S1.75/S1.76/S1.77 未改未跑；无单测运行器） |
+| 浏览器 e2e | `cd pet-lumina-app && powershell -NoProfile -File scripts/e2e-stack.ps1 -RatePerMinute 1` | **32 passed**（2.9m，Playwright + 系统 Edge；S1.71 实测；S1.72–S1.74 未改未跑 e2e；S1.75 新增 `admin-run-error-code.spec.ts` 真栈定向连跑两次 **2 passed**（22.6s / 17.8s），全量 e2e 本轮未跑；另真机 Edge 实点 5 图，S1.73/S1.75 均真机验收；S1.76/S1.77 未改未跑） |
+| 后端 | `cd backend && mvn test` | 36 tests，0 failures / 0 errors（S1.77 本轮复跑 exit 0：BUILD SUCCESS，Total time 22.993s，Java 未改回归；S1.73 实测 29.465s；S1.74–S1.76 未跑） |
+| 文档 | `cd backend-agent && python scripts/check_docs_consistency.py` | 7 项一致性检查通过（链接 / 索引 / 元信息 / 引用 / BACKLOG / 两份摘要）；`test_docs_consistency.py` 39 passed（S1.77 实测） |
 
 - CI（每次 push 自动跑）：`agent-ci`（ruff + pytest + 真 Redis + MySQL 8.0 service + evals + 镜像构建；pytest 后 `grep skipped` 守卫）、`app-ci`、`web-ci`、`backend-ci`、`e2e-ci`（Playwright + msedge）、`deploy`（GitHub Pages）
 - 可选加跑：`PET_AGENT_TEST_MYSQL_DSN` → MySQL 契约变体；`PET_AGENT_TEST_REDIS_URL` → 跨副本熔断真机用例（DB 15）
 
-文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。S1.69 夜间维护把 Redis 7 + MySQL 8.0 service 加进 agent-ci（pytest 0 skip 守卫），并修幂等回放归属与情景抽取边界（不关闭 BACKLOG 条目）。S1.70 夜间维护修回放真相（失败/取消不再回成 done，`agent_run.error_code` + v2.25 迁移）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）。S1.71 夜间维护收口审计候选 B6 导出全量（`/export` 不截断 + App 逐范围导出）、B7 管理端 limit 对齐与队列 Infinity 坏 payload（不关闭 BACKLOG 条目）。S1.72 夜间维护收口 `pet_id` 统一归一（13 query + Form + Chat body、回显 `null`、非法 422）、`v2.25` 迁移可重放（`information_schema` + 动态 DDL 守卫 + 真库两态重放）与审计 P1 错误语义（usage `days` 窗口、backend 身份下游故障 502、未处理异常 JSON 500 + `x-request-id`）（不关闭 BACKLOG 条目）。S1.73 夜间维护收口管理端 `user_id` / `q` 入参边界（5 必填 + 1 可选入口、`q` 字面 LIKE）、非规范会话路径 404 与 `list_messages` limit 边界、`AdminRunOut.error_code` 透出与管理端运行轨迹错误码标签（真机 Edge 5 图），并纠偏 `/healthz`、`/readyz`、`ProfileOut.user_id`、versions `total`、死信回放 `attempt=1` 等文档漂移（不关闭 BACKLOG 条目）。S1.74 夜间维护收口幂等首请求并发原子性（单事务占位 + 唯一键败者回滚回放不写消息/计数 + 失败回收新建 0 消息空会话）、显式会话同 key 重试先回放，以及 `/agent/chat` 非规范 `session_id` 两端统一规范新建（spec v1.35 / I74，不关闭 BACKLOG 条目）。S1.75 夜间维护收口审计留存两项——管理端 failed run 错误码标签真栈 e2e 回归（`stub_llm [stub:fail]` 注入 401 + `admin-run-error-code.spec.ts` 2 例）与真机 Edge 5 图验收、`q` 极端 Unicode 跨仓储 NFC+casefold 对拍（memory/MySQL 同口径，移除 `LIKE`/`ESCAPE`），并新收口 `Last-Event-ID` 非 ASCII 游标与文档路径 id 规范化两个 500 边界（spec v1.36 / I75 / I76，不关闭 BACKLOG 条目）。S1.76 夜间维护对主键类字符串入参做专项审计并收口三类边界：`run_id` 事件路径与 `episode_id` 删除路径仅规范正 BIGINT（非规范 404，不再空流/500/折叠误删），长期事实键两端精确匹配（MySQL `CAST(... AS BINARY)`）与统一排序、历史非规范键隐藏且被规范 upsert 自愈（spec v1.37 / 4.1.3 / I77，不关闭 BACKLOG 条目）。
+文档入口：[`docs/README.md`](./docs/README.md)（四类文档职责 + 索引）· 面向决策的背景见 [`docs/pet-agent-architecture.md`](./docs/pet-agent-architecture.md) · **还差什么**见 [`docs/BACKLOG.md`](./docs/BACKLOG.md)（原 42 条 + 新增 C10、D10、D11，剩 7 条：B1、C5、D1、D2、D3、D10、D11；卫生债 E1–E13 已清零；D5 已于 S1.58 收尾；D10 第六刀见 S1.59；D11 已交付第一刀（S1.63）与第二批次（S1.64–S1.66，见 `docs/reports/2026-12-21-admin-a11y-batch.md`）；S1.67 已收尾 B5 / B7 / C1（最小 OTel trace / 全范围记忆聚合 / 同消息多事件）；S1.68 补 C1 同消息同类型多情景（`source_index` 四元幂等键、迁移 v2.24）并新增 S1.67 记忆 e2e 回归）。S1.69 夜间维护把 Redis 7 + MySQL 8.0 service 加进 agent-ci（pytest 0 skip 守卫），并修幂等回放归属与情景抽取边界（不关闭 BACKLOG 条目）。S1.70 夜间维护修回放真相（失败/取消不再回成 done，`agent_run.error_code` + v2.25 迁移）、流式已吐字不重试与 Redis 坏 payload 清 processing（不关闭 BACKLOG 条目）。S1.71 夜间维护收口审计候选 B6 导出全量（`/export` 不截断 + App 逐范围导出）、B7 管理端 limit 对齐与队列 Infinity 坏 payload（不关闭 BACKLOG 条目）。S1.72 夜间维护收口 `pet_id` 统一归一（13 query + Form + Chat body、回显 `null`、非法 422）、`v2.25` 迁移可重放（`information_schema` + 动态 DDL 守卫 + 真库两态重放）与审计 P1 错误语义（usage `days` 窗口、backend 身份下游故障 502、未处理异常 JSON 500 + `x-request-id`）（不关闭 BACKLOG 条目）。S1.73 夜间维护收口管理端 `user_id` / `q` 入参边界（5 必填 + 1 可选入口、`q` 字面 LIKE）、非规范会话路径 404 与 `list_messages` limit 边界、`AdminRunOut.error_code` 透出与管理端运行轨迹错误码标签（真机 Edge 5 图），并纠偏 `/healthz`、`/readyz`、`ProfileOut.user_id`、versions `total`、死信回放 `attempt=1` 等文档漂移（不关闭 BACKLOG 条目）。S1.74 夜间维护收口幂等首请求并发原子性（单事务占位 + 唯一键败者回滚回放不写消息/计数 + 失败回收新建 0 消息空会话）、显式会话同 key 重试先回放，以及 `/agent/chat` 非规范 `session_id` 两端统一规范新建（spec v1.35 / I74，不关闭 BACKLOG 条目）。S1.75 夜间维护收口审计留存两项——管理端 failed run 错误码标签真栈 e2e 回归（`stub_llm [stub:fail]` 注入 401 + `admin-run-error-code.spec.ts` 2 例）与真机 Edge 5 图验收、`q` 极端 Unicode 跨仓储 NFC+casefold 对拍（memory/MySQL 同口径，移除 `LIKE`/`ESCAPE`），并新收口 `Last-Event-ID` 非 ASCII 游标与文档路径 id 规范化两个 500 边界（spec v1.36 / I75 / I76，不关闭 BACKLOG 条目）。S1.76 夜间维护对主键类字符串入参做专项审计并收口三类边界：`run_id` 事件路径与 `episode_id` 删除路径仅规范正 BIGINT（非规范 404，不再空流/500/折叠误删），长期事实键两端精确匹配（MySQL `CAST(... AS BINARY)`）与统一排序、历史非规范键隐藏且被规范 upsert 自愈（spec v1.37 / 4.1.3 / I77，不关闭 BACKLOG 条目）。S1.77 夜间维护收口情景相对时间越界钳位（早于 MySQL `DATETIME` 下界统一钳到 `1000-01-01 00:00:00`，超长数字不调用 `int()`，不再抛异常或产出年份 <1000 的日期）与身份 `user_id` 统一规范（header/backend 只认规范正 BIGINT，JSON 整数归一，非法 401 且不写缓存，别名变体不可见规范数据；spec v1.38 / 4.1.4 / I78 / I79，不关闭 BACKLOG 条目）。
 
 ## 更新日志
 
 > 按推送倒序，一条 = 一次推送：**做了什么 → 解决了什么**。`S1.x` 为开发批次；每次推送有 `v2.10-agent-<批次>` 附注标签（`git tag --list "v2.10*"`），完整证据见 `docs/reports/` 与 `docs/plans/`。
+
+### 2027-01
+
+- **01-01 · S1.77 夜间维护：情景相对时间越界钳位 + 身份 `user_id` 统一规范**：A 情景抽取（`extract_episodes` / `extract_episode`）的相对时间统一经 `_days_ago` / `_clamp_date` 换算，早于 MySQL `DATETIME` 下界 `1000-01-01` 时钳到 `1000-01-01 00:00:00`（`time_word` 保留原词、`summary` 保留原话），有效位数 >9 的纯数字串按 `10**9` 上限哨兵处理、不调用 `int()`，固定词 / `N 天前` / `N 周前` / `N 个月前` / 中文数字均不再抛 `OverflowError` / `ValueError` 或产出年份 <1000 的日期，越界情景可写 memory 与 MySQL、列出、导出、评分与格式化；B `IdentityResolver` 的 `auth_mode=header`（`X-User-Id`）与 `auth_mode=backend`（`/auth/current` 的 `data.id`）共用 `_canonical_user_id`，只认规范正 BIGINT（JSON 整数仅非 `bool` 正 64 位有符号，`1001` 与 `"1001"` 等价 `"1001"`），非法/缺失/非对象响应一律 `401 unauthorized`（`x-user-role: admin` 也不放行），在路由/仓储/限流/审计前拦下、不写身份缓存，身份别名变体不可见规范用户数据。→ 收口相对时间越界与身份规范化两处边界（spec v1.38 / 4.1.4 / I78 / I79，不关闭 BACKLOG 条目）；pytest **900 passed + 2 skipped**（开真 MySQL 8.0.29 DSN、未开 Redis，收集 902；skip = 2×Redis）/ **846 passed + 4 skipped**（未开 DSN/Redis，收集 850；skip = 2×Redis + 1×DSN + 1×MySQL `pet_id` 变体）、定向 `test_s177_audit.py` memory 94 passed / 真 MySQL 97 passed、`ruff check .` 全绿、文档守卫 7 组 + `test_docs_consistency.py` 39 passed、`mvn test` 36 例 exit 0（Java 未改回归）、App / 管理端未改未跑、无 UI 改动（不涉及真机测试）；顺手订正根 README 的 SQL 迁移范围至 `v2.25`（`docs/reports/2027-01-01-s1.77-night-audit.md`）。
 
 ### 2026-12
 
